@@ -512,8 +512,22 @@ public final class MainActivity extends Activity {
     private void title(String value){TextView v=label(value,Look.TITLE_L-2,WHITE);v.setTypeface(font(600),Typeface.NORMAL);v.setAccessibilityHeading(true);v.setPadding(dp(8),dp(6),dp(8),0);gap(8);}
     private Button button(String value,Runnable action){Button b=new Button(this);b.setText(value);b.setTextSize(getResources().getConfiguration().fontScale>1.2f?13:Look.LABEL_M);b.setTextColor(WHITE);b.setTypeface(font(500));b.setAllCaps(false);b.setIncludeFontPadding(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(14),dp(6),dp(14),dp(6));b.setBackground(ripple(shape(GLASS,26)));b.setStateListAnimator(null);b.setElevation(0);b.setContentDescription(value);b.setOnClickListener(v->{navigation++;action.run();});return b;}
     private Button action(String value,Runnable action){Button b=button(value,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(4);body.addView(b,p);
-        Integer icon=ACTION_ICONS.get(value);if(icon!=null)iconize(b,icon,Look.primary);return b;}
-    /** The app's own actions get Material icons by name, so every list of buttons reads the same way. */
+        Integer icon=actionIcon(value);if(icon!=null)iconize(b,icon,Look.primary);return b;}
+    /**
+     * The app's own actions get Material icons by name, so every list of buttons reads the same way. A label from
+     * strings.xml is matched in the watch's language too (ACTION_ICON_STRINGS); one still written in the code, by
+     * its English text (ACTION_ICONS).
+     */
+    private Integer actionIcon(String value){
+        Integer icon=ACTION_ICONS.get(value);if(icon!=null)return icon;
+        for(java.util.Map.Entry<Integer,Integer> e:ACTION_ICON_STRINGS.entrySet())if(value.equals(getString(e.getKey())))return e.getValue();
+        return null;
+    }
+    private static final java.util.Map<Integer,Integer> ACTION_ICON_STRINGS=java.util.Map.ofEntries(
+        java.util.Map.entry(R.string.action_try_again,R.drawable.ic_m_refresh),java.util.Map.entry(R.string.action_new_code,R.drawable.ic_m_refresh),
+        java.util.Map.entry(R.string.action_report_problem,R.drawable.ic_m_flag),java.util.Map.entry(R.string.action_back,R.drawable.ic_m_back),
+        java.util.Map.entry(R.string.action_cancel,R.drawable.ic_m_close),java.util.Map.entry(R.string.action_not_now,R.drawable.ic_m_close),
+        java.util.Map.entry(R.string.action_open_chat,R.drawable.ic_m_chat),java.util.Map.entry(R.string.signout_action,R.drawable.ic_m_logout));
     private static final java.util.Map<String,Integer> ACTION_ICONS=java.util.Map.ofEntries(
         java.util.Map.entry("Settings",R.drawable.ic_m_settings),java.util.Map.entry("Refresh",R.drawable.ic_m_refresh),java.util.Map.entry("Try again",R.drawable.ic_m_refresh),
         java.util.Map.entry("New code",R.drawable.ic_m_refresh),java.util.Map.entry("Report a problem",R.drawable.ic_m_flag),java.util.Map.entry("Back",R.drawable.ic_m_back),
