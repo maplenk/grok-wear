@@ -1,19 +1,23 @@
 package si.zya.grokwear;
 
-/** Small, non-HTML display normalizer. Stored and model-facing messages are never changed. */
+/**
+ * Small, non-HTML display normalizer. Stored and model-facing messages are never changed.
+ * Every pattern runs in linear time, since replies can be long and are shown on the main thread: line-start
+ * whitespace is bounded ({0,32}, as \s also spans blank lines), and links go through unlink().
+ */
 final class MessageText {
     private MessageText() {}
     static String plain(String value) {
         if (value == null || value.isEmpty()) return "";
-        String text = value.replaceAll("(?m)^\\s*```[^\\n]*\\n?", "");
+        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
         text = text.replaceAll("(?s)\\*\\*(.+?)\\*\\*", "$1")
             .replaceAll("(?s)__(.+?)__", "$1")
             .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1")
-            .replaceAll("!?\\[([^\\]\\n]+)\\]\\([^\\n)]*\\)", "$1")
+            .replaceAll("`([^`\\n]+)`", "$1");
+        text = unlink(text)
             .replaceAll("(?m)^\\s{0,3}#{1,6}\\s+", "")
-            .replaceAll("(?m)^\\s*>\\s?", "")
-            .replaceAll("(?m)^\\s*[-*]\\s+", "• ")
+            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
+            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
             .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
             .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
         return text.trim();
@@ -26,14 +30,14 @@ final class MessageText {
     /** Like {@link #plain}, but **bold**, __bold__ and headings become bold ranges instead of disappearing. */
     static Styled styled(String value) {
         if (value == null || value.isEmpty()) return new Styled("", new int[0]);
-        String text = value.replaceAll("(?m)^\\s*```[^\\n]*\\n?", "");
+        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
         text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s+(.+)$", "**$1**")
             .replaceAll("(?s)__(.+?)__", "**$1**")
             .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1")
-            .replaceAll("!?\\[([^\\]\\n]+)\\]\\([^\\n)]*\\)", "$1")
-            .replaceAll("(?m)^\\s*>\\s?", "")
-            .replaceAll("(?m)^\\s*[-*]\\s+", "• ")
+            .replaceAll("`([^`\\n]+)`", "$1");
+        text = unlink(text)
+            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
+            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
             .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
             .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
         StringBuilder out = new StringBuilder();java.util.ArrayList<Integer> ranges = new java.util.ArrayList<>();
@@ -55,6 +59,32 @@ final class MessageText {
         }
         int[] bold = new int[kept.size()];for (int i = 0; i < bold.length; i++) bold[i] = kept.get(i);
         return new Styled(trimmed, bold);
+    }
+    /**
+     * The regex !?\[([^\]\n]+)\]\([^\n)]*\) replaced by its link text, with the same matches, in one pass. A link's
+     * text runs to the first "]" on its line, so every "[" before that "]" shares one scan (as a regex, a long run of
+     * "[" was quadratic).
+     */
+    static String unlink(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        int n = s.length(), i = 0, close = -1, paren = -1;
+        while (i < n) {
+            char c = s.charAt(i);
+            int open = c == '[' ? i : c == '!' && i + 1 < n && s.charAt(i + 1) == '[' ? i + 1 : -1;
+            if (open >= 0) {
+                if (close <= open) {
+                    close = open + 1;while (close < n && s.charAt(close) != ']' && s.charAt(close) != '\n') close++;
+                    paren = -1;
+                    if (close + 1 < n && s.charAt(close) == ']' && s.charAt(close + 1) == '(') {
+                        int p = close + 2;while (p < n && s.charAt(p) != ')' && s.charAt(p) != '\n') p++;
+                        if (p < n && s.charAt(p) == ')') paren = p;
+                    }
+                }
+                if (paren >= 0 && close > open + 1) { out.append(s, open + 1, close);i = paren + 1;close = -1;continue; }
+            }
+            out.append(c);i++;
+        }
+        return out.toString();
     }
     /** The text split where sentenceAt splits it; a sentence still arriving is the last one. */
     static java.util.List<String> sentences(String value) {
