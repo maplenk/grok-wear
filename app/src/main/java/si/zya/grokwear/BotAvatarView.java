@@ -35,6 +35,17 @@ public final class BotAvatarView extends View {
         synchronized Face face(String shape,String expression)throws Exception {String key=shape+":"+expression;Face face=faces.get(key);if(face==null){face=new Face(source.getJSONObject("shapes").getJSONObject(shape),expression);faces.put(key,face);}return face;}
     }
     private static Designs shared;
+    /**
+     * Decoded photos by data URL, shared by every face. The screen is rebuilt on each render, so without this every
+     * render of the Bot list decoded every photo again on the main thread. 4 MB holds about 40 photos at
+     * PhotoShrink's 160 px. Bitmaps here may be on screen in another view, so they're never recycled: an evicted one
+     * is freed once no view draws it.
+     */
+    static final int PHOTO_CACHE_BYTES=4*1024*1024;
+    private static final android.util.LruCache<String,Bitmap> PHOTOS=new android.util.LruCache<String,Bitmap>(PHOTO_CACHE_BYTES){
+        // From the dimensions, which a bitmap keeps even if recycled: LruCache needs the same size back on removal.
+        @Override protected int sizeOf(String key,Bitmap bitmap){return bitmap.getWidth()*bitmap.getHeight()*4+key.length()*2;}
+    };
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Rect visibleRect=new Rect();private final RectF ring=new RectF();
     private Designs designs;private Face face;private AvatarMotion motion;
     private Bitmap photo;private BitmapShader photoShader;private String photoDataUrl;
@@ -59,9 +70,19 @@ public final class BotAvatarView extends View {
     public boolean setPhotoDataUrl(String value){
         if(value!=null&&value.equals(photoDataUrl)&&photo!=null)return true;
         releasePhoto();photoDataUrl=null;
-        Bitmap decoded=decodePhoto(value);if(decoded==null){refresh();return false;}
+        Bitmap decoded=cachedPhoto(value);if(decoded==null){refresh();return false;}
         photo=decoded;photoDataUrl=value;photoShader=new BitmapShader(photo,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);refresh();return true;
     }
+    /** The photo for this data URL, decoded once and then shared; null when it isn't a photo decodePhoto accepts. */
+    static Bitmap cachedPhoto(String value){
+        if(value==null)return null;
+        Bitmap hit=PHOTOS.get(value);if(hit!=null&&!hit.isRecycled())return hit;
+        Bitmap decoded=decodePhoto(value);if(decoded!=null)PHOTOS.put(value,decoded);return decoded;
+    }
+    /** Sign-out: the previous account's photos leave memory with the rest of its data. */
+    static void forgetPhotos(){PHOTOS.evictAll();}
+    /** Tests: bytes the cache holds now. */
+    static int cachedPhotoBytes(){return PHOTOS.size();}
     static Bitmap decodePhoto(String value){
         if(value==null||value.length()>65536)return null;
         String mime;int comma=value.indexOf(',');if(comma<0)return null;
@@ -80,7 +101,8 @@ public final class BotAvatarView extends View {
             if(bitmap!=null&&(bitmap.getWidth()>256||bitmap.getHeight()>256)){bitmap.recycle();return null;}return bitmap;
         }catch(IllegalArgumentException invalid){return null;}finally{if(bytes!=null)java.util.Arrays.fill(bytes,(byte)0);}
     }
-    private void releasePhoto(){photoShader=null;if(photo!=null){photo.recycle();photo=null;}}
+    /** Drops this view's hold on its photo. The bitmap is shared through PHOTOS, so it isn't recycled here. */
+    private void releasePhoto(){photoShader=null;photo=null;}
     public void setPreview(boolean value){preview=value;setBotName(name);}
     public void setBotName(String value){String next=value==null?"":value;if(!next.equals(name)){releasePhoto();photoDataUrl=null;}name=next;if(preview){String[] look=previewLook(name);shape=look[0];color=look[1];}else{shape="blob";color="";}refresh();}
     /** Debug preview looks for the synthetic demo Bots. */
