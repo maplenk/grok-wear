@@ -1,0 +1,11 @@
+# Keeps the CI's pinned actions current, security fixes included. Dependabot updates the commit SHA
+# and the version comment together, and groups everything into one pull request a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
