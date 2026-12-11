@@ -41,6 +41,11 @@ public final class BotAvatarView extends View {
     private final Matrix photoMatrix=new Matrix();
     private boolean playing,attached,scheduled,reduced,preview;private String state="idle",shape="blob",name="",color="";
     private double frozenTime;
+    // Full-screen call face: the shipped clips at their own scale, with the Bot's voice level nudging the body.
+    private boolean lively,bridging;private float fill=.76f,level,shownLevel;private String baseMood="neutral",liveMood;private Face liveFace;
+    /** grow, squash x, squash y, hop x, hop y, pitch, yaw, roll: the last drawn pose, so a new clip eases in from it. */
+    private final float[] pose={1,1,1,0,0,0,0,0},from=new float[8];
+    static final double REST_SCALE=.6,BRIDGE=.35;private static final double[] EASE={.42,0,.58,1};static final float HOP=40,TURN=9;
     private int ink=0xffececec;private long epoch=SystemClock.uptimeMillis();
     // One more draw after the idle budget lands the face on its rest pose.
     private final Runnable frame=()->{scheduled=false;invalidate();};
@@ -87,14 +92,21 @@ public final class BotAvatarView extends View {
     /** Only call for avatarShape/avatarColor metadata already supplied by the account schema. */
     public void setAvatar(String shape,String color){if(designs==null)return;this.shape=designs.source.optJSONObject("shapes").has(shape)?shape:"blob";this.color=designs.colors.containsKey(color)?color:"";refresh();}
     /** Audio meters belong to WaveformView; unchanged state never schedules a redraw. */
-    public void state(String value,int unusedAccent,float unusedLevel){String next=AvatarPolicy.state(value);if(next.equals(state))return;
+    public void state(String value,int unusedAccent,float level){this.level=Math.max(0,Math.min(1,level));String next=AvatarPolicy.state(value);if(next.equals(state))return;
+        if(lively){System.arraycopy(pose,0,from,0,pose.length);bridging=true;}
         state=next;epoch=SystemClock.uptimeMillis();frozenTime=0;refresh();}
+    /** The face fills this share of the view and plays the original clips; list-sized faces keep the lighter motion. */
+    public void setLively(boolean value,float share){lively=value;fill=share;bridging=false;updateSchedule();}
     public void running(boolean value){if(playing==value)return;if(!value)frozenTime=(SystemClock.uptimeMillis()-epoch)/1000.0;else epoch=SystemClock.uptimeMillis()-(long)(frozenTime*1000);playing=value;updateSchedule();}
     public void setReducedMotion(boolean value){reduced=value;updateSchedule();}
     boolean animationScheduled(){return scheduled;}
-    private boolean canAnimate(){return face!=null&&(photo==null||state.equals("thinking"))&&BotAppearance.loops(state)&&!idleSettled()&&playing&&attached&&!reduced&&ValueAnimator.areAnimatorsEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getGlobalVisibleRect(visibleRect);}
+    private boolean canAnimate(){boolean live=face!=null&&playing&&attached&&!reduced&&ValueAnimator.areAnimatorsEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getGlobalVisibleRect(visibleRect);
+        if(lively)return live&&motion!=null&&(liveLoops()||(SystemClock.uptimeMillis()-epoch)/1000.0<motion.duration);
+        return live&&(photo==null||state.equals("thinking"))&&BotAppearance.loops(state)&&!idleSettled();}
+    // Happy and sad play once and hold; every other call state keeps moving.
+    private boolean liveLoops(){return !state.equals("happy")&&!state.equals("sad");}
     private void updateSchedule(){if(frame!=null)removeCallbacks(frame);scheduled=false;invalidate();}
-    private void refresh(){if(designs==null)return;try{face=designs.face(shape,state.equals("hearing")?"calm":AvatarPolicy.expression(state));motion=designs.motion.get(AvatarPolicy.clip(state));ink=designs.colors.containsKey(color)?designs.colors.get(color):0xffececec;if(color.equals("black"))ink=Color.parseColor(designs.source.getJSONObject("themeColors").getJSONObject("black").getString("dark"));
+    private void refresh(){if(designs==null)return;try{baseMood=state.equals("hearing")?"calm":AvatarPolicy.expression(state);face=designs.face(shape,baseMood);liveMood=null;motion=designs.motion.get(AvatarPolicy.clip(state));ink=designs.colors.containsKey(color)?designs.colors.get(color):0xffececec;if(color.equals("black"))ink=Color.parseColor(designs.source.getJSONObject("themeColors").getJSONObject("black").getString("dark"));
         setContentDescription("Bot face: "+state+(color.isEmpty()?". Placeholder avatar":"")+(name.isEmpty()?"":" for "+name)+(photo==null?"":". Photo avatar"));}catch(Exception invalid){face=null;setContentDescription("Bot face unavailable");}invalidate();}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;if(photo==null&&photoDataUrl!=null){String retained=photoDataUrl;photoDataUrl=null;setPhotoDataUrl(retained);}updateSchedule();}
     @Override protected void onDetachedFromWindow(){attached=false;removeCallbacks(frame);scheduled=false;releasePhoto();super.onDetachedFromWindow();}
@@ -102,8 +114,9 @@ public final class BotAvatarView extends View {
     @Override protected void onVisibilityChanged(View view,int visibility){super.onVisibilityChanged(view,visibility);if(frame!=null)updateSchedule();}
     @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);if(face==null)return;
         boolean moving=canAnimate(),reduce=reduced||!ValueAnimator.areAnimatorsEnabled();
-        double time=reduce||idleSettled()?0:playing?(SystemClock.uptimeMillis()-epoch)/1000.0:frozenTime;
+        double time=reduce||(!lively&&idleSettled())?0:playing?(SystemClock.uptimeMillis()-epoch)/1000.0:frozenTime;
         float side=Math.min(getWidth(),getHeight()),cx=getWidth()/2f,cy=getHeight()/2f;
+        if(lively&&motion!=null){drawLively(canvas,time,reduce,side,cx,cy);if(moving&&!scheduled){scheduled=true;postOnAnimationDelayed(frame,33);}return;}
         boolean thinking=state.equals("thinking");
         float scale=side*.76f/100;
         canvas.save();canvas.translate(cx,cy);canvas.scale(scale,scale);canvas.translate(-50,-50);
@@ -123,5 +136,33 @@ public final class BotAvatarView extends View {
         else{for(int i=0;i<3;i++)canvas.drawCircle(24+i*26,50+(reduce?0:BotAppearance.dotY(time,i)),8,paint);}
         canvas.restore();paint.setAlpha(255);
         if(moving&&!scheduled){scheduled=true;postOnAnimationDelayed(frame,50);}
+    }
+    /**
+     * The clips are three.js tracks: rotation is degrees about x, y and z. A flat face fakes the turn by sliding and
+     * foreshortening its eyes, clipped to the body so eyes turning past the edge go round the back.
+     */
+    private void drawLively(Canvas canvas,double time,boolean still,float side,float cx,float cy){
+        AvatarMotion m=motion;double t=liveLoops()?time%m.duration:Math.min(time,m.duration);
+        if(still){pose[0]=1;pose[1]=1;pose[2]=1;for(int i=3;i<8;i++)pose[i]=0;}
+        else{pose[0]=(float)(m.scale.at(t,0,REST_SCALE)/REST_SCALE);pose[1]=(float)m.squash.at(t,0,1);pose[2]=(float)m.squash.at(t,1,1);
+            pose[3]=(float)m.position.at(t,0,0)*HOP;pose[4]=-(float)m.position.at(t,1,0)*HOP;for(int i=0;i<3;i++)pose[5+i]=(float)m.rotation.at(t,i,0);
+            // The source bridges clips rather than cutting, so a state change eases in from wherever the Bot was.
+            if(bridging&&time<BRIDGE){float k=(float)AvatarMotion.bezier(time/BRIDGE,EASE);for(int i=0;i<8;i++)pose[i]=from[i]+(pose[i]-from[i])*k;}
+            if(state.equals("speaking")){shownLevel+=(level-shownLevel)*.35f;pose[2]*=1+shownLevel*.07f;pose[1]*=1-shownLevel*.035f;}else shownLevel=0;}
+        float grow=pose[0];double pitch=Math.toRadians(pose[5]),yaw=Math.toRadians(pose[6]);
+        canvas.save();canvas.translate(cx,cy);float unit=side*fill/100;canvas.scale(unit,unit);canvas.translate(-50,-50);
+        // A soft floor shadow keeps hops readable on the black screen; it narrows as the Bot rises.
+        float lift=Math.max(0,-pose[4]),floor=50+46*grow,half=30*grow*Math.max(.55f,1-lift/40);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(ink);paint.setAlpha(still?0:(int)(40*Math.max(.35f,1-lift/30)));ring.set(50-half,floor+2,50+half,floor+6);canvas.drawOval(ring,paint);paint.setAlpha(255);
+        canvas.translate(pose[3],pose[4]);canvas.scale(grow,grow,50,50);canvas.scale(pose[1],pose[2],50,96);canvas.rotate(-pose[7],50,50);
+        if(photo!=null){float zoom=100f/Math.min(photo.getWidth(),photo.getHeight());photoMatrix.setScale(zoom,zoom);photoMatrix.postTranslate((100-photo.getWidth()*zoom)/2,(100-photo.getHeight()*zoom)/2);photoShader.setLocalMatrix(photoMatrix);paint.setShader(photoShader);canvas.drawCircle(50,50,50,paint);paint.setShader(null);canvas.restore();return;}
+        canvas.drawPath(face.body,paint);for(int i=0;i<face.painted.length;i++){paint.setColor(face.paints[i]);canvas.drawPath(face.painted[i],paint);}
+        String mood=still?baseMood:m.mood(t,baseMood);
+        if(!mood.equals(liveMood)){liveMood=mood;try{liveFace=designs.face(shape,mood);}catch(Exception missing){liveFace=face;}}
+        double lids=still?0:Math.max(m.blink(t),m.moodLids(t));if(!still&&bridging&&time<AvatarMotion.MOOD_HALF)lids=Math.max(lids,1-time/AvatarMotion.MOOD_HALF);
+        float ex=(float)Math.sin(yaw)*TURN,ey=(float)Math.sin(pitch)*TURN,fx=(float)Math.cos(yaw),fy=(float)(Math.cos(pitch)*Math.max(.08,1-lids));
+        canvas.clipPath(face.body);paint.setColor(Color.BLACK);
+        for(int i=0;i<liveFace.eyes.length;i++){RectF b=liveFace.bounds[i];canvas.save();canvas.translate(ex,ey);canvas.scale(fx,fy,b.centerX(),b.centerY());canvas.drawPath(liveFace.eyes[i],paint);canvas.restore();}
+        canvas.restore();
     }
 }

@@ -133,6 +133,7 @@ public final class MainActivity extends Activity {
     private TextView callBot,callCaption,callHint;
     private Button callMute,qrCancel;
     private WaveformView waveform;private TextView callStatus;private FrameLayout callStage;private CallVolumeArc volumeArc;private boolean callCompact;private long previewCallAt;
+    private boolean bigFaceCall;private CallLabel callLabel;
     private String captionLine="",shownCaption,renderedScreen="";private int shownMuteColor;private float shownStatusSize;private boolean bottomAction;
     private final java.util.ArrayList<String> transcript=new java.util.ArrayList<>();private String transcriptLast="";
     private final Runnable callClock=new Runnable(){public void run(){if(visible&&isCall()){updateCallText();main.postDelayed(this,1000);}}};
@@ -373,7 +374,7 @@ public final class MainActivity extends Activity {
         if(!screen.equals("bots"))pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
-        for(BotAvatarView face:avatars)face.running(false);avatars.clear();orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;callStatus=null;main.removeCallbacks(callClock);
+        for(BotAvatarView face:avatars)face.running(false);avatars.clear();orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;callStatus=null;callLabel=null;main.removeCallbacks(callClock);
         dropScreenListeners();
         palette();root=new FrameLayout(this);root.setBackgroundColor(Look.BACKGROUND);setContentView(root);
         // Wear OS swipe-to-dismiss gives way to any view that can scroll sideways, and single-line text counts:
@@ -1482,7 +1483,10 @@ public final class MainActivity extends Activity {
     private String callState(){switch(screen){case "listening":return "Listening…";case "thinking":return "Thinking…";case "connecting":return "Connecting…";case "speaking":return "Speaking…";case "reconnecting":return "Reconnecting…";default:return screen.substring(0,1).toUpperCase(java.util.Locale.ROOT)+screen.substring(1);}}
     private boolean isCall(){return java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting").contains(screen);}
     private void call(){
-        shownCaption=null;shownMuteColor=0;shownStatusSize=0;
+        shownCaption=null;shownMuteColor=0;shownStatusSize=0;callLabel=null;
+        // The full-screen face has no room for live captions, so text-only calls keep the captioned layout.
+        bigFaceCall=bigFace()&&roundScreen()&&!NativeAudio.silentReplies(this);
+        if(bigFaceCall){faceCall();return;}
         FrameLayout.LayoutParams sp=(FrameLayout.LayoutParams)currentScroll.getLayoutParams();sp.topMargin=0;sp.bottomMargin=dp(62);currentScroll.setLayoutParams(sp);body.setPadding(0,0,0,dp(24));
         callStage=new FrameLayout(this);body.addView(callStage,new LinearLayout.LayoutParams(-1,dp(side-62)));callCompact=!caption.isEmpty();
         orb=new BotAvatarView(this);avatars.add(orb);applyAvatar(orb,botName,selectedMetadata);orb.state(CallFace.orb(screen,preview?"":VoiceService.snapshot().state,preview),accent(),0);orb.running(visible);orb.setOnClickListener(v->{if(preview){screen="listening";caption="";updateCallText();}else VoiceService.interrupt(this);});
@@ -1494,9 +1498,41 @@ public final class MainActivity extends Activity {
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(136),dp(52),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);cp.bottomMargin=dp(side*.04f);root.addView(controls,cp);
         boolean muted=preview?previewMuted:VoiceService.snapshot().muted;callMute=button(muted?"Unmute":"Mute",()->toggleMute());callMute.setText("");callMute.setPadding(0,0,0,0);callMute.setForeground(micIcon(muted,false));callMute.setForegroundGravity(Gravity.CENTER);callMute.setBackground(shape(GLASS,26));controls.addView(callMute,new LinearLayout.LayoutParams(dp(52),dp(52)));
         Button end=button("Hang up",()->endCall());end.setText("");end.setPadding(0,0,0,0);android.graphics.drawable.Drawable hang=getDrawable(R.drawable.ic_m_call_end).mutate();hang.setTint(END_ICON);end.setForeground(new android.graphics.drawable.InsetDrawable(hang,dp(20),dp(14),dp(20),dp(14)));end.setBackground(ripple(shape(END,26)));LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(76),dp(52));ep.leftMargin=dp(8);controls.addView(end,ep);
+        callExtras();
+    }
+    /** The transcript under either call layout, then the first status and the crown's volume arc. */
+    private void callExtras(){
         LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text("Voice chat transcript",15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text("Voice call settings",15,WHITE));extra.addView(text("Voice settings are managed on your phone or Mac.",12,SECONDARY));extra.addView(text("Hang up to switch Bots.",12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
         // On the screen, not the padded stage, so the arc follows the bezel beside the crown.
         volumeArc=new CallVolumeArc(this);volumeArc.setAccent(accent());root.addView(volumeArc,new FrameLayout.LayoutParams(-1,-1));
+    }
+    /** The Bot fills the round screen: mute and hang up ride the lower curve, and the status runs along the bottom edge. */
+    private void faceCall(){
+        FrameLayout.LayoutParams sp=(FrameLayout.LayoutParams)currentScroll.getLayoutParams();sp.topMargin=0;sp.bottomMargin=0;currentScroll.setLayoutParams(sp);body.setPadding(0,0,0,dp(24));
+        callStage=new FrameLayout(this);body.addView(callStage,new LinearLayout.LayoutParams(-1,dp(side)));callCompact=false;callBot=null;callCaption=null;callHint=null;
+        float radius=side/2f,box=side*.82f;
+        callLabel=new CallLabel();callStage.addView(callLabel,new FrameLayout.LayoutParams(-1,dp(side)));
+        // A box wider than the body leaves room for the clips' growth and hops, which the view would otherwise clip.
+        orb=new BotAvatarView(this);avatars.add(orb);applyAvatar(orb,botName,selectedMetadata);orb.setLively(true,FaceStage.fill(radius)*side/box);orb.state(CallFace.orb(screen,preview?"":VoiceService.snapshot().state,preview),accent(),0);orb.running(visible);orb.setOnClickListener(v->{if(preview){screen="listening";caption="";updateCallText();}else VoiceService.interrupt(this);});
+        FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(box),dp(box),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(FaceStage.faceCenterY(radius)-box/2);callStage.addView(orb,fp);
+        boolean muted=preview?previewMuted:VoiceService.snapshot().muted;callMute=button(muted?"Unmute":"Mute",()->toggleMute());callMute.setText("");callMute.setPadding(0,0,0,0);callMute.setForeground(micIcon(muted,false));callMute.setForegroundGravity(Gravity.CENTER);callMute.setBackground(shape(GLASS,26));placeRound(callMute,FaceStage.button(radius,false));
+        Button end=button("Hang up",()->endCall());end.setText("");end.setPadding(0,0,0,0);android.graphics.drawable.Drawable hang=getDrawable(R.drawable.ic_m_call_end).mutate();hang.setTint(END_ICON);end.setForeground(new android.graphics.drawable.InsetDrawable(hang,dp(11)));end.setBackground(ripple(shape(END,26)));placeRound(end,FaceStage.button(radius,true));
+        callExtras();
+    }
+    /** On the stage rather than the screen, so the controls scroll away with the face instead of covering the transcript. */
+    private void placeRound(View view,float[] at){FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(FaceStage.BUTTON),dp(FaceStage.BUTTON),Gravity.TOP|Gravity.LEFT);p.leftMargin=dp(at[0]-FaceStage.BUTTON/2);p.topMargin=dp(at[1]-FaceStage.BUTTON/2);callStage.addView(view,p);}
+    /** The call's status along the bottom of the round screen, between the controls, reading left to right. */
+    private final class CallLabel extends View {
+        private final android.text.TextPaint paint=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path path=new android.graphics.Path();private final android.graphics.RectF oval=new android.graphics.RectF();private String value="";
+        CallLabel(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
+        void show(String text){if(text.equals(value))return;value=text;setContentDescription("Voice chat status: "+text);invalidate();}
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            float c=getWidth()/2f,density=getResources().getDisplayMetrics().density;android.graphics.Paint.FontMetrics m=paint.getFontMetrics();
+            // The baseline runs left to right along the bottom, so the letters stand upright with descenders clear of the bezel.
+            float r=c-dp(7)-m.descent;oval.set(c-r,c-r,c+r,c+r);path.reset();path.addArc(oval,180,-180);
+            CharSequence shown=android.text.TextUtils.ellipsize(value,paint,FaceStage.labelRoom(side/2f,r/density)*density,android.text.TextUtils.TruncateAt.END);
+            canvas.drawTextOnPath(shown.toString(),path,0,0,paint);
+        }
     }
     private void placeCall(View view,float at,int height){FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(side*.76f),dp(height),Gravity.TOP|Gravity.CENTER_HORIZONTAL);p.topMargin=dp(side*at-height/2f);callStage.addView(view,p);}
     private final class VoiceGlyph extends android.graphics.drawable.Drawable {
@@ -1516,22 +1552,23 @@ public final class MainActivity extends Activity {
         if(callBot!=null&&!android.text.TextUtils.equals(callBot.getText(),botName))callBot.setText(botName);
         VoiceService.Snapshot snap=preview?null:VoiceService.snapshot();String phase=preview?screen:snap.state.toLowerCase(java.util.Locale.ROOT);
         long callMs=preview?previewElapsed():CallElapsed.millis(snap.liveStartedAt,snap.elapsedMs,android.os.SystemClock.elapsedRealtime());
-        if(callStatus!=null){String status=phase.equals("connecting")?(preview?"Calling…":snap.syncStatus.equals("Loading shared history")?"Loading chat…":"Connecting…"):phase.equals("reconnecting")?(preview?"Calling…":"Reconnecting…"):phase.equals("ending")?"Ending…":duration(callMs);if(phase.equals("muted"))status="Muted · "+status;if(phase.equals("paused"))status="Paused · "+status;long elapsed=callMs;long budgetElapsed=preview?previewElapsed():snap.deadlineElapsedMs>0?300000-Math.max(0,snap.deadlineElapsedMs-android.os.SystemClock.elapsedRealtime()):0;String warning=callLimitNotice(budgetElapsed);
+        if(callStatus!=null||callLabel!=null){String status=phase.equals("connecting")?(preview?"Calling…":snap.syncStatus.equals("Loading shared history")?"Loading chat…":"Connecting…"):phase.equals("reconnecting")?(preview?"Calling…":"Reconnecting…"):phase.equals("ending")?"Ending…":duration(callMs);if(phase.equals("muted"))status="Muted · "+status;if(phase.equals("paused"))status="Paused · "+status;long elapsed=callMs;long budgetElapsed=preview?previewElapsed():snap.deadlineElapsedMs>0?300000-Math.max(0,snap.deadlineElapsedMs-android.os.SystemClock.elapsedRealtime()):0;String warning=callLimitNotice(budgetElapsed);
             boolean showLimit=!warning.isEmpty()&&!phase.equals("connecting")&&!phase.equals("reconnecting")&&!phase.equals("ending");
             if(showLimit)status=(phase.equals("muted")?"Muted · ":phase.equals("paused")?"Paused · ":"")+duration(elapsed)+" · "+warning;
+            if(callLabel!=null)callLabel.show(botName+" · "+status);else{
             // Snapshots arrive many times a second; only touch views whose content changed.
             float size=showLimit?(getResources().getConfiguration().fontScale>1.2f?11:12):13;if(size!=shownStatusSize){shownStatusSize=size;callStatus.setTextSize(size);}
             if(!android.text.TextUtils.equals(callStatus.getText(),status)){callStatus.setText(status);callStatus.setContentDescription("Voice chat status: "+status+(!preview&&snap.muted?" · Microphone muted":""));}
             if(waveform!=null)waveform.setVisibility(showLimit?View.GONE:View.VISIBLE);
             LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)callStatus.getLayoutParams();int margin=showLimit?0:dp(10);if(p.leftMargin!=margin){p.leftMargin=margin;callStatus.setLayoutParams(p);}
-        }
+        }}
         if(waveform!=null)waveform.state(phase,preview?(phase.equals("speaking")?.55f:phase.equals("listening")?.22f:0):snap.muted?0:screen.equals("speaking")?snap.outputLevel:snap.inputLevel);
         if(callMute!=null){boolean muted=preview?previewMuted:snap.muted;String muteLabel=phase.equals("paused")?"Resume":muted?"Unmute":"Mute";if(!muteLabel.contentEquals(callMute.getContentDescription())){callMute.setContentDescription(muteLabel);callMute.setForeground(micIcon(muted,phase.equals("paused")));}int muteColor=phase.equals("paused")?Look.primaryContainer:muted?Look.secondaryContainer:GLASS;if(muteColor!=shownMuteColor){shownMuteColor=muteColor;callMute.setBackground(ripple(shape(muteColor,26)));}callMute.setStateDescription(phase.equals("paused")?"Call paused. Tap to resume":muted?"Microphone muted. Bot audio stays on":"Microphone on");}
         // The on-screen line follows playback; the transcript below keeps the whole answer.
         String spoken=preview||captionLine.isEmpty()?caption:captionLine;
         if(callCaption!=null&&!spoken.equals(shownCaption)){shownCaption=spoken;callCaption.setText(MessageText.plain(spoken));callCaption.setVisibility(spoken.isEmpty()?View.GONE:View.VISIBLE);callCaption.setTextColor("You".equalsIgnoreCase(speaker)?SECONDARY:WHITE);callCaption.setContentDescription((speaker.isEmpty()?"":speaker+": ")+spoken);}
         if(!caption.isEmpty()&&!caption.equals(transcriptLast)){String who="You".equalsIgnoreCase(speaker)?"You":botName;String line=who+": "+caption;if(!transcript.isEmpty()&&transcript.get(transcript.size()-1).startsWith(who+": "))transcript.set(transcript.size()-1,line);else transcript.add(line);while(transcript.size()>40)transcript.remove(0);transcriptLast=caption;renderTranscript();}
-        if(!caption.isEmpty()&&!callCompact&&orb!=null){callCompact=true;FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)orb.getLayoutParams();p.width=dp(44);p.height=dp(44);p.topMargin=dp(side*.25f-22);orb.setLayoutParams(p);orb.setScaleX(64f/44);orb.setScaleY(64f/44);orb.animate().scaleX(1).scaleY(1).setDuration(android.animation.ValueAnimator.areAnimatorsEnabled()?520:0).start();moveCall(callBot,.385f);if(callStatus!=null)moveCall((View)callStatus.getParent(),.47f);}
+        if(!bigFaceCall&&!caption.isEmpty()&&!callCompact&&orb!=null){callCompact=true;FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)orb.getLayoutParams();p.width=dp(44);p.height=dp(44);p.topMargin=dp(side*.25f-22);orb.setLayoutParams(p);orb.setScaleX(64f/44);orb.setScaleY(64f/44);orb.animate().scaleX(1).scaleY(1).setDuration(android.animation.ValueAnimator.areAnimatorsEnabled()?520:0).start();moveCall(callBot,.385f);if(callStatus!=null)moveCall((View)callStatus.getParent(),.47f);}
     }
     private void moveCall(View v,float at){FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)v.getLayoutParams();p.topMargin=dp(side*at-11);v.setLayoutParams(p);}
     // The focused ScrollView consumes a crown turn on API 26+ before onGenericMotionEvent runs.
@@ -1860,6 +1897,9 @@ public final class MainActivity extends Activity {
             return Math.max(1,most/modules)*modules;}
         catch(Exception unavailable){image.setContentDescription("QR code unavailable");return most;}
     }
+    /** Settings → Big face in calls. On by default. Off keeps the small face and live captions. */
+    private boolean bigFace(){try{return getSharedPreferences("grokwear_ui",MODE_PRIVATE).getBoolean("big_face_calls",true);}catch(RuntimeException unavailable){return true;}}
+    private void setBigFace(boolean on){try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("big_face_calls",on).apply();}catch(RuntimeException ignored){}}
     private void openSettings(){settingsReturnScreen=screen.equals("ready")||screen.equals("done")?"ready":"bots";screen="settings";render();}
     private void leaveSettings(){screen=settingsReturnScreen.equals("ready")?"ready":"bots";render();}
     private void settings(){wideList();title("Settings");boolean alerts=replyAlerts();
@@ -1872,6 +1912,8 @@ public final class MainActivity extends Activity {
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
         switchRow("Update check",!checking?"Won’t look for new versions":update.isEmpty()?"Asks GitHub once a day. Nothing about you is sent.":"Grok Wear "+update+" is out",checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
         if(!update.isEmpty())action("Get Grok Wear "+update,()->openUpdate("settings"));
+        boolean big=bigFace();
+        switchRow("Big face in calls",big?"The Bot fills the screen, transcript below":"Small face with live captions",big,R.drawable.ic_m_face,()->{setBigFace(!big);render();});
         boolean button=buttonOn();String target=assistTarget(preview?null:primaryBot());
         switchRow("Assistant button",button?"Hold the watch’s assistant button to call "+target:"Off. Turn on to hold the assistant button (the crown on Pixel Watch) to call "+target,button,R.drawable.ic_m_sparkle,()->toggleButton());
         if(Look.dynamicAvailable()||preview){boolean colors=Look.watchColors(this);
