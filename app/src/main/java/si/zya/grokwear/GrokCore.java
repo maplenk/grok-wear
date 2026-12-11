@@ -41,11 +41,40 @@ final class GrokCore {
     // Serialize their local roster/account transactions, never renewal or transport calls.
     private static final Object ACCOUNT_STATE_LOCK=new Object();
     final Store store;
+    /**
+     * The saved Bot list, apart from the account state: it carries every Bot's photo (up to RosterStream.PHOTOS), so
+     * in one document a draft, a badge or a send would read and write all of them. Valid only for the link it was
+     * saved under (BINDING).
+     */
+    final Store roster;
     final Transport transport;
     final ConfigProvider configs;
-    GrokCore(Store store, Transport transport) { this(store, transport, root -> root.getJSONObject("config")); }
-    GrokCore(Store store, Transport transport, ConfigProvider configs) {
-        this.store = store; this.transport = transport; this.configs = configs;
+    GrokCore(Store store, Store roster, Transport transport) { this(store, roster, transport, root -> root.getJSONObject("config")); }
+    GrokCore(Store store, Store roster, Transport transport, ConfigProvider configs) {
+        this.store = store; this.roster = roster; this.transport = transport; this.configs = configs;
+    }
+    /** What the Bot list keeps; versions before the split kept these in the account state. */
+    private static final String[] ROSTER_KEYS={"candidates","roster_fetched_at_ms","bot_preferences","preferences_fetched_at_ms"};
+    /** A saved Bot list counts only for the link, account and sign-in it was saved under. */
+    private static final String[] BINDING={"profile","auth_account","auth_generation"};
+    /**
+     * The Bot list saved for this account state, or an empty one bound to it. A list an older version kept in the
+     * account state moves here first: written here before it leaves there, so a crash between repeats the move.
+     * Callers hold ACCOUNT_STATE_LOCK.
+     */
+    private JSONObject rosterOf(JSONObject root) throws Exception {
+        boolean old=false;for(String key:ROSTER_KEYS)old|=root.has(key);
+        if(old){JSONObject moved=bound(new JSONObject(),root);
+            for(String key:ROSTER_KEYS)if(root.has(key)){moved.put(key,root.get(key));root.remove(key);}
+            roster.write(moved);store.write(root);return moved;}
+        JSONObject saved=roster.read();
+        for(String key:BINDING)if(!root.optString(key).equals(saved.optString(key)))return bound(new JSONObject(),root);
+        return saved;
+    }
+    private void saveRoster(JSONObject root,JSONObject saved) throws Exception {roster.write(bound(saved,root));}
+    private static JSONObject bound(JSONObject saved,JSONObject root) throws Exception {
+        for(String key:BINDING){if(root.has(key))saved.put(key,root.getString(key));else saved.remove(key);}
+        return saved;
     }
 
     static JSONObject validateConfig(JSONObject input) throws Exception {
@@ -116,9 +145,9 @@ final class GrokCore {
         root = new JSONObject().put("config", validateConfig(config)).put("profile", UUID.randomUUID().toString())
                 .put("jobs", new JSONArray()).put("voice", false);
         if (draft != null) root.put("draft", draft);
-        store.write(root);
+        store.write(root);roster.write(new JSONObject());
     }
-    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){store.write(new JSONObject());} }
+    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){store.write(new JSONObject());roster.write(new JSONObject());} }
     synchronized void linkBrowser(JSONObject config, String account, String generation) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         if (account == null || account.isEmpty() || generation == null || generation.isEmpty())
@@ -133,7 +162,7 @@ final class GrokCore {
         root = new JSONObject().put("config", validateConfig(config)).put("profile", UUID.randomUUID().toString())
                 .put("jobs", new JSONArray()).put("voice", false).put("auth_account", account).put("auth_generation", generation);
         if (draft != null) root.put("draft", draft);
-        store.write(root);
+        store.write(root);roster.write(new JSONObject());
         }
     }
     synchronized JSONObject draft() throws Exception {
@@ -188,12 +217,13 @@ final class GrokCore {
                     throw new Failure("Grok sign-in changed. Refresh Bots.",true);
             // Merge into current local state, preserving a Bot selected while the fetch ran.
             // Only select a Bot actually returned by this connection, with an explicit tap.
+            JSONObject saved=rosterOf(current);
+            saved.put("candidates",safe).put("roster_fetched_at_ms",System.currentTimeMillis());saveRoster(current,saved);
             JSONObject previous=current.optJSONObject("bot");
             if(previous!=null){JSONObject refreshed=null;for(int i=0;i<safe.length();i++){JSONObject candidate=safe.getJSONObject(i);if(previous.optString("id").equals(candidate.optString("id"))){refreshed=candidate;break;}}
                 if(refreshed==null)current.remove("bot");else current.put("bot",refreshed);
+                store.write(current);
             }
-            current.put("candidates",safe).put("roster_fetched_at_ms",System.currentTimeMillis());
-            store.write(current);
         }}
         return safe;
     }
@@ -258,7 +288,7 @@ final class GrokCore {
     /** Local-only view; candidates from older app versions are already a valid saved roster. */
     synchronized JSONObject cachedRoster(String account,String generation)throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
-        JSONObject root=rosterRoot(account,generation);
+        JSONObject root=rosterOf(rosterRoot(account,generation));
         JSONArray bots=root.optJSONArray("candidates");JSONObject preferences=root.optJSONObject("bot_preferences");
         return new JSONObject().put("present",bots!=null)
             .put("bots",bots==null?new JSONArray():new JSONArray(bots.toString()))
@@ -268,9 +298,9 @@ final class GrokCore {
     }
     synchronized void saveBotPreferences(JSONObject preferences,String account,String generation)throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
-        JSONObject root=rosterRoot(account,generation);
-        root.put("bot_preferences",copy(preferences)).put("preferences_fetched_at_ms",System.currentTimeMillis());
-        store.write(root);
+        JSONObject root=rosterRoot(account,generation),saved=rosterOf(root);
+        saved.put("bot_preferences",copy(preferences)).put("preferences_fetched_at_ms",System.currentTimeMillis());
+        saveRoster(root,saved);
         }
     }
     private JSONObject rosterRoot(String account,String generation)throws Exception {
@@ -402,7 +432,7 @@ final class GrokCore {
     private static boolean safeSession(String value){if(value.length()>512)return false;for(int i=0;i<value.length();i++)if(value.charAt(i)<32)return false;return true;}
     synchronized void select(String id) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
-        JSONObject root = linked(); JSONArray bots = root.optJSONArray("candidates");
+        JSONObject root = linked(); JSONArray bots = rosterOf(root).optJSONArray("candidates");
         if (bots != null) for (int i=0;i<bots.length();i++) {
             JSONObject b=bots.getJSONObject(i);
             if (id.equals(b.getString("id"))) { root.put("bot",b); store.write(root); return; }
@@ -585,7 +615,7 @@ final class GrokCore {
         synchronized(ACCOUNT_STATE_LOCK){
             JSONObject root=linked(),bot=root.optJSONObject("bot");
             if(bot!=null&&botId.equals(bot.optString("id")))return bot.optString("harness","");
-            JSONArray rows=root.optJSONArray("candidates");
+            JSONArray rows=rosterOf(root).optJSONArray("candidates");
             if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&botId.equals(row.optString("id")))return row.optString("harness","");}
             return "";
         }
@@ -596,12 +626,15 @@ final class GrokCore {
     synchronized void clearUnread(String botId) throws Exception {
         JSONObject root;
         synchronized(ACCOUNT_STATE_LOCK){
-            root=linked();JSONArray rows=root.optJSONArray("candidates");boolean changed=false;
-            if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&botId.equals(row.optString("id"))){row.put("hasUnread",false).put("unreadCount",0);changed=true;}}
-            JSONObject bot=root.optJSONObject("bot");if(bot!=null&&botId.equals(bot.optString("id"))){bot.put("hasUnread",false).put("unreadCount",0);changed=true;}
-            if(changed)store.write(root);
+            root=linked();JSONObject saved=rosterOf(root);JSONArray rows=saved.optJSONArray("candidates");boolean listed=false,selected=false;
+            // Each store is written only if it had a badge to clear: opening a read chat writes nothing.
+            if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&botId.equals(row.optString("id"))&&badged(row)){row.put("hasUnread",false).put("unreadCount",0);listed=true;}}
+            JSONObject bot=root.optJSONObject("bot");if(bot!=null&&botId.equals(bot.optString("id"))&&badged(bot)){bot.put("hasUnread",false).put("unreadCount",0);selected=true;}
+            if(listed)saveRoster(root,saved);
+            if(selected)store.write(root);
         }
     }
+    private static boolean badged(JSONObject row){return row.optBoolean("hasUnread")||row.optInt("unreadCount")!=0;}
     synchronized void delete(String id) throws Exception {
         JSONObject root=linked();JSONArray rows=root.getJSONArray("jobs"), keep=new JSONArray();
         for(int i=0;i<rows.length();i++)if(!id.equals(rows.getJSONObject(i).getString("id")))keep.put(rows.getJSONObject(i));
