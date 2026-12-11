@@ -72,8 +72,35 @@ final class GrokCore {
                 headers.put(key, value);
             }
         }
-        return new JSONObject().put("gatewayUrl", url.replaceAll("/+$", ""))
+        JSONObject config = new JSONObject().put("gatewayUrl", url.replaceAll("/+$", ""))
                 .put("gatewayToken", token).put("headers", headers);
+        if (input.has("gatewayCredential")) {
+            String credential = required(input, "gatewayCredential", 32768);
+            if (credential.contains("\n") || credential.contains("\r")) throw new Failure("Invalid Grok credential.", true);
+            config.put("gatewayCredential", credential);
+        }
+        long refresh = input.optLong("refreshAfterMs", 0);
+        if (refresh > 0) config.put("refreshAfterMs", refresh);
+        return config;
+    }
+    /**
+     * Every header a gateway request carries. Like Grok Bot Android 1.31: the short-lived gateway credential as
+     * the bearer, with the gateway token beside it in x-sand-gateway-token, when Grok handed one out; otherwise
+     * the gateway token as the bearer, as before. The routing headers go first, so they can't replace these.
+     */
+    static JSONObject gatewayHeaders(JSONObject config) throws Exception {
+        JSONObject out = new JSONObject(), routing = config.getJSONObject("headers");
+        Iterator<String> keys = routing.keys();
+        while (keys.hasNext()) { String key = keys.next(); out.put(key, routing.getString(key)); }
+        String credential = config.optString("gatewayCredential", "");
+        if (credential.isEmpty()) out.put("Authorization", "Bearer " + config.getString("gatewayToken"));
+        else out.put("Authorization", "Bearer " + credential).put("x-sand-gateway-token", config.getString("gatewayToken"));
+        return out;
+    }
+    /** What the gateway checked this config by: its credential when it has one, else its gateway token. */
+    static String configKey(JSONObject config) {
+        String credential = config.optString("gatewayCredential", "");
+        return credential.isEmpty() ? config.optString("gatewayToken", "") : credential;
     }
     static String required(JSONObject o, String name, int max) throws Exception {
         Object v = o.opt(name);

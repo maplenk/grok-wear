@@ -228,7 +228,7 @@ final class GrokAuthCore {
         synchronized(LOCK) {
             JSONObject root=pendingRoot();JSONObject tokens=needTokens(root);
             JSONObject config=root.optJSONObject("config");long now=clock.now(),saved=root.optLong("config_saved_ms");
-            if(config!=null&&saved<=now&&now-saved<CONFIG_CACHE_MS&&!gatewayDue(config,now)){attempt.config=copy(config);return attempt;}
+            if(config!=null&&saved<=now&&now-saved<CONFIG_CACHE_MS&&!gatewayDue(config,saved,now)){attempt.config=copy(config);return attempt;}
             Hold held=HOLD;
             if(held!=null&&now<held.until&&held.access.equals(digest(tokens.getString("access"))))throw copyFailure(held.failure);
             request=new JSONObject().put("accessToken",tokens.getString("access"));
@@ -343,10 +343,10 @@ final class GrokAuthCore {
     private static String digest(String value){try{return hexDigest(value==null?"":value);}catch(Exception unavailable){return "";}}
 
     /** Drops the saved gateway config the gateway refused, unless a newer one already replaced it. */
-    void forgetConfig(String gatewayToken) throws Exception {
+    void forgetConfig(String key) throws Exception {
         synchronized(LOCK) {
             JSONObject root=store.read(),config=root.optJSONObject("config");
-            if(config==null||gatewayToken==null||!gatewayToken.equals(config.optString("gatewayToken")))return;
+            if(config==null||key==null||key.isEmpty()||!key.equals(GrokCore.configKey(config)))return;
             root.remove("config");root.remove("config_saved_ms");store.write(root);
         }
     }
@@ -427,24 +427,48 @@ final class GrokAuthCore {
         String url=alias(body,"gatewayUrl","gateway_url"),token=alias(body,"gatewayToken","gateway_token");
         JSONObject headers=body.optJSONObject("gatewayHeaders");if(headers==null)headers=body.optJSONObject("gateway_headers");
         if(headers==null||headers.length()==0) {
-            headers=new JSONObject();String network="";
-            for(String key:new String[]{"anyrunNetworkToken","anyrun_network_token","networkToken","network_token"}) {
-                if(!body.has(key)||body.isNull(key))continue;
-                Object raw=body.opt(key);
-                if(raw instanceof String&&((String)raw).isEmpty())continue;
-                network=secret(body,key);break;
-            }
-            if(!network.isEmpty())headers.put("x-anyrun-network-token",network);
-            // Boxes routed by port instead (Grok, November 2026): without a network token, the gateway's port token
-            // goes in x-anyrun-port-token, as Grok Bot desktop 1.2.0 sends it. Without it the router answers 404.
-            else for(String key:new String[]{"gatewayPortToken","gateway_port_token"}) {
-                if(!body.has(key)||body.isNull(key))continue;
-                Object raw=body.opt(key);
-                if(raw instanceof String&&((String)raw).isEmpty())continue;
-                headers.put("x-anyrun-port-token",secret(body,key));break;
+            headers=new JSONObject();
+            // Boxes routed by port (Grok, November 2026): the gateway's port token goes in x-anyrun-port-token, as
+            // Grok Bot desktop 1.2.0 sends it; without it the router answers 404. Grok Bot Android 1.31 prefers it
+            // over a network token, so a network token is used only when there's no port token.
+            String port=optionalSecret(body,"gatewayPortToken","gateway_port_token");
+            if(!port.isEmpty())headers.put("x-anyrun-port-token",port);
+            else {
+                String network=optionalSecret(body,"anyrunNetworkToken","anyrun_network_token","networkToken","network_token");
+                if(!network.isEmpty())headers.put("x-anyrun-network-token",network);
             }
         }
-        return GrokCore.validateConfig(new JSONObject().put("gatewayUrl",url).put("gatewayToken",token).put("headers",headers));
+        JSONObject config=new JSONObject().put("gatewayUrl",url).put("gatewayToken",token).put("headers",headers);
+        // Grok Bot Android 1.31's short-lived gateway credential (an hour, December 2026), used as it uses it: only
+        // with an expiry above 0, which is never compared with the clock. Without one, or with one in a shape this
+        // doesn't know, requests sign with the gateway token as before.
+        Object credential=body.opt("gatewayCredential");
+        boolean usable=credential instanceof String&&!((String)credential).trim().isEmpty()&&number(body,"gatewayCredentialExpiresAtMs")>0;
+        if(usable)config.put("gatewayCredential",secret(body,"gatewayCredential"));
+        // When to ask again, counted from receipt as 1.31 counts it: credentialsRefreshAfterSeconds less the smaller of
+        // 5 minutes and a quarter of it (with a credential), never sooner than 30 s or later than a day.
+        long after=number(body,"credentialsRefreshAfterSeconds")*1000L;
+        if(after>0)config.put("refreshAfterMs",Math.max(30_000L,Math.min(86_400_000L,usable?after-Math.min(300_000L,after/4):after)));
+        return GrokCore.validateConfig(config);
+    }
+    /** The first of keys that holds a non-empty string, checked like any secret; "" when none does. */
+    private static String optionalSecret(JSONObject body,String... keys) throws Exception {
+        for(String key:keys) {
+            if(!body.has(key)||body.isNull(key))continue;
+            Object raw=body.opt(key);
+            if(raw instanceof String&&((String)raw).isEmpty())continue;
+            return secret(body,key);
+        }
+        return "";
+    }
+    /** A whole number Grok sent as a number or, like other 64-bit fields, as a string; 0 when absent or not one. */
+    private static long number(JSONObject body,String... keys) {
+        for(String key:keys) {
+            Object raw=body.opt(key);
+            if(raw instanceof Number){double d=((Number)raw).doubleValue();if(Double.isFinite(d)&&d>0&&d<9e15)return (long)d;}
+            if(raw instanceof String&&((String)raw).matches("\\d{1,16}"))return Long.parseLong((String)raw);
+        }
+        return 0;
     }
 
     private JSONObject stateOf(JSONObject root) throws Exception {
@@ -558,7 +582,13 @@ final class GrokAuthCore {
         double n=((Number)value).doubleValue();
         if(!Double.isFinite(n)||n<=0||n>Long.MAX_VALUE/1000.0)throw failure("Grok returned an invalid sign-in expiry.");return (long)(n*1000);
     }
-    private static boolean gatewayDue(JSONObject config,long now) {
+    /**
+     * Whether the saved config needs asking for again before its cache time is up: Grok's refresh time (refreshAfterMs
+     * from receipt) has come, or a gateway token that is itself a JWT is about to expire.
+     */
+    static boolean gatewayDue(JSONObject config,long saved,long now) {
+        long refresh=config.optLong("refreshAfterMs",0);
+        if(refresh>0&&now-saved>=refresh)return true;
         try{return expiry(claims(config.getString("gatewayToken")))-now<=REFRESH_LEAD_MS;}catch(Exception ignored){return false;}
     }
     private static String hexDigest(String value) throws Exception {

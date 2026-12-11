@@ -362,11 +362,11 @@ public class GrokAuthCoreTest {
             JSONObject response=new JSONObject().put("gatewayUrl","https://watch.cursorvm.com").put("gatewayToken","synthetic-gateway").put("gatewayPortToken",token);
             assertEquals(0,GrokAuthCore.configFrom(response).getJSONObject("headers").length());
         }
-        // A network token, when Grok still sends one, routes as before and the port token isn't added.
+        // With both, the port token wins, as in Grok Bot Android 1.31, and the network token isn't added.
         JSONObject both=new JSONObject().put("gatewayUrl","https://watch.cursorvm.com").put("gatewayToken","synthetic-gateway")
                 .put("networkToken","synthetic-route").put("gatewayPortToken","synthetic-port");
         JSONObject headers=GrokAuthCore.configFrom(both).getJSONObject("headers");
-        assertEquals("synthetic-route",headers.getString("x-anyrun-network-token"));assertFalse(headers.has("x-anyrun-port-token"));
+        assertEquals("synthetic-port",headers.getString("x-anyrun-port-token"));assertFalse(headers.has("x-anyrun-network-token"));
         for(Object token:new Object[]{42,false,new JSONObject(),"line\nbreak"}) {
             JSONObject response=new JSONObject().put("gatewayUrl","https://watch.cursorvm.com").put("gatewayToken","synthetic-gateway").put("gatewayPortToken",token);
             refused(()->GrokAuthCore.configFrom(response));
@@ -396,6 +396,64 @@ public class GrokAuthCoreTest {
     @Test public void expiredGatewayCredentialTriggersBootstrap()throws Exception {
         Fixture f=new Fixture();f.signIn(NOW+3_600_000);f.core.currentConfig();
         f.memory.value.getJSONObject("config").put("gatewayToken",token("gateway",NOW+1000));f.core.currentConfig();assertEquals(2,f.calls.size());
+    }
+    static String credential(long issued,long expires)throws Exception {
+        return "header."+Base64.getUrlEncoder().withoutPadding().encodeToString(new JSONObject().put("aud","gateway")
+                .put("iat",issued/1000).put("exp",expires/1000).toString().getBytes(StandardCharsets.UTF_8))+".signature";
+    }
+    static JSONObject box()throws Exception {
+        return new JSONObject().put("gatewayUrl","https://watch.cursorvm.com").put("gatewayToken","synthetic-gateway").put("gatewayPortToken","synthetic-port");
+    }
+    @Test public void gatewayCredentialIsUsedOnlyWithAnExpiryAsGrokBotUsesIt()throws Exception {
+        String cred=credential(NOW,NOW+3_600_000);
+        for(Object expiry:new Object[]{Long.toString(NOW+3_600_000),NOW+3_600_000,1}) {
+            JSONObject config=GrokAuthCore.configFrom(box().put("gatewayCredential",cred).put("gatewayCredentialExpiresAtMs",expiry));
+            assertEquals(cred,config.getString("gatewayCredential"));
+            assertEquals("synthetic-port",config.getJSONObject("headers").getString("x-anyrun-port-token"));
+        }
+        // No usable expiry, or a credential in a shape this doesn't know: signed with the gateway token, as before.
+        for(Object expiry:new Object[]{null,"0",0,-5,"soon",JSONObject.NULL}) {
+            JSONObject config=GrokAuthCore.configFrom(box().put("gatewayCredential",cred).putOpt("gatewayCredentialExpiresAtMs",expiry));
+            assertFalse(String.valueOf(expiry),config.has("gatewayCredential"));
+        }
+        for(Object odd:new Object[]{"","  ",JSONObject.NULL,42,new JSONObject().put("token","x"),false}) {
+            JSONObject config=GrokAuthCore.configFrom(box().put("gatewayCredential",odd).put("gatewayCredentialExpiresAtMs",NOW+3_600_000));
+            assertFalse(config.has("gatewayCredential"));
+            assertEquals("Bearer synthetic-gateway",GrokCore.gatewayHeaders(config).getString("Authorization"));
+        }
+        refused(()->GrokAuthCore.configFrom(box().put("gatewayCredential","line\nbreak").put("gatewayCredentialExpiresAtMs",NOW+3_600_000)));
+    }
+    @Test public void refreshTimeIsGroksLessAQuarterUpToFiveMinutesAsGrokBotCountsIt()throws Exception {
+        JSONObject withCredential=box().put("gatewayCredential","opaque-credential").put("gatewayCredentialExpiresAtMs","1800003600000");
+        long[][] cases={{33559,33_259_000},{3600,3_300_000},{600,450_000},{60,45_000},{10,30_000},{999_999,86_400_000}};
+        for(long[] c:cases)assertEquals(c[1],GrokAuthCore.configFrom(new JSONObject(withCredential.toString()).put("credentialsRefreshAfterSeconds",c[0])).getLong("refreshAfterMs"));
+        // Without a credential it's Grok's own number, held to 30 s – 24 h; none when Grok gives none or no number.
+        assertEquals(60_000,GrokAuthCore.configFrom(box().put("credentialsRefreshAfterSeconds",60)).getLong("refreshAfterMs"));
+        assertEquals(30_000,GrokAuthCore.configFrom(box().put("credentialsRefreshAfterSeconds","1")).getLong("refreshAfterMs"));
+        assertFalse(GrokAuthCore.configFrom(box().put("credentialsRefreshAfterSeconds","soon")).has("refreshAfterMs"));
+        assertFalse(GrokAuthCore.configFrom(box()).has("refreshAfterMs"));
+    }
+    @Test public void gatewayConfigIsAskedForAgainAtGroksRefreshTime()throws Exception {
+        Fixture f=new Fixture();f.signIn(NOW+3_600_000);
+        f.bootstrap=new GrokAuthCore.Reply(200,box().put("gatewayCredential",credential(NOW,NOW+3_600_000))
+                .put("gatewayCredentialExpiresAtMs",Long.toString(NOW+3_600_000)).put("credentialsRefreshAfterSeconds",60));
+        f.core.currentConfig();f.now+=44_000;f.core.currentConfig();assertEquals(1,f.calls.size());
+        f.now+=1_000;f.core.currentConfig();assertEquals(2,f.calls.size());
+        // An hour-long refresh time rides the five-minute cache.
+        Fixture g=new Fixture();g.signIn(NOW+3_600_000);
+        g.bootstrap=new GrokAuthCore.Reply(200,box().put("gatewayCredential","opaque-credential").put("gatewayCredentialExpiresAtMs",NOW+60_000).put("credentialsRefreshAfterSeconds",3600));
+        g.core.currentConfig();g.now+=GrokAuthCore.CONFIG_CACHE_MS-1;g.core.currentConfig();assertEquals(1,g.calls.size());
+        g.now+=1;g.core.currentConfig();assertEquals(2,g.calls.size());
+    }
+    @Test public void refusedConfigIsForgottenByWhatTheGatewayChecked()throws Exception {
+        Fixture f=new Fixture();f.signIn(NOW+3_600_000);
+        f.bootstrap=new GrokAuthCore.Reply(200,box().put("gatewayCredential",credential(NOW,NOW+3_600_000)).put("gatewayCredentialExpiresAtMs",NOW+3_600_000));
+        JSONObject used=f.core.currentConfig();assertTrue(used.has("gatewayCredential"));
+        // A refusal of an older credential with the same gateway token keeps the newer config.
+        f.core.forgetConfig("older-credential");f.core.currentConfig();assertEquals(1,f.calls.size());
+        f.core.forgetConfig("synthetic-gateway");f.core.currentConfig();assertEquals(1,f.calls.size());
+        f.core.forgetConfig(GrokCore.configKey(used));f.core.currentConfig();assertEquals(2,f.calls.size());
+        f.core.forgetConfig("");f.core.currentConfig();assertEquals(2,f.calls.size());
     }
     @Test public void bootstrapServerErrorDoesNotRotateOrRetry()throws Exception {
         Fixture f=new Fixture();f.signIn(NOW+3_600_000);f.bootstrap=new GrokAuthCore.Reply(503,new JSONObject());refused(()->f.core.currentConfig());

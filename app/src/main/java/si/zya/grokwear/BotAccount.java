@@ -39,7 +39,7 @@ final class BotAccount {
                 // and let the caller start over rather than finish with the old binding.
                 if(teamChanged(before,after)){relink(config,after.optString("auth_generation"));throw new GrokCore.Failure("Grok dropped an old team from this sign-in. Loading again.",true,TEAM_CHANGED);}
                 verify(root,after);return config;}
-            public void stale(JSONObject config)throws Exception{RETRYING.set(true);auth.forgetConfig(config.optString("gatewayToken"));}
+            public void stale(JSONObject config)throws Exception{RETRYING.set(true);auth.forgetConfig(GrokCore.configKey(config));}
         });
         GrokVault privateHistory=new GrokVault(context,".continuity-v1");
         continuity=new HistoryCoordinator(new HistoryCoordinator.Store(){
@@ -375,7 +375,7 @@ final class BotAccount {
         catch(GrokCore.Failure refused){
             // A gateway that moved on from this config refused before acting: once more with a fresh one.
             if(!GrokCore.staleGateway(refused))throw Approvals.problem(refused,false);
-            auth.forgetConfig(config.getString("gatewayToken"));config=GrokCore.validateConfig(auth.currentConfig());bound();
+            auth.forgetConfig(GrokCore.configKey(config));config=GrokCore.validateConfig(auth.currentConfig());bound();
             try{gateway(config,"resolveAutoReviewApproval",body);}catch(GrokCore.Failure again){throw Approvals.problem(again,false);}
         }
     }
@@ -517,7 +517,7 @@ final class BotAccount {
         catch(GrokCore.Failure interrupted){
             // A gateway that moved on from this config refused before acting: one retry with a fresh one.
             long left=binding.optLong("deadlineMs",System.currentTimeMillis()+30000)-System.currentTimeMillis();
-            if(GrokCore.staleGateway(interrupted)&&left>=3000){auth.forgetConfig(config.getString("gatewayToken"));config=GrokCore.validateConfig(auth.currentConfig());verifyHistoryBinding(binding,selectionRequired);
+            if(GrokCore.staleGateway(interrupted)&&left>=3000){auth.forgetConfig(GrokCore.configKey(config));config=GrokCore.validateConfig(auth.currentConfig());verifyHistoryBinding(binding,selectionRequired);
                 result=historyWire(historyRequest(config,method),body,method,Math.min(30000,left));verifyHistoryBinding(binding,selectionRequired);return result;}
             // Reads are idempotent; one fresh attempt within the same deadline. Writes are never replayed.
             if(write||!INTERRUPTED.equals(interrupted.getMessage())||left<3000)throw interrupted;
@@ -525,11 +525,14 @@ final class BotAccount {
         }
         verifyHistoryBinding(binding,selectionRequired);return result;
     }
-    private static Request.Builder historyRequest(JSONObject config,String method)throws Exception{
-        Request.Builder request=new Request.Builder().url(config.getString("gatewayUrl")+"/api/"+method).header("Authorization","Bearer "+config.getString("gatewayToken"));
-        JSONObject headers=config.getJSONObject("headers");Iterator<String> keys=headers.keys();
+    /** Adds the gateway's sign-in and routing headers (GrokCore.gatewayHeaders) to a gateway request. */
+    private static Request.Builder signed(Request.Builder request,JSONObject config)throws Exception{
+        JSONObject headers=GrokCore.gatewayHeaders(config);Iterator<String> keys=headers.keys();
         while(keys.hasNext()){String key=keys.next();request.header(key,headers.getString(key));}
         return request;
+    }
+    private static Request.Builder historyRequest(JSONObject config,String method)throws Exception{
+        return signed(new Request.Builder().url(config.getString("gatewayUrl")+"/api/"+method),config);
     }
     private static Object historyWire(Request.Builder request,JSONObject body,String method,long timeoutMs)throws Exception {
         byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
@@ -581,14 +584,13 @@ final class BotAccount {
         if(BuildConfig.DEBUG&&debugGatewayDown)throw new GrokCore.Failure("Live updates refused (HTTP 404).",true,"",404);
         Request.Builder request=new Request.Builder().get()
             .url(config.getString("gatewayUrl")+"/events?channels="+java.net.URLEncoder.encode(channels,"UTF-8")+"&surface=mobile")
-            .header("Accept","text/event-stream").header("Accept-Encoding","identity").header("Authorization","Bearer "+config.getString("gatewayToken"));
-        JSONObject headers=config.getJSONObject("headers");Iterator<String> keys=headers.keys();
-        while(keys.hasNext()){String key=keys.next();request.header(key,headers.getString(key));}
+            .header("Accept","text/event-stream").header("Accept-Encoding","identity");
+        signed(request,config);
         okhttp3.Call call=EVENTS.newCall(request.build());sink.opened(call);
         try(Response response=call.execute()){
             if(response.code()!=200||response.body()==null){
                 // Like the gateway's /api calls: a moved gateway gets a fresh config on the next attempt.
-                if(response.code()==401||response.code()==404||response.code()==417)auth.forgetConfig(config.getString("gatewayToken"));
+                if(response.code()==401||response.code()==404||response.code()==417)auth.forgetConfig(GrokCore.configKey(config));
                 throw new GrokCore.Failure("Live updates refused (HTTP "+response.code()+").",true,"",response.code());
             }
             sink.connected(identity);
@@ -826,10 +828,7 @@ final class BotAccount {
         if(!java.util.Arrays.asList("listAgents","setVoiceCallPresence","sendPrompt","getAgentTranscriptTail","setAgentUnread","resolveAutoReviewApproval","getTrays","submitUserForm","dismissUserForm","respondToWidget","dismissWidget").contains(method))throw new GrokCore.Failure("This Grok operation is not enabled.",true);
         JSONObject valid=GrokCore.validateConfig(config);
         if(BuildConfig.DEBUG&&debugGatewayDown)throw new GrokCore.Failure("Grok request failed (HTTP 404).",true,"",404);
-        Request.Builder request=new Request.Builder().url(valid.getString("gatewayUrl")+"/api/"+method)
-            .header("Authorization","Bearer "+valid.getString("gatewayToken"));
-        JSONObject headers=valid.getJSONObject("headers");Iterator<String> keys=headers.keys();
-        while(keys.hasNext()){String key=keys.next();request.header(key,headers.getString(key));}
+        Request.Builder request=signed(new Request.Builder().url(valid.getString("gatewayUrl")+"/api/"+method),valid);
         if("listAgents".equals(method))return execute(ROSTER,request,body,true,true);
         if(!"sendPrompt".equals(method))return execute(request,body,true);
         try{return execute(request,body,false);}
