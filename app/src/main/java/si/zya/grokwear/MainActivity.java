@@ -1810,8 +1810,9 @@ public final class MainActivity extends Activity {
         switchRow("Reply alerts",alertsBlocked?"Allow notifications in watch settings":"Buzz when a Bot answers",alerts,R.drawable.ic_m_notifications,()->toggleReplyAlerts());
         boolean newest=newestFirst();
         switchRow("Newest first",newest?"Newest message on top":"Newest message last",newest,R.drawable.ic_m_sort,()->{setNewestFirst(!newest);render();});
-        boolean silent=NativeAudio.silentReplies(this);
-        switchRow("Silent replies",silent?"Calls show replies as text":"The Bot speaks its replies",silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
+        boolean silent=NativeAudio.silentAlways(this),match=NativeAudio.matchWatchSound(this),soundOff=!preview&&NativeAudio.watchSoundOff(this);
+        switchRow("Silent replies",silent?"Calls show replies as text":match&&soundOff?"Watch on vibrate: text only":"The Bot speaks its replies",silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
+        switchRow("Match watch sound",match?"Text only while on vibrate":"Ignores the watch’s sound",match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
         switchRow("Update check",!checking?"Won’t look for new versions":update.isEmpty()?"Asks GitHub once a day. Nothing about you is sent.":"Grok Wear "+update+" is out",checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
         if(!update.isEmpty())action("Get Grok Wear "+update,()->openUpdate("settings"));
