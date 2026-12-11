@@ -252,6 +252,17 @@ final class ServerTranscripts {
             }
             return row;
         }
+        /**
+         * The saved rows for these Bots, each with this state over it, in the order given; a Bot not in saved is left
+         * out, and the first row wins for an id listed twice. One pass over the saved list for a whole frame.
+         */
+        synchronized List<JSONObject> over(JSONArray saved,Iterable<String> ids,long now)throws Exception {
+            Map<String,JSONObject> byId=new HashMap<>();
+            for(int i=0;i<saved.length();i++){JSONObject row=saved.optJSONObject(i);if(row!=null)byId.putIfAbsent(row.optString("id"),row);}
+            List<JSONObject> rows=new ArrayList<>();
+            for(String id:ids){JSONObject row=byId.get(id);if(row!=null)rows.add(over(row,now));}
+            return rows;
+        }
         /** Running, unless the server hasn't updated it for its stale time (90 s by default). */
         private static boolean running(JSONObject s,long now){
             if(!s.optBoolean("isRunning")&&!s.optBoolean("hasRunningSubagents"))return false;

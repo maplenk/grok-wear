@@ -758,14 +758,28 @@ final class BotAccount {
     }
     /** A saved Bot row with the live stream's state over it, for a live update; null for a Bot not listed yet. */
     JSONObject serverRow(String botId,JSONObject changed) throws Exception {
-        JSONObject state=auth.state();if(!state.optBoolean("linked"))return null;
-        JSONArray rows=core.cachedRoster(state.getString("account_key"),state.getString("auth_generation")).optJSONArray("bots");
+        JSONArray rows=savedRows();
         if(rows==null)return null;
         for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(!botId.equals(row.optString("id")))continue;
             if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
                 if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
             return SERVER_STATES.over(row,System.currentTimeMillis());}
         return null;
+    }
+    /**
+     * The saved rows for these Bots with the live stream's state over them, for one agentState frame; Bots not listed
+     * yet are left out. The saved list holds every Bot's photo, so it is read once for the frame, not once per Bot:
+     * a snapshot frame names them all.
+     */
+    java.util.List<JSONObject> serverRows(java.util.Collection<String> botIds) throws Exception {
+        if(botIds.isEmpty())return new java.util.ArrayList<>();
+        JSONArray rows=savedRows();
+        return rows==null?new java.util.ArrayList<>():SERVER_STATES.over(rows,botIds,System.currentTimeMillis());
+    }
+    /** The saved Bot list for the signed-in account (disk only), or null when signed out or never loaded. */
+    private JSONArray savedRows() throws Exception {
+        JSONObject state=auth.state();if(!state.optBoolean("linked"))return null;
+        return core.cachedRoster(state.getString("account_key"),state.getString("auth_generation")).optJSONArray("bots");
     }
     interface ServerSink {
         void opened(okhttp3.Call call);
