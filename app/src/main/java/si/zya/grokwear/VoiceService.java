@@ -106,6 +106,8 @@ public final class VoiceService extends Service {
     private String state="Connecting",caption="",speaker="",error="",botName="";
     private float inputLevel,outputLevel;private long lastMeter,lastAudioPost;
     private volatile String replyText="";private volatile long replyStartFrame;private String lastSpoken="";
+    // Silent replies: the sentence showing, since when, and the answer it belongs to (main thread only).
+    private int paceShown;private long paceSince;private String paceFirst="";private final Runnable paceTick=()->{if(running)emit();};
     /** Rough frames of speech per character, used until the whole answer's audio has arrived. */
     private static final double FRAMES_PER_CHAR=1500;
     private ConnectivityManager.NetworkCallback networkWatch,defaultWatch;private volatile android.net.Network callNetwork;
@@ -175,7 +177,7 @@ public final class VoiceService extends Service {
                     public void onAudio(byte[] pcm){postAudio(mine,pcm);}
                     public void onCaption(String who,String text){post(mine,()->{speaker=who;caption=text;
                         // A new question retires the previous answer; the Bot's text is mapped to playback below.
-                        replyText="You".equals(who)?"":text;lastSpoken="";emit();});}
+                        replyText="You".equals(who)?"":text;lastSpoken="";if("You".equals(who))paceFirst="";emit();});}
                     public boolean hasUnheardReplyAudio(){return valid(mine)&&!drained;}
                     public void onPlaybackInterrupted(){onSpeechStarted();}
                     public void onSpeechStarted(){
@@ -273,6 +275,7 @@ public final class VoiceService extends Service {
     private String spokenLine(){
         String text=replyText;NativeAudio playing=audio;
         if(text.isEmpty()||"You".equals(speaker))return caption;
+        if(NativeAudio.silentReplies(this))return pacedLine(text);
         // Between and after answers keep the last sentence heard, never jump back to the start.
         if(playing==null||!"Speaking".equals(state))return lastSpoken.isEmpty()?MessageText.sentenceAt(text,0):lastSpoken;
         long queued=playing.queuedFrames()-replyStartFrame,played=playing.playedFrames()-replyStartFrame;
@@ -280,6 +283,18 @@ public final class VoiceService extends Service {
         // the text length keeps the caption from running ahead of the voice.
         double total=responseIdle?queued:Math.max(queued,text.length()*FRAMES_PER_CHAR);
         lastSpoken=MessageText.sentenceAt(text,total<=0?0:Math.max(0,Math.min(1,played/total)));return lastSpoken;
+    }
+    /** Silent replies go at reading speed rather than with the unheard voice; see CaptionPace. */
+    private String pacedLine(String text){
+        java.util.List<String> parts=MessageText.sentences(text);if(parts.isEmpty())return caption;
+        long now=SystemClock.elapsedRealtime();String first=parts.get(0);
+        // A different first sentence is a new answer, so start it from the top; a growing one is the same answer.
+        if(!(first.startsWith(paceFirst)||paceFirst.startsWith(first))||paceFirst.isEmpty()){paceShown=0;paceSince=now;}
+        paceFirst=first;int last=parts.size()-1;paceShown=Math.min(paceShown,last);
+        int next=CaptionPace.next(paceShown,last,now-paceSince,parts.get(paceShown));if(next!=paceShown){paceShown=next;paceSince=now;}
+        // Playback's meter stops when the voice does; a timer carries the rest of the answer.
+        main.removeCallbacks(paceTick);long wait=CaptionPace.waitMs(paceShown,last,now-paceSince,parts.get(paceShown));if(wait>=0)main.postDelayed(paceTick,wait+20);
+        lastSpoken=parts.get(paceShown);return lastSpoken;
     }
     private Notification notification(){NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Voice chat",NotificationManager.IMPORTANCE_LOW));
@@ -306,7 +321,7 @@ public final class VoiceService extends Service {
         android.util.Log.i("GrokWearVoice","call_stop cause="+stopCategory(finalState,safe)+" duration_ms="+finishedElapsed
                 +" lease_ms="+leaseMs+",plan_ms="+planMs+",mint_ms="+mintMs+",dial_ms="+dialMs+",listening_ms="+listeningMs
                 +(session==null?"":" "+session.protocolDiagnostics()));
-        unwatchNetwork();replyText="";lastSpoken="";
+        unwatchNetwork();replyText="";lastSpoken="";main.removeCallbacks(paceTick);paceFirst="";
         // Off the line: the gateway stops sending this call's work, and the watch stops listening for it.
         if(hearingNudges){hearingNudges=false;EventStream.remove(nudges);}callIdentity="";
         if(presenceBody!=null){try{tellHost(presenceAccount,presenceBinding,new JSONObject(presenceBody.toString()).put("isOnTheLine",false));}catch(Exception ignored){}

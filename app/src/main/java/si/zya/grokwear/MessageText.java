@@ -57,6 +57,23 @@ final class MessageText {
         return new Styled(trimmed, bold);
     }
     /** The sentence containing the given fraction of the text (0..1), for captions that follow speech. */
+    /** The text split where sentenceAt splits it; a sentence still arriving is the last one. */
+    static java.util.List<String> sentences(String value) {
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        if (value == null || value.isEmpty()) return parts;
+        int start = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            boolean boundary = (c == '.' || c == '!' || c == '?' || c == '\n') && (i + 1 == value.length() || Character.isWhitespace(value.charAt(i + 1)));
+            if (!boundary) continue;
+            String part = value.substring(start, i + 1).trim();
+            if (!part.isEmpty()) parts.add(part);
+            start = i + 1;
+        }
+        String rest = value.substring(start).trim();
+        if (!rest.isEmpty()) parts.add(rest);
+        return parts;
+    }
     static String sentenceAt(String value, double fraction) {
         if (value == null || value.isEmpty()) return "";
         int at = (int) Math.round(Math.max(0, Math.min(1, fraction)) * value.length());
