@@ -9,13 +9,15 @@ Grok Wear has no servers of its own and collects nothing for its maintainers on 
 - **Unsent call transcripts.** If a call's transcript cannot be uploaded right away, it waits encrypted on the watch until it can.
 - **Tile and complication.** They read only the Bot list already saved on the watch and never connect to anything. The Tile shows your Primary Bot and up to two pinned Bots by name. The complication shows your Primary Bot's name on your watch face, which can be visible while the watch is locked; remove it from the watch face if you'd rather it weren't.
 
+- **Your choices for the app.** Folded sections, hidden Bots and the switches in Settings are saved only on the watch. With Watch colors on, the app reads your watch face's colours from Wear OS on the watch itself.
+
 Signing out removes all of this from the watch. It does not delete anything from your Grok account.
 
 ## What is sent, and where
 
 - **To Grok Bot's servers:** sign-in, your Bot list, recent chat for the Bot you open, and the final text of each voice call, which is saved to that Bot's history as the official apps do. When Grok refuses your account, the watch asks Grok's access status (whether this account can use Grok Bot, and why not), as the official apps do, and shows the answer with a QR code to Grok's own page for fixing it.
 - **When Grok says the app's version is too old:** the watch asks Grok's update server (the same Grok server it signs in with) for the newest Grok Bot version, the way the Grok Bot desktop app checks for updates, and uses that version from then on. This request carries no sign-in or account details, only the version in use and a random ID that is different every time.
-- **When you pin or unpin a Bot:** your account's pinned-Bot list, as the official apps save it.
+- **When you pin or unpin a Bot:** your account's pinned-Bot list, as the official apps save it. With your Bot list, the watch also reads your pinned Bots and, if you've made any, the desktop app's sidebar sections, so Home matches them; it never changes the sections.
 - **When you send a text message:** the text you reviewed, to that Bot's chat, and a "read" mark when you open the chat, as the official apps do. For Bots that run on Grok's servers, the message also carries the watch's language and time zone (for example "en" and "Asia/Shanghai"), as the phone app sends them. If Grok's answer to a message is lost on the way, the watch asks Grok what became of that message, every 2 seconds for up to a minute, as the phone app does; each ask names only the Bot and the message's random ID (and, for a teammate's Bot, your conversation with it), never its text. The watch keeps your last few messages and their delivery state until you sign out.
 - **When you answer a Bot's request for your OK:** your answer (allow or deny, never "always") and which request it answers, to Grok, as the phone app sends it.
 - **When you end or take over a phone call your Bot is placing:** that request, naming only the call, to Grok, as the phone app sends it.

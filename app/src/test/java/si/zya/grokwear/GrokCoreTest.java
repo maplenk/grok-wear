@@ -30,6 +30,21 @@ public class GrokCoreTest {
     static JSONObject entry(String id,String kind,String text)throws Exception{return new JSONObject().put("id",id).put("kind",kind).put("text",text);}
     static JSONObject transcript(JSONObject...entries)throws Exception{return new JSONObject().put("entries",new JSONArray(Arrays.asList(entries)));}
 
+    @Test public void gatewayHeadersSignWithTheCredentialWhenThereIsOne()throws Exception {
+        JSONObject legacy=GrokCore.gatewayHeaders(GrokCore.validateConfig(config()));
+        assertEquals("Bearer synthetic-token",legacy.getString("Authorization"));assertEquals("synthetic-route",legacy.getString("x-anyrun-network-token"));
+        assertFalse(legacy.has("x-sand-gateway-token"));assertEquals(2,legacy.length());
+        // Routing headers can't stand in for the sign-in ones.
+        JSONObject withCredential=GrokCore.validateConfig(config().put("gatewayCredential","synthetic-credential")
+                .put("headers",new JSONObject().put("x-anyrun-port-token","synthetic-port").put("x-sand-gateway-token","routing-says")));
+        JSONObject signed=GrokCore.gatewayHeaders(withCredential);
+        assertEquals("Bearer synthetic-credential",signed.getString("Authorization"));assertEquals("synthetic-token",signed.getString("x-sand-gateway-token"));
+        assertEquals("synthetic-port",signed.getString("x-anyrun-port-token"));assertEquals(3,signed.length());
+        assertEquals("synthetic-credential",GrokCore.configKey(withCredential));assertEquals("synthetic-token",GrokCore.configKey(config()));
+        for(Object bad:new Object[]{"","a\r\nb",JSONObject.NULL,42}) {
+            try{GrokCore.validateConfig(config().put("gatewayCredential",bad));fail(String.valueOf(bad));}catch(Exception expected){}
+        }
+    }
     @Test public void movedGatewayGetsAFreshConfigAndOneRetryLikeTheOfficialClient()throws Exception {
         List<String> calls=new ArrayList<>();int[] stale={0};int[] refusals={1};int[] status={417};List<String> nonces=new ArrayList<>();
         GrokCore.ConfigProvider configs=new GrokCore.ConfigProvider(){
