@@ -84,4 +84,24 @@
     <string name="account_attention_title">Needs attention</string>
     <string name="action_open_on_phone">Open on phone</string>
     <string name="action_sign_in_again">Sign in again</string>
+    <!-- Reply alerts and assistant button setup; the titles are Settings' row names -->
+    <string name="action_turn_on">Turn on</string>
+    <string name="action_not_now">Not now</string>
+    <string name="alerts_setup_text">Buzz when a Bot answers your message, even after you leave the app.</string>
+    <string name="setup_change_later">Change this any time in Settings.</string>
+    <!-- %1$s: the Bot the button calls, as in settings_assistant_button_on -->
+    <string name="button_setup_text">Hold the watch’s assistant button to call %1$s: the Home key on a Galaxy Watch, the crown on a Pixel Watch.</string>
+    <string name="button_setup_note">Grok Wear becomes the watch’s assistant in place of the current one. Change this any time in Settings.</string>
+
+    <!-- A newer version; %1$s is the version, such as 0.8.1 -->
+    <string name="update_current">Grok Wear is up to date</string>
+    <string name="update_title">Grok Wear %1$s</string>
+    <string name="update_qr_description">QR code for Grok Wear %1$s on GitHub</string>
+    <string name="update_text">Scan with your phone for the download and what’s new. Install it over this version the way you installed it. Your sign-in and settings stay.</string>
+
+    <!-- Fixing account access on the phone -->
+    <string name="access_title">Open on your phone</string>
+    <string name="access_qr_description">QR code for Grok Bot on your phone</string>
+    <!-- "Try again" is the button action_try_again on the screen this returns to -->
+    <string name="access_text">Your phone opens Grok’s page for this. Then come back and tap Try again.</string>
 </resources>

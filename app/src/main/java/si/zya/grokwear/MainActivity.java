@@ -628,15 +628,15 @@ public final class MainActivity extends Activity {
     /** A newer Grok Wear: a code for the phone to open its release page, where the download and notes are. */
     private void update(){
         String version=UpdateCheck.available(this);
-        title(version.isEmpty()?"Grok Wear is up to date":"Grok Wear "+version);
+        title(version.isEmpty()?getString(R.string.update_current):getString(R.string.update_title,version));
         if(!version.isEmpty()){
             android.util.DisplayMetrics shape=getResources().getDisplayMetrics();gap(3);
-            ImageView code=new ImageView(this);code.setContentDescription("QR code for Grok Wear "+version+" on GitHub");
+            ImageView code=new ImageView(this);code.setContentDescription(getString(R.string.update_qr_description,version));
             int size=drawDenseQr(code,UpdateCheck.page(version),(int)(Math.min(shape.heightPixels,shape.widthPixels)*.6f));
             body.addView(code,new LinearLayout.LayoutParams(size,size));gap(4);
-            label("Scan with your phone for the download and what’s new. Install it over this version the way you installed it. Your sign-in and settings stay.",12,SECONDARY);
+            label(getString(R.string.update_text),12,SECONDARY);
         }
-        action("Back",()->{screen=updateReturnScreen;render();});
+        action(getString(R.string.action_back),()->{screen=updateReturnScreen;render();});
     }
     private void botChip(String name,int accent,Runnable action){botChip(name,accent,action,null);}
     private void botChip(String name,int accent,Runnable action,JSONObject metadata){
@@ -1752,10 +1752,10 @@ public final class MainActivity extends Activity {
         else label("Chat history isn’t synced to this watch.",14,SECONDARY);action("Back",()->goHome());}
     /** Part of signing in: reply alerts are offered once per new sign-in, then the Bot list follows. */
     private void alertsSetup(){
-        title("Reply alerts");label("Buzz when a Bot answers your message, even after you leave the app.",12,SECONDARY);
-        Button on=action("Turn on",()->finishAlertsSetup(true));on.setTextColor(Look.onPrimary);on.setBackground(shape(Look.primary,26));
-        action("Not now",()->finishAlertsSetup(false));
-        label("Change this any time in Settings.",12,SECONDARY);
+        title(getString(R.string.settings_reply_alerts));label(getString(R.string.alerts_setup_text),12,SECONDARY);
+        Button on=action(getString(R.string.action_turn_on),()->finishAlertsSetup(true));on.setTextColor(Look.onPrimary);on.setBackground(shape(Look.primary,26));
+        action(getString(R.string.action_not_now),()->finishAlertsSetup(false));
+        label(getString(R.string.setup_change_later),12,SECONDARY);
     }
     private void finishAlertsSetup(boolean on){
         if(preview){previewAlerts=on;setPreviewScreen("bots");return;}
@@ -1782,11 +1782,11 @@ public final class MainActivity extends Activity {
     }
     /** Part of signing in, after reply alerts: offered once. Turning it on opens the watch's Digital assistant page. */
     private void buttonSetup(){
-        title("Assistant button");JSONObject primary=preview?null:primaryBot();
-        label("Hold the watch’s assistant button to call "+assistTarget(primary)+": the Home key on a Galaxy Watch, the crown on a Pixel Watch.",12,SECONDARY);
-        Button on=action("Turn on",()->finishButtonSetup(true));on.setTextColor(Look.onPrimary);on.setBackground(shape(Look.primary,26));
-        action("Not now",()->finishButtonSetup(false));
-        label("Grok Wear becomes the watch’s assistant in place of the current one. Change this any time in Settings.",12,SECONDARY);
+        title(getString(R.string.settings_assistant_button));JSONObject primary=preview?null:primaryBot();
+        label(getString(R.string.button_setup_text,assistTarget(primary)),12,SECONDARY);
+        Button on=action(getString(R.string.action_turn_on),()->finishButtonSetup(true));on.setTextColor(Look.onPrimary);on.setBackground(shape(Look.primary,26));
+        action(getString(R.string.action_not_now),()->finishButtonSetup(false));
+        label(getString(R.string.button_setup_note),12,SECONDARY);
     }
     private void finishButtonSetup(boolean on){
         if(preview){previewButton=on;setPreviewScreen("bots");return;}
@@ -1908,7 +1908,7 @@ public final class MainActivity extends Activity {
             android.graphics.drawable.BitmapDrawable sharp=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);sharp.setFilterBitmap(false);
             image.setImageDrawable(sharp);image.setScaleType(ImageView.ScaleType.FIT_XY);
             return Math.max(1,most/modules)*modules;}
-        catch(Exception unavailable){image.setContentDescription("QR code unavailable");return most;}
+        catch(Exception unavailable){image.setContentDescription(getString(R.string.qr_unavailable));return most;}
     }
     /** Settings → Big face in calls. On by default. Off keeps the small face and live captions. */
     private boolean bigFace(){try{return getSharedPreferences("grokwear_ui",MODE_PRIVATE).getBoolean("big_face_calls",true);}catch(RuntimeException unavailable){return true;}}
@@ -2049,14 +2049,14 @@ public final class MainActivity extends Activity {
     /** Where the account's access can be fixed, as a code for the phone: the watch has no browser. */
     private void accessLink(){
         android.util.DisplayMetrics screenSize=getResources().getDisplayMetrics();int tall=screenSize.heightPixels;
-        TextView scan=label("Scan with your phone",12,WHITE);scan.measure(0,0);
-        ImageView code=new ImageView(this);code.setContentDescription("QR code for Grok Bot on your phone");
+        TextView scan=label(getString(R.string.qr_scan),12,WHITE);scan.measure(0,0);
+        ImageView code=new ImageView(this);code.setContentDescription(getString(R.string.access_qr_description));
         int size=drawDenseQr(code,accountLink,(int)(Math.min(tall,screenSize.widthPixels)*.70f));
         LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(size,size);at.topMargin=Math.max(0,(tall-size)/2-dp(26)-scan.getMeasuredHeight());at.bottomMargin=Math.max(dp(8),(tall-size)/2-dp(23));
         body.addView(code,at);
-        title("Open on your phone");label(safeError,12,SECONDARY);
-        label("Your phone opens Grok’s page for this. Then come back and tap Try again.",12,SECONDARY);
-        action("Back",()->{screen="account_error";render();});
+        title(getString(R.string.access_title));label(safeError,12,SECONDARY);
+        label(getString(R.string.access_text),12,SECONDARY);
+        action(getString(R.string.action_back),()->{screen="account_error";render();});
     }
     /** Starts a new sign-in from Needs attention: removes this watch's sign-in, keeps the problem log. */
     private void signInAgain(){
