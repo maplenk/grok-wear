@@ -17,6 +17,8 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <!-- The watch's assistant button or gesture: a call with the main Bot. -->
+        <!-- Reply and Talk on a reply notice open this. Not exported, so only Grok Wear's own notices can start a call through it. -->
+        <activity-alias android:name=".NoticeActivity" android:targetActivity=".MainActivity" android:exported="false" />
         <activity-alias android:name=".AssistActivity" android:targetActivity=".MainActivity" android:exported="true" android:label="Grok Wear">
             <intent-filter><action android:name="android.intent.action.ASSIST"/><action android:name="android.intent.action.VOICE_ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity-alias>

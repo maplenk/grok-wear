@@ -112,7 +112,7 @@ public final class MainActivity extends Activity {
     private static final int MESSAGE_INPUT=31;
     // Live updates: the gateway's event stream while the app is open. openChat is the Bot whose chat is on
     // screen, so a reply alert stays quiet for it; a reply notification brings its Bot's chat back.
-    static volatile String openChat="";private static boolean notificationsAsked;private String pendingOpenBot="",alertBot="",alertName="",alertMessage="";private long liveReadAt;
+    static volatile String openChat="";private static boolean notificationsAsked;private String pendingOpenBot="",pendingDraft="",pendingDraftBot="",pendingTalkBot="",alertBot="",alertName="",alertMessage="";private long liveReadAt;
     // Settings: a refused notification permission turns Reply alerts back off and says where to allow it.
     private boolean alertsBlocked,previewAlerts=true;
     private static final int NOTIFICATIONS=18;
@@ -157,7 +157,7 @@ public final class MainActivity extends Activity {
         // Real launches show a blank frame until the saved sign-in is read, never a flash of "Sign in".
         if(!preview){botName="Your Bot";screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
             // A notification tap opens its Bot once; reopening from recents or after a restart doesn't replay it.
-            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteAssist(getIntent());}
+            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteReply(getIntent());noteAssist(getIntent());}
             // Debug builds: emulator tests open Settings without touching Home, whose Talk button starts a real call.
             if(BuildConfig.DEBUG&&"settings".equals(getIntent().getStringExtra("debug_screen"))){screen="settings";settingsReturnScreen="bots";}
             // Debug builds: open on the Bot list (no chat opened, so nothing is marked read).
@@ -214,8 +214,24 @@ public final class MainActivity extends Activity {
         // An existing real-account activity cannot be switched into screenshot mode.
         if(preview&&!openBotExtra(intent).isEmpty())openPreviewReply(intent.getStringExtra("preview_bot"));
         else if(preview){previewMedia=intent.getBooleanExtra("preview_media",false);setPreviewScreen(intent.getStringExtra("preview_screen"));}
-        else{pendingOpenBot=openBotExtra(intent);noteAssist(intent);} // onResume's account load opens it.
+        else{pendingOpenBot=openBotExtra(intent);noteReply(intent);noteAssist(intent);} // onResume's account load opens it.
     }
+    /**
+     * A reply notice's Reply (the typed text, to review before it's sent) or Talk (a call with that Bot). Only our own
+     * notices reach the non-exported NoticeActivity alias, so another app can't use these extras to start a call.
+     */
+    private void noteReply(Intent intent){
+        pendingDraft="";pendingDraftBot="";pendingTalkBot="";if(pendingOpenBot.isEmpty()||intent==null)return;
+        // Debug builds: emulator tests stand in for the notice, which adb can't reach.
+        boolean notice=ReplyAlertService.fromNotice(intent);if(!notice&&!BuildConfig.DEBUG)return;
+        Bundle typed=android.app.RemoteInput.getResultsFromIntent(intent);CharSequence text=typed==null?null:typed.getCharSequence(ReplyAlertService.REPLY_INPUT);
+        if(text==null&&BuildConfig.DEBUG)text=intent.getStringExtra("debug_reply_text");
+        if(text!=null&&!text.toString().trim().isEmpty()){pendingDraft=text.toString().trim();pendingDraftBot=pendingOpenBot;}
+        else if(intent.getBooleanExtra(ReplyAlertService.TALK_BOT,false))pendingTalkBot=pendingOpenBot;
+        // An action doesn't clear its notice the way a tap on it does.
+        if(!pendingDraftBot.isEmpty()||!pendingTalkBot.isEmpty())ReplyAlertService.dismiss(this,pendingOpenBot);
+    }
+    private void reviewPendingDraft(){draftMessage=pendingDraft;editDraft="";pendingDraft="";pendingDraftBot="";answering=null;screen="compose_review";render();}
     /** The assistant button, through GrokAssistantSessionService: a call with the main Bot after the account loads. */
     private void noteAssist(Intent intent){
         String action=intent==null?null:intent.getAction();
@@ -229,9 +245,15 @@ public final class MainActivity extends Activity {
         if(VoiceService.snapshot().active||isCall()){renderVoice();return;}
         JSONObject primary=primaryBot();String id=primary!=null?primary.optString("id",""):current.optString("id","");
         if(id.isEmpty()){openBotPicker();pickToCall=true;render();return;}
+        talkTo(current,id);
+    }
+    /** A call with Bot id once it's open and the watch is unlocked: the assistant button's, or Talk on a reply notice. */
+    private void talkTo(JSONObject current,String id){
+        if(VoiceService.snapshot().active||isCall()){renderVoice();return;}
         // Debug builds: emulator tests check the launch without calling a real Bot.
         if(BuildConfig.DEBUG&&getSharedPreferences("grokwear_ui",MODE_PRIVATE).getBoolean("assist_dry_run",false)){
-            android.util.Log.i("GrokWearAssist","assist_dry_run main="+(primary!=null)+" switch="+!id.equals(current.optString("id","")));
+            JSONObject primary=primaryBot();
+            android.util.Log.i("GrokWearAssist","assist_dry_run bot="+id.hashCode()+" main="+(primary!=null&&id.equals(primary.optString("id","")))+" switch="+!id.equals(current.optString("id","")));
             screen="ready";render();return;}
         if(!id.equals(current.optString("id",""))){screen="bots";render();chooseBot(id,false);}else{screen="ready";render();loadBotChat();}
         assistNavigation=navigation;assistUntil=android.os.SystemClock.elapsedRealtime()+30000;main.removeCallbacks(assistTalk);main.post(assistTalk);
@@ -253,7 +275,7 @@ public final class MainActivity extends Activity {
             if(pendingAssist&&(VoiceService.snapshot().active||isCall()))pendingAssist=false;
             else if(pendingAssist&&(screen.equals("done")||screen.equals("dropped")||screen.equals("error"))){screen="ready";safeError="";}
             // A notification tap is used now or not at all: it never switches Bots on some later resume.
-            boolean loads=!(VoiceService.snapshot().active||isCall())&&!(screen.equals("done")||screen.equals("dropped")||screen.equals("error"))&&!awaitingMicrophonePermission&&!pendingTalkGranted;if(!loads)pendingOpenBot="";
+            boolean loads=!(VoiceService.snapshot().active||isCall())&&!(screen.equals("done")||screen.equals("dropped")||screen.equals("error"))&&!awaitingMicrophonePermission&&!pendingTalkGranted;if(!loads){pendingOpenBot="";pendingDraft="";pendingDraftBot="";pendingTalkBot="";}
             if(VoiceService.snapshot().active||isCall())renderVoice();else if(screen.equals("done")||screen.equals("dropped")||screen.equals("error"))render();else if(loads)loadAccount();}
     }
     @Override protected void onPause(){cancelRosterRetry();main.removeCallbacks(loadingTick);if(pendingTalkGranted)clearPendingTalk();visible=false;epoch++;historyRequest++;historyLoading=false;polling=false;main.removeCallbacks(pollTick);for(BotAvatarView face:avatars)face.running(false);if(waveform!=null)waveform.running(false);main.removeCallbacks(callClock);
@@ -2064,9 +2086,10 @@ public final class MainActivity extends Activity {
                 if(AssistantRole.setupPending(this)&&!VoiceService.snapshot().active){pendingAssist=false;screen="button_setup";render();return;}
                 if(pendingAssist){pendingAssist=false;assist(bot);return;}
                 // From a reply notification: that Bot's chat, switching Bots if needed.
-                String open=pendingOpenBot;pendingOpenBot="";
+                String open=pendingOpenBot;pendingOpenBot="";boolean call=open.equals(pendingTalkBot);pendingTalkBot="";
                 if(!open.isEmpty()&&!VoiceService.snapshot().active&&!isCall()){
-                    if(open.equals(bot.optString("id"))){screen="ready";render();loadBotChat();}else{screen="bots";render();chooseBot(open);}return;}
+                    if(call){talkTo(bot,open);return;}
+                    if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
                 else if(isHistory()){if(screen.equals("history_detail"))render();else loadHistory(false);}else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });
@@ -2163,8 +2186,8 @@ public final class MainActivity extends Activity {
             if(VoiceService.snapshot().active)throw new IllegalStateException();
             JSONObject chosen=account.chooseBot(id);
             main.post(()->{botSelectionPending=false;if(!visible||mine!=epoch)return;
-                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name","Your Bot");if(screen.equals("bots")||screen.equals("ready")){goHome();if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();}else render();});
-        }catch(Exception ignored){main.post(()->{botSelectionPending=false;if(!visible||mine!=epoch)return;
+                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name","Your Bot");if(screen.equals("bots")||screen.equals("ready")){goHome();if(id.equals(pendingDraftBot)&&route==navigation)reviewPendingDraft();else if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();}else render();});
+        }catch(Exception ignored){main.post(()->{botSelectionPending=false;if(id.equals(pendingDraftBot)){pendingDraft="";pendingDraftBot="";}if(!visible||mine!=epoch)return;
             if(VoiceService.snapshot().active){renderVoice();return;}botListError="Couldn’t switch Bots. Try again.";render();});}});
     }
     private void beginLogin(){if(preview){setPreviewScreen("qr");return;}GrokAuthCore.releaseHold();clearBotCache();epoch++;polling=false;main.removeCallbacks(pollTick);task(()->account.beginLogin(),value->{loginAttempt=value.optString("login_attempt","");screen="qr";render();schedulePoll();});}
