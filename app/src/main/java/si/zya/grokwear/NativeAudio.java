@@ -67,8 +67,24 @@ final class NativeAudio implements AutoCloseable {
         catch(RuntimeException unknown){return new int[0];}
     }
     private volatile long framesWritten,framesQueued; private boolean hadOutput;
-    /** Settings → Silent replies: captions only, the Bot's voice muted on the watch. */
-    static boolean silentReplies(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("silent_replies",false);}catch(RuntimeException unavailable){return false;}}
+    /** Whether a call shows its replies as text only: Silent replies is on, or Match watch sound is on and the watch's sound is off. */
+    static boolean silentReplies(Context context){return repliesSilent(silentAlways(context),matchWatchSound(context),watchSoundOff(context));}
+    static boolean repliesSilent(boolean always,boolean match,boolean soundOff){return always||match&&soundOff;}
+    /** Settings → Silent replies, as set: captions only, the Bot's voice muted on the watch. */
+    static boolean silentAlways(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("silent_replies",false);}catch(RuntimeException unavailable){return false;}}
+    /**
+     * Settings → Match watch sound: replies are silent too while the watch is on vibrate or mute. Off unless turned on,
+     * because the Bot's voice plays as media, which vibrate doesn't silence anywhere else, and many watches stay on vibrate.
+     */
+    static boolean matchWatchSound(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("match_watch_sound",false);}catch(RuntimeException unavailable){return false;}}
+    static void setMatchWatchSound(Context context,boolean on){try{context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).edit().putBoolean("match_watch_sound",on).apply();}catch(RuntimeException ignored){}}
+    /** The watch's sound toggle: vibrate and mute both count as off. */
+    static boolean watchSoundOff(Context context){
+        try{AudioManager m=context.getSystemService(AudioManager.class);return m!=null&&m.getRingerMode()!=AudioManager.RINGER_MODE_NORMAL;}catch(RuntimeException unknown){return false;}}
+    private volatile android.content.BroadcastReceiver soundToggle;
+    /** Zero volume while replies are silent, full otherwise; the stream keeps playing either way. */
+    private void applySilence(){AudioTrack t=track;if(t==null||closed.get())return;boolean silent=silentReplies(context);
+        try{t.setVolume(silent?0f:1f);}catch(RuntimeException ignored){}android.util.Log.i("GrokWearAudio","voice_output="+(silent?"silent":media?"media":"call"));}
     static void setSilentReplies(Context context,boolean on){try{context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).edit().putBoolean("silent_replies",on).apply();}catch(RuntimeException ignored){}}
     NativeAudio(Context context,Listener listener){this.context=context.getApplicationContext();this.manager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);this.listener=listener;}
     void start(boolean initiallyMuted) {
@@ -104,9 +120,13 @@ final class NativeAudio implements AutoCloseable {
             AudioAttributes voice=media?new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build():attributes;
             track=new AudioTrack.Builder().setAudioAttributes(voice).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(out).build();
             if(track.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
-            // Silent replies (Settings): the Bot's voice still streams and plays, so turn-taking and what Grok
-            // thinks you heard stay right, but at zero volume; the call shows its captions instead.
-            if(silentReplies(context)){track.setVolume(0f);android.util.Log.i("GrokWearAudio","voice_output=silent");}
+            // Silent replies (Settings, or the watch's sound off with Match watch sound): the Bot's voice still streams
+            // and plays, so turn-taking and what Grok thinks you heard stay right, but at zero volume; the call shows
+            // its captions instead. Flipping the watch's sound mid-call takes effect at once.
+            if(silentReplies(context))applySilence();
+            if(matchWatchSound(context)){soundToggle=new android.content.BroadcastReceiver(){@Override public void onReceive(Context c,android.content.Intent i){applySilence();}};
+                android.content.IntentFilter ringer=new android.content.IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION);
+                if(android.os.Build.VERSION.SDK_INT>=33)context.registerReceiver(soundToggle,ringer,Context.RECEIVER_NOT_EXPORTED);else context.registerReceiver(soundToggle,ringer);}
             int in=Math.max(FRAME*4,AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT));
             record=new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
@@ -189,6 +209,7 @@ final class NativeAudio implements AutoCloseable {
     static float level(byte[] pcm){return level(pcm,0,pcm.length);}
     private static float level(byte[] pcm,int offset,int length){double sum=0;for(int i=offset;i+1<offset+length;i+=2){short sample=(short)((pcm[i]&255)|(pcm[i+1]<<8));sum+=(double)sample*sample;}return length<2?0:(float)Math.min(1,Math.sqrt(sum/(length/2))/10000.0);}
     @Override public void close(){if(!closed.compareAndSet(false,true))return;captureGate.mute(true);
+        android.content.BroadcastReceiver toggle=soundToggle;soundToggle=null;if(toggle!=null)try{context.unregisterReceiver(toggle);}catch(Exception ignored){}
         AudioRecord r=record;if(r!=null)try{r.stop();}catch(Exception ignored){}
         if(capture!=null)capture.interrupt();if(playback!=null)playback.interrupt();
         synchronized(lock){queue.close();framesWritten=0;framesQueued=0;hadOutput=false;lock.notifyAll();
