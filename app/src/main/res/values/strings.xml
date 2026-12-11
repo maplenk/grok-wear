@@ -1,6 +1,4 @@
 <resources>
-    <string name="voice_chat">Voice chat</string>
-
     <!-- Shared buttons -->
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
