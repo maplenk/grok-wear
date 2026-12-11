@@ -433,8 +433,8 @@ public final class MainActivity extends Activity {
             case "approval":approval();break;
             case "task":task();break;
             case "expired":message("Sign-in expired","Get a new code to connect your account.","New code",()->beginLogin());break;
-            case "offline":message("You’re offline","Check Wi-Fi or your watch’s mobile connection.","Try again",()->talkAgain());break;
-            case "error":message("Voice chat failed",safeError.isEmpty()?"The call ended unexpectedly.":safeError,"Try again",()->talkAgain());break;
+            case "offline":message(getString(R.string.offline_title),getString(R.string.offline_text),getString(R.string.action_try_again),()->talkAgain());break;
+            case "error":message(getString(R.string.error_title),safeError.isEmpty()?getString(R.string.error_text):safeError,getString(R.string.action_try_again),()->talkAgain());break;
             default:screen="ready";ready();break;
         }
         chrome(!screen.equals("report")&&!screen.equals("qr"));
@@ -1622,8 +1622,8 @@ public final class MainActivity extends Activity {
         if(java.util.Set.of("error","dropped","offline").contains(screen)){BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state(screen.equals("error")?"error":"dropped",BLUE,0);face.running(visible);avatars.add(face);body.addView(face,new LinearLayout.LayoutParams(dp(32),dp(32)));}
         title(heading);label(detail,14,SECONDARY);gap(9);
         // A call that broke or a sign-in problem: reported from here, named in the issue, and Back returns here.
-        String here=screen;if(java.util.Set.of("error","dropped","account_error").contains(here))this.action("Report a problem",()->openReport(heading+": "+detail,here));
-        this.action("Back",()->goHome());edgeAction(action,run);}
+        String here=screen;if(java.util.Set.of("error","dropped","account_error").contains(here))this.action(getString(R.string.action_report_problem),()->openReport(heading+": "+detail,here));
+        this.action(getString(R.string.action_back),()->goHome());edgeAction(action,run);}
     /** Primary action pinned above the bottom edge, like Talk: it can never scroll off a round screen. */
     private void edgeAction(String value,Runnable run){
         bottomAction=true;scrollBehindEdge();
@@ -1915,28 +1915,28 @@ public final class MainActivity extends Activity {
     private void setBigFace(boolean on){try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("big_face_calls",on).apply();}catch(RuntimeException ignored){}}
     private void openSettings(){settingsReturnScreen=screen.equals("ready")||screen.equals("done")?"ready":"bots";screen="settings";render();}
     private void leaveSettings(){screen=settingsReturnScreen.equals("ready")?"ready":"bots";render();}
-    private void settings(){wideList();title("Settings");boolean alerts=replyAlerts();
-        switchRow("Reply alerts",alertsBlocked?"Allow notifications in watch settings":"Buzz when a Bot answers",alerts,R.drawable.ic_m_notifications,()->toggleReplyAlerts());
+    private void settings(){wideList();title(getString(R.string.settings_title));boolean alerts=replyAlerts();
+        switchRow(getString(R.string.settings_reply_alerts),getString(alertsBlocked?R.string.settings_reply_alerts_blocked:R.string.settings_reply_alerts_on),alerts,R.drawable.ic_m_notifications,()->toggleReplyAlerts());
         boolean newest=newestFirst();
-        switchRow("Newest first",newest?"Newest message on top":"Newest message last",newest,R.drawable.ic_m_sort,()->{setNewestFirst(!newest);render();});
+        switchRow(getString(R.string.settings_newest_first),getString(newest?R.string.settings_newest_first_on:R.string.settings_newest_first_off),newest,R.drawable.ic_m_sort,()->{setNewestFirst(!newest);render();});
         boolean silent=NativeAudio.silentAlways(this),match=NativeAudio.matchWatchSound(this),soundOff=!preview&&NativeAudio.watchSoundOff(this);
-        switchRow("Silent replies",silent?"Calls show replies as text":match&&soundOff?"Watch on vibrate: text only":"The Bot speaks its replies",silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
-        switchRow("Match watch sound",match?"Text only while on vibrate":"Ignores the watch’s sound",match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
+        switchRow(getString(R.string.settings_silent_replies),getString(silent?R.string.settings_silent_replies_on:match&&soundOff?R.string.settings_silent_replies_vibrate:R.string.settings_silent_replies_off),silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
+        switchRow(getString(R.string.settings_match_sound),getString(match?R.string.settings_match_sound_on:R.string.settings_match_sound_off),match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
-        switchRow("Update check",!checking?"Won’t look for new versions":update.isEmpty()?"Asks GitHub once a day. Nothing about you is sent.":"Grok Wear "+update+" is out",checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
-        if(!update.isEmpty())action("Get Grok Wear "+update,()->openUpdate("settings"));
+        switchRow(getString(R.string.settings_update_check),!checking?getString(R.string.settings_update_check_off):update.isEmpty()?getString(R.string.settings_update_check_on):getString(R.string.settings_update_available,update),checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
+        if(!update.isEmpty())action(getString(R.string.settings_update_get,update),()->openUpdate("settings"));
         boolean big=bigFace();
-        switchRow("Big face in calls",big?"The Bot fills the screen, transcript below":"Small face with live captions",big,R.drawable.ic_m_face,()->{setBigFace(!big);render();});
+        switchRow(getString(R.string.settings_big_face),getString(big?R.string.settings_big_face_on:R.string.settings_big_face_off),big,R.drawable.ic_m_face,()->{setBigFace(!big);render();});
         boolean button=buttonOn();String target=assistTarget(preview?null:primaryBot());
-        switchRow("Assistant button",button?"Hold the watch’s assistant button to call "+target:"Off. Turn on to hold the assistant button (the crown on Pixel Watch) to call "+target,button,R.drawable.ic_m_sparkle,()->toggleButton());
+        switchRow(getString(R.string.settings_assistant_button),getString(button?R.string.settings_assistant_button_on:R.string.settings_assistant_button_off,target),button,R.drawable.ic_m_sparkle,()->toggleButton());
         if(Look.dynamicAvailable()||preview){boolean colors=Look.watchColors(this);
-            switchRow("Watch colors",colors?"Matches your watch face":"Grok Wear’s own blue",colors,R.drawable.ic_m_palette,()->{Look.setWatchColors(this,!colors);render();GrokTileService.refresh(this);});}
-        listHeader("Help");
-        action("Report a problem",R.drawable.ic_m_flag,()->openReport("","settings"));
-        Button out=action("Sign out…",R.drawable.ic_m_logout,()->{screen="signout_confirm";render();});out.setTextColor(Look.error);iconize(out,R.drawable.ic_m_logout,Look.error);
-        listHeader("About");
-        TextView about=label("Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.",Look.BODY_S,SECONDARY);about.setPadding(dp(8),0,dp(8),0);
-        gap(8);action("Back",R.drawable.ic_m_back,()->leaveSettings());
+            switchRow(getString(R.string.settings_watch_colors),getString(colors?R.string.settings_watch_colors_on:R.string.settings_watch_colors_off),colors,R.drawable.ic_m_palette,()->{Look.setWatchColors(this,!colors);render();GrokTileService.refresh(this);});}
+        listHeader(getString(R.string.settings_help));
+        action(getString(R.string.action_report_problem),R.drawable.ic_m_flag,()->openReport("","settings"));
+        Button out=action(getString(R.string.settings_sign_out),R.drawable.ic_m_logout,()->{screen="signout_confirm";render();});out.setTextColor(Look.error);iconize(out,R.drawable.ic_m_logout,Look.error);
+        listHeader(getString(R.string.settings_about));
+        TextView about=label(getString(R.string.settings_about_text),Look.BODY_S,SECONDARY);about.setPadding(dp(8),0,dp(8),0);
+        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->leaveSettings());
     }
     /**
      * A Material 3 switch button: icon, label and a line under it, with the switch at the end. On, the row takes the
@@ -1954,7 +1954,7 @@ public final class MainActivity extends Activity {
         TextView under=text(detail,Look.BODY_S,quiet);under.setGravity(Gravity.START);under.setMaxLines(3);under.setPadding(0,dp(2),0,0);words.addView(under,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(8);wp.rightMargin=dp(6);row.addView(words,wp);
         View knob=new View(this);knob.setBackground(new SwitchGlyph(on));knob.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(knob,new LinearLayout.LayoutParams(dp(32),dp(20)));
-        row.setContentDescription(name+". "+detail);row.setStateDescription(on?"On":"Off");
+        row.setContentDescription(name+". "+detail);row.setStateDescription(getString(on?R.string.state_on:R.string.state_off));
         row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName(Switch.class.getName());info.setCheckable(true);info.setChecked(on);}});
         row.setOnClickListener(v->{navigation++;v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);toggle.run();});
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(4);body.addView(row,rp);
@@ -1970,10 +1970,10 @@ public final class MainActivity extends Activity {
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     private void confirmSignOut(){
-        if(!preview&&SIGN_OUT_ACTIVE.get()){title("Signing out…");label("Removing this watch’s sign-in and local Grok data.",13,SECONDARY);return;}
-        title("Sign out?");label("Remove this watch’s Grok sign-in and local Grok data? Your Bots and chats stay in your Grok account.",13,SECONDARY);
-        action("Cancel",()->{screen="settings";render();});gap(18);
-        Button signOut=action("Sign out",()->beginSignOut());signOut.setTextColor(Look.error);iconize(signOut,R.drawable.ic_m_logout,Look.error);
+        if(!preview&&SIGN_OUT_ACTIVE.get()){title(getString(R.string.signout_busy_title));label(getString(R.string.signout_busy_text),13,SECONDARY);return;}
+        title(getString(R.string.signout_title));label(getString(R.string.signout_text),13,SECONDARY);
+        action(getString(R.string.action_cancel),()->{screen="settings";render();});gap(18);
+        Button signOut=action(getString(R.string.signout_action),()->beginSignOut());signOut.setTextColor(Look.error);iconize(signOut,R.drawable.ic_m_logout,Look.error);
     }
     private void beginSignOut(){
         if(preview){screen="welcome";render();return;}
@@ -1986,7 +1986,7 @@ public final class MainActivity extends Activity {
     }
     private void finishSignOut(){
         main.removeCallbacks(signOutObserver);epoch++;clearBotCache();EventStream.restart();
-        if(signOutFailed){safeError="Sign-out couldn’t finish. Check your account state before trying again.";screen="account_error";render();}
+        if(signOutFailed){safeError=getString(R.string.signout_failed);screen="account_error";render();}
         else{screen="welcome";render();loadAccount();}
     }
     private void approval(){title("Needs your approval");label(preview?"Demo request · calendar change":"Approvals aren’t available on this watch yet. Approve them on your phone or desktop.",14,SECONDARY);
