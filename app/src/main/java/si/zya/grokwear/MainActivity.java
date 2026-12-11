@@ -142,7 +142,9 @@ public final class MainActivity extends Activity {
     private JSONArray bots=new JSONArray();
     private String receiptIdentity="",receiptSync="";private long receiptElapsed;
     /** When the after-call summary appeared (monotonic), so an old one gives way to the Bot page. */
-    private long endedAtElapsed;private boolean receiptRefreshPending;private JSONObject avatarTheme;
+    private long endedAtElapsed;
+    /** Where the transcript and the reader go back to. */
+    private String transcriptReturnScreen="ready",readerReturnScreen="ready";private boolean previewCalled;private boolean receiptRefreshPending;private JSONObject avatarTheme;
     private JSONObject selectedMetadata=new JSONObject();private JSONObject botPreferences=new JSONObject();private LinearLayout transcriptBody;private boolean micTicked;
     private final Runnable voiceListener=()->{
         if(!visible||preview)return;VoiceService.Snapshot status=VoiceService.snapshot();
@@ -306,6 +308,7 @@ public final class MainActivity extends Activity {
         if(screen.equals("update")){screen=updateReturnScreen;render();return;}
         if(screen.equals("history_detail")){screen="history";render();return;}
         if(screen.equals("bot_actions")){closeBotActions();return;}
+        if(screen.equals("call_transcript")){leaveTranscript();return;}
         if(screen.equals("reader")){closeReader();return;}
         if(screen.equals("compose_edit")){if(draftMessage.isEmpty())answering=null;screen=draftMessage.isEmpty()?"ready":"compose_review";render();return;}
         if(screen.equals("compose_review")){if(!messageSending){draftMessage="";answering=null;screen="ready";render();}return;}
@@ -318,7 +321,7 @@ public final class MainActivity extends Activity {
     }
     public void setPreviewScreen(String value){if(!preview||!BuildConfig.DEBUG)return;
         previewEpoch++;simulated=false;previewSaving=false;caption="";speaker="";safeError="";
-        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
+        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}previewCalled=screen.equals("ended")||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
@@ -422,6 +425,7 @@ public final class MainActivity extends Activity {
             case "history_detail":historyDetail();break;
             case "done":ready();break;
             case "ended":afterCall();break;
+            case "call_transcript":callTranscript();break;
             case "launch":break;
             case "dropped":message(getString(R.string.dropped_title),safeError.isEmpty()?getString(R.string.error_text):safeError,getString(R.string.action_talk_again),()->talkAgain());break;
             case "attention":task();break;
@@ -931,6 +935,7 @@ public final class MainActivity extends Activity {
         if(usage!=null&&!noticed)usageNotice(usage,newest?newestEnd:body.getChildCount(),false);
         if(historyHasMore&&historyPages<5){Button older=action("Load older messages",()->loadHistory(true));older.setEnabled(!historyLoading);}
         if(screen.equals("done")||(!preview&&hasCurrentReceipt()&&receiptElapsed>0)){long ms=preview?102000:receiptElapsed;label("Voice chat · "+duration(ms),12,SECONDARY);}
+        if(CallTranscript.hasWords(lastCallHere()))action(getString(R.string.action_last_call),R.drawable.ic_m_history,()->openTranscript());
         String sync=preview?(previewSaving?"Saving shared history":""):hasCurrentReceipt()?receiptSync:"";if(!sync.isEmpty())label(sync.equals("Saving shared history")?"Saving shared history…":sync.equals("synced")?"Shared history saved":sync.equals("pending")||sync.equals("uncertain")?"Voice sync pending":sync.equals("rejected")?"History could not be saved":sync,12,SECONDARY);
         if(!safeError.isEmpty())label(safeError,12,SECONDARY);edgeTalk();
     }
@@ -939,7 +944,7 @@ public final class MainActivity extends Activity {
         TextView bubble=label(value,14,WHITE);bubble.setText(rich(raw));bubble.setTag("chat_message");bubble.setGravity(Gravity.START);bubble.setMaxLines(4);bubble.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bubble.setContentDescription(who+": "+value+". Tap to read");bubble.setFocusable(true);bubble.setClickable(true);
         // A tap opens the whole message full screen, in larger text, scrolled with the crown.
-        bubble.setOnClickListener(v->{navigation++;readerEntry=entry;readerReturnY=currentScroll==null?0:currentScroll.getScrollY();screen="reader";render();});
+        bubble.setOnClickListener(v->{navigation++;readerEntry=entry;readerReturnY=currentScroll==null?0:currentScroll.getScrollY();readerReturnScreen=screen.equals("call_transcript")?"call_transcript":"ready";screen="reader";render();});
         boolean mine=entry.optString("role").equals("user");bubble.setPadding(dp(12),dp(9),dp(12),dp(9));bubble.setTextColor(mine?Look.onPrimaryContainer:WHITE);
         bubble.setBackground(ripple(bubbleShape(mine?Look.primaryContainer:CARD,mine)));bubble.setMaxWidth(dp(side*.76f*.9f));
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.gravity=mine?Gravity.END:Gravity.START;bp.topMargin=dp(6);bubble.setLayoutParams(bp);
@@ -1490,8 +1495,9 @@ public final class MainActivity extends Activity {
         message.setContentDescription(who+": "+MessageText.plain(raw));
     }
     private void closeReader(){
-        screen="ready";render();final ScrollView restored=currentScroll;final int y=readerReturnY;
-        restored.post(()->{if(currentScroll==restored&&screen.equals("ready"))restored.scrollTo(0,y);});
+        final String back=readerReturnScreen;readerReturnScreen="ready";
+        screen=back;render();final ScrollView restored=currentScroll;final int y=readerReturnY;
+        restored.post(()->{if(currentScroll==restored&&screen.equals(back))restored.scrollTo(0,y);});
     }
     private int userBubble(){return Look.primaryContainer;}
     private String duration(long ms){return String.format(java.util.Locale.ROOT,"%d:%02d",Math.max(0,ms)/60000,(Math.max(0,ms)/1000)%60);}
@@ -1652,12 +1658,44 @@ public final class MainActivity extends Activity {
         int saved=AfterCall.syncLine(sync);if(saved!=0)label(getString(saved),12,SECONDARY);
         gap(8);
         LinearLayout next=new LinearLayout(this);next.setGravity(Gravity.CENTER);
-        next.addView(compact(getString(R.string.action_open_chat),R.drawable.ic_m_chat,()->openChatAfterCall()),new LinearLayout.LayoutParams(-2,dp(36)));
+        // The transcript when the call had words; otherwise straight to the chat.
+        boolean words=CallTranscript.hasWords(lastCallHere());
+        next.addView(words?compact(getString(R.string.action_transcript),R.drawable.ic_m_history,()->openTranscript()):compact(getString(R.string.action_open_chat),R.drawable.ic_m_chat,()->openChatAfterCall()),new LinearLayout.LayoutParams(-2,dp(36)));
         LinearLayout.LayoutParams dp36=new LinearLayout.LayoutParams(dp(36),dp(36));dp36.leftMargin=dp(6);Button done=compact("",R.drawable.ic_m_close,()->goHome());done.setContentDescription(getString(R.string.action_done));next.addView(done,dp36);
         body.addView(next,new LinearLayout.LayoutParams(-1,-2));
         // Waits while the transcript is still being prepared, and looks it.
         String again=getString(R.string.action_call_again);Button call=edgeAction(again,()->talkAgain());call.setCompoundDrawablesWithIntrinsicBounds(new VoiceGlyph(),null,null,null);call.setCompoundDrawablePadding(dp(6));centreIcon(call,again);
         boolean ready=!historyStaging();call.setEnabled(ready);call.setAlpha(ready?1f:.5f);
+    }
+    /** The last call with the Bot open, from the call record kept in memory; demo mode makes one up. */
+    private JSONObject lastCallHere(){return preview?(previewCalled?previewTranscript():null):CallTranscript.forBot(VoiceService.lastCall(),selectedMetadata.optString("id",""));}
+    private void openTranscript(){navigation++;transcriptReturnScreen=screen.equals("ended")?"ended":"ready";screen="call_transcript";render();}
+    /** Back to the summary, or to the Bot page's end, where its Last call transcript button is. */
+    private void leaveTranscript(){screen=transcriptReturnScreen;transcriptReturnScreen="ready";if(screen.equals("ready"))scrollToEnd=true;render();}
+    /**
+     * The last call's words, like the official watch app's call transcript: what was said, in order, before it's in
+     * the chat. Bubbles open the reader, as in the chat.
+     */
+    private void callTranscript(){
+        JSONObject last=lastCallHere();
+        title(getString(R.string.transcript_title));
+        long ms=last==null?0:last.optLong("durationMs");label(ms>0?getString(R.string.transcript_detail,botName,duration(ms)):botName,12,SECONDARY);gap(6);
+        JSONArray turns=last==null?null:last.optJSONArray("turns");
+        if(turns==null||turns.length()==0)label(getString(R.string.transcript_empty),13,SECONDARY);
+        else for(int i=0;i<turns.length();i++){JSONObject turn=turns.optJSONObject(i);if(turn!=null)chatBubble(turn);}
+        gap(8);
+        action(getString(R.string.action_open_chat),R.drawable.ic_m_chat,()->openChatAfterCall());
+        action(getString(R.string.action_back),R.drawable.ic_m_back,()->leaveTranscript());
+    }
+    /** Demo mode's call, the same synthetic lines the demo call speaks. */
+    private JSONObject previewTranscript(){
+        try{long now=System.currentTimeMillis();JSONArray turns=new JSONArray()
+                .put(new JSONObject().put("role","user").put("text","What is next on my calendar?").put("atMs",now-40000))
+                .put(new JSONObject().put("role","assistant").put("text","Your next meeting is at ten. You have time for a short walk.").put("atMs",now-36000))
+                .put(new JSONObject().put("role","user").put("text","Thanks, that's all.").put("atMs",now-8000))
+                .put(new JSONObject().put("role","assistant").put("text","Goodbye, talk soon.").put("atMs",now-5000));
+            return new JSONObject().put("botId","").put("botName",botName).put("durationMs",previewElapsedMs).put("turns",turns);}
+        catch(Exception impossible){return null;}
     }
     /** The Bot page at its newest message, where the call's transcript lands once saved. */
     private void openChatAfterCall(){
@@ -2063,8 +2101,8 @@ public final class MainActivity extends Activity {
         else{clearPendingTalk();safeError="Microphone permission is needed. Enable it in watch settings, then tap Talk.";screen="ready";render();}
     }
     private void toggleMute(){if(preview){previewEpoch++;simulated=false;if(screen.equals("paused")){screen="listening";previewMuted=false;}else{previewMuted=!previewMuted;screen=previewMuted?"muted":"listening";}render();}else VoiceService.toggleMute(this);}
-    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";screen="ended";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);screen=live?"ended":"ready";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
-    private void demo(){int mine=++previewEpoch;simulated=true;previewMuted=false;previewCallStartMs=0;screen="connecting";caption="";render();String[] states={"listening","thinking","speaking","listening","thinking","speaking","listening","thinking","speaking","speaking","ended"};for(int i=0;i<states.length;i++){final int turn=i;main.postDelayed(()->{if(!visible||!preview||mine!=previewEpoch)return;screen=states[turn];if(previewCallStartMs==0&&screen.equals("listening"))previewCallStartMs=android.os.SystemClock.elapsedRealtime();caption=turn==states.length-2?"Goodbye, talk soon.":screen.equals("thinking")?"What is next on my calendar?":screen.equals("speaking")?"Your next meeting is at ten.":"";speaker=screen.equals("thinking")?"You":botName;render();},1300L+i*1400L);}}  // Listening at 1.3 s: the measured warm Talk to Listening, not faster.
+    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";previewCalled=true;screen="ended";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);screen=live?"ended":"ready";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
+    private void demo(){int mine=++previewEpoch;simulated=true;previewMuted=false;previewCallStartMs=0;screen="connecting";caption="";render();String[] states={"listening","thinking","speaking","listening","thinking","speaking","listening","thinking","speaking","speaking","ended"};for(int i=0;i<states.length;i++){final int turn=i;main.postDelayed(()->{if(!visible||!preview||mine!=previewEpoch)return;screen=states[turn];if(screen.equals("ended"))previewCalled=true;if(previewCallStartMs==0&&screen.equals("listening"))previewCallStartMs=android.os.SystemClock.elapsedRealtime();caption=turn==states.length-2?"Goodbye, talk soon.":screen.equals("thinking")?"What is next on my calendar?":screen.equals("speaking")?"Your next meeting is at ten.":"";speaker=screen.equals("thinking")?"You":botName;render();},1300L+i*1400L);}}  // Listening at 1.3 s: the measured warm Talk to Listening, not faster.
     private void recover(){if(preview){setPreviewScreen("ready");}else{safeError="";accountLink="";GrokAuthCore.releaseHold();loadAccount();}}
     /** Needs attention: what Grok said, where to fix it on the phone, and a way to start over. */
     private void accountError(){
@@ -2180,7 +2218,7 @@ public final class MainActivity extends Activity {
                     if(call){talkTo(bot,open);return;}
                     if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
-                else if(isHistory()){if(screen.equals("history_detail"))render();else loadHistory(false);}else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
+                else if(isHistory()){if(screen.equals("history_detail"))render();else loadHistory(false);}else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });
         }else if(status.equals("connecting")){task(()->account.pollLogin(),v->{if(accountResultCurrent(route))loadAccount();});}
         else if(status.equals("waiting")){screen="qr";render();schedulePoll();}

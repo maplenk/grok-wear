@@ -125,4 +125,12 @@
     <string name="action_call_again">Call again</string>
     <string name="action_open_chat">Open chat</string>
     <string name="action_done">Done</string>
+
+    <!-- The last call's transcript -->
+    <string name="transcript_title">Last call</string>
+    <!-- %1$s: the Bot's name; %2$s: how long the call ran, such as 1:42 -->
+    <string name="transcript_detail">%1$s · %2$s</string>
+    <string name="transcript_empty">Nothing was said in this call.</string>
+    <string name="action_transcript">Transcript</string>
+    <string name="action_last_call">Last call</string>
 </resources>
