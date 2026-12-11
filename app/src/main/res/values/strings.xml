@@ -1,3 +1,62 @@
 <resources>
     <string name="voice_chat">Voice chat</string>
+
+    <!-- Shared buttons -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_try_again">Try again</string>
+    <string name="action_report_problem">Report a problem</string>
+    <!-- Read by TalkBack for a switch row -->
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_reply_alerts">Reply alerts</string>
+    <string name="settings_reply_alerts_on">Buzz when a Bot answers</string>
+    <string name="settings_reply_alerts_blocked">Allow notifications in watch settings</string>
+    <string name="settings_newest_first">Newest first</string>
+    <string name="settings_newest_first_on">Newest message on top</string>
+    <string name="settings_newest_first_off">Newest message last</string>
+    <string name="settings_silent_replies">Silent replies</string>
+    <string name="settings_silent_replies_on">Calls show replies as text</string>
+    <string name="settings_silent_replies_vibrate">Watch on vibrate: text only</string>
+    <string name="settings_silent_replies_off">The Bot speaks its replies</string>
+    <string name="settings_match_sound">Match watch sound</string>
+    <string name="settings_match_sound_on">Text only while on vibrate</string>
+    <string name="settings_match_sound_off">Ignores the watch’s sound</string>
+    <string name="settings_update_check">Update check</string>
+    <string name="settings_update_check_off">Won’t look for new versions</string>
+    <string name="settings_update_check_on">Asks GitHub once a day. Nothing about you is sent.</string>
+    <!-- %1$s: the newer version, such as 0.7.9 -->
+    <string name="settings_update_available">Grok Wear %1$s is out</string>
+    <string name="settings_update_get">Get Grok Wear %1$s</string>
+    <string name="settings_big_face">Big face in calls</string>
+    <string name="settings_big_face_on">The Bot fills the screen, transcript below</string>
+    <string name="settings_big_face_off">Small face with live captions</string>
+    <string name="settings_assistant_button">Assistant button</string>
+    <!-- %1$s: the Bot the button calls, such as a Bot's name or "your main Bot" -->
+    <string name="settings_assistant_button_on">Hold the watch’s assistant button to call %1$s</string>
+    <string name="settings_assistant_button_off">Off. Turn on to hold the assistant button (the crown on Pixel Watch) to call %1$s</string>
+    <string name="settings_watch_colors">Watch colors</string>
+    <string name="settings_watch_colors_on">Matches your watch face</string>
+    <string name="settings_watch_colors_off">Grok Wear’s own blue</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_sign_out">Sign out…</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
+
+    <!-- Sign-out confirmation -->
+    <string name="signout_title">Sign out?</string>
+    <string name="signout_text">Remove this watch’s Grok sign-in and local Grok data? Your Bots and chats stay in your Grok account.</string>
+    <string name="signout_action">Sign out</string>
+    <string name="signout_busy_title">Signing out…</string>
+    <string name="signout_busy_text">Removing this watch’s sign-in and local Grok data.</string>
+    <string name="signout_failed">Sign-out couldn’t finish. Check your account state before trying again.</string>
+
+    <!-- Offline and error screens -->
+    <string name="offline_title">You’re offline</string>
+    <string name="offline_text">Check Wi-Fi or your watch’s mobile connection.</string>
+    <string name="error_title">Voice chat failed</string>
+    <string name="error_text">The call ended unexpectedly.</string>
 </resources>
