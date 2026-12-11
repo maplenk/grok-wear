@@ -419,7 +419,7 @@ public final class MainActivity extends Activity {
             case "history_detail":historyDetail();break;
             case "done":ready();break;
             case "launch":break;
-            case "dropped":message("Call dropped",safeError.isEmpty()?"The call ended unexpectedly.":safeError,"Talk again",()->talkAgain());break;
+            case "dropped":message(getString(R.string.dropped_title),safeError.isEmpty()?getString(R.string.error_text):safeError,getString(R.string.action_talk_again),()->talkAgain());break;
             case "attention":task();break;
             case "account_error":accountError();break;
             case "access_link":accessLink();break;
@@ -432,7 +432,7 @@ public final class MainActivity extends Activity {
             case "signout_confirm":confirmSignOut();break;
             case "approval":approval();break;
             case "task":task();break;
-            case "expired":message("Sign-in expired","Get a new code to connect your account.","New code",()->beginLogin());break;
+            case "expired":message(getString(R.string.expired_title),getString(R.string.expired_text),getString(R.string.action_new_code),()->beginLogin());break;
             case "offline":message(getString(R.string.offline_title),getString(R.string.offline_text),getString(R.string.action_try_again),()->talkAgain());break;
             case "error":message(getString(R.string.error_title),safeError.isEmpty()?getString(R.string.error_text):safeError,getString(R.string.action_try_again),()->talkAgain());break;
             default:screen="ready";ready();break;
@@ -532,21 +532,21 @@ public final class MainActivity extends Activity {
     private void welcome(){boolean large=getResources().getConfiguration().fontScale>1.2f;
         BotAvatarView face=new BotAvatarView(this);face.setPreview(true);face.setBotName("Grok Wear");face.state("ready",Look.primary,0);face.running(visible);avatars.add(face);face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);body.addView(face,new LinearLayout.LayoutParams(dp(52),dp(52)));gap(2);
         TextView welcomeTitle=label("Grok Wear",large?18:Look.DISPLAY_S,WHITE);welcomeTitle.setTypeface(font(600),Typeface.NORMAL);welcomeTitle.setAccessibilityHeading(true);gap(2);
-        label("Talk to your Bots.",Look.BODY_M,SECONDARY);gap(12);
-        gap(30);label(preview?"Simulated · no microphone":"Signs in with your own Grok account",Look.BODY_S,SECONDARY);gap(4);label("Unofficial Grok client",Look.BODY_S,SECONDARY);
-        Button connect=pinnedAction("Sign in",null,()->beginLogin());iconize(connect,R.drawable.ic_m_login,Look.onPrimary);centreIcon(connect,"Sign in");
+        label(getString(R.string.welcome_tagline),Look.BODY_M,SECONDARY);gap(12);
+        gap(30);label(getString(preview?R.string.welcome_preview:R.string.welcome_own_account),Look.BODY_S,SECONDARY);gap(4);label(getString(R.string.welcome_unofficial),Look.BODY_S,SECONDARY);
+        String signIn=getString(R.string.action_sign_in);Button connect=pinnedAction(signIn,null,()->beginLogin());iconize(connect,R.drawable.ic_m_login,Look.onPrimary);centreIcon(connect,signIn);
         body.setPadding(body.getPaddingLeft(),dp(34),body.getPaddingRight(),body.getPaddingBottom());
     }
     /** An edge button's icon and label, centred together. */
     private void centreIcon(Button b,String value){b.setGravity(Gravity.CENTER);int inset=Math.max(dp(8),(edgeWidthPx()-dp(22)-dp(10)-(int)Math.ceil(b.getPaint().measureText(value)))/2);b.setPadding(inset,dp(6),inset,dp(6));}
-    private void qr(){TextView context=label(preview?"Demo QR":"Connect Grok",13,WHITE);context.setTypeface(font(600),Typeface.NORMAL);gap(3);
-        ImageView qr=new ImageView(this);qr.setContentDescription(preview?"Demo QR code":"Grok sign-in QR code");
+    private void qr(){TextView context=label(getString(preview?R.string.qr_demo_title:R.string.qr_title),13,WHITE);context.setTypeface(font(600),Typeface.NORMAL);gap(3);
+        ImageView qr=new ImageView(this);qr.setContentDescription(getString(preview?R.string.qr_demo_description:R.string.qr_description));
         if(preview)drawQr(qr,"https://example.invalid/ui-preview");else loadQr(qr);
         int size=dp(Math.min(94,side*.49f));body.addView(qr,new LinearLayout.LayoutParams(size,size));gap(3);
-        label(preview?"Demo only · no sign-in":"Scan with your phone",12,SECONDARY);
-        action("New code",()->beginLogin());qrCancel=action("Cancel",()->cancelLogin());qrCancel.setEnabled(preview||!loginAttempt.isEmpty());
+        label(getString(preview?R.string.qr_demo_note:R.string.qr_scan),12,SECONDARY);
+        action(getString(R.string.action_new_code),()->beginLogin());qrCancel=action(getString(R.string.action_cancel),()->cancelLogin());qrCancel.setEnabled(preview||!loginAttempt.isEmpty());
     }
-    private void drawQr(ImageView image,String data){try{BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription("QR code unavailable");}}
+    private void drawQr(ImageView image,String data){try{BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription(getString(R.string.qr_unavailable));}}
     private void loadQr(ImageView image){task(()->account.pendingLogin(),value->{String url=value.optString("login_url","");loginAttempt=value.optString("login_attempt","");if(qrCancel!=null)qrCancel.setEnabled(!loginAttempt.isEmpty());if(!url.isEmpty())drawQr(image,url);else{screen="expired";render();}});}
     private java.util.List<JSONObject> orderedBots(){java.util.ArrayList<JSONObject> result=new java.util.ArrayList<>();java.util.HashSet<String> added=new java.util.HashSet<>();JSONArray pins=botPreferences.optJSONArray("pinnedAgentIds");if(pins!=null)for(int p=0;p<pins.length();p++)for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&pins.optString(p).equals(b.optString("id"))&&added.add(b.optString("id")))result.add(b);}for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&added.add(b.optString("id")))result.add(b);}return result;}
     private JSONObject primaryBot(){String id=botPreferences.optString("mainAgentId","");if(id.isEmpty())return null;for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&id.equals(b.optString("id")))return b;}return null;}
@@ -2035,16 +2035,16 @@ public final class MainActivity extends Activity {
     /** Needs attention: what Grok said, where to fix it on the phone, and a way to start over. */
     private void accountError(){
         if(accountOffline&&!preview){
-            title("Can’t reach Grok");label(safeError,14,SECONDARY);label("Trying again by itself.",12,SECONDARY);gap(9);
-            String detail=safeError;action("Report a problem",()->openReport("Can’t reach Grok: "+detail,"account_error"));
-            action("Back",()->goHome());edgeAction("Try again",()->recover());
+            String heading=getString(R.string.account_offline_title);title(heading);label(safeError,14,SECONDARY);label(getString(R.string.account_offline_retrying),12,SECONDARY);gap(9);
+            String detail=safeError;action(getString(R.string.action_report_problem),()->openReport(heading+": "+detail,"account_error"));
+            action(getString(R.string.action_back),()->goHome());edgeAction(getString(R.string.action_try_again),()->recover());
             return;
         }
-        title("Needs attention");label(safeError,14,SECONDARY);gap(9);
-        if(!accountLink.isEmpty())action("Open on phone",()->{screen="access_link";render();});
-        if(!preview)action("Sign in again",()->signInAgain());
-        String detail=safeError;action("Report a problem",()->openReport("Needs attention: "+detail,"account_error"));
-        action("Back",()->goHome());edgeAction("Try again",()->recover());
+        String heading=getString(R.string.account_attention_title);title(heading);label(safeError,14,SECONDARY);gap(9);
+        if(!accountLink.isEmpty())action(getString(R.string.action_open_on_phone),()->{screen="access_link";render();});
+        if(!preview)action(getString(R.string.action_sign_in_again),()->signInAgain());
+        String detail=safeError;action(getString(R.string.action_report_problem),()->openReport(heading+": "+detail,"account_error"));
+        action(getString(R.string.action_back),()->goHome());edgeAction(getString(R.string.action_try_again),()->recover());
     }
     /** Where the account's access can be fixed, as a code for the phone: the watch has no browser. */
     private void accessLink(){

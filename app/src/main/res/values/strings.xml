@@ -59,4 +59,31 @@
     <string name="offline_text">Check Wi-Fi or your watch’s mobile connection.</string>
     <string name="error_title">Voice chat failed</string>
     <string name="error_text">The call ended unexpectedly.</string>
+    <!-- Welcome and sign-in -->
+    <string name="welcome_tagline">Talk to your Bots.</string>
+    <string name="welcome_own_account">Signs in with your own Grok account</string>
+    <string name="welcome_preview">Simulated · no microphone</string>
+    <string name="welcome_unofficial">Unofficial Grok client</string>
+    <string name="action_sign_in">Sign in</string>
+    <string name="qr_title">Connect Grok</string>
+    <string name="qr_description">Grok sign-in QR code</string>
+    <string name="qr_scan">Scan with your phone</string>
+    <string name="qr_demo_title">Demo QR</string>
+    <string name="qr_demo_description">Demo QR code</string>
+    <string name="qr_demo_note">Demo only · no sign-in</string>
+    <string name="qr_unavailable">QR code unavailable</string>
+    <string name="action_new_code">New code</string>
+    <string name="expired_title">Sign-in expired</string>
+    <string name="expired_text">Get a new code to connect your account.</string>
+
+    <!-- Call dropped -->
+    <string name="dropped_title">Call dropped</string>
+    <string name="action_talk_again">Talk again</string>
+
+    <!-- Account problems -->
+    <string name="account_offline_title">Can’t reach Grok</string>
+    <string name="account_offline_retrying">Trying again by itself.</string>
+    <string name="account_attention_title">Needs attention</string>
+    <string name="action_open_on_phone">Open on phone</string>
+    <string name="action_sign_in_again">Sign in again</string>
 </resources>
