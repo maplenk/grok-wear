@@ -41,8 +41,11 @@ android {
             debuggable false
             jniDebuggable false
             signingConfig signingValue('storeFile') ? signingConfigs.release : signingConfigs.debug
-            minifyEnabled false
-            shrinkResources false
+            // Removes the unused parts of the libraries (most of the APK). proguard-rules.pro keeps names and
+            // line numbers, which problem reports and logs name.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
