@@ -21,7 +21,7 @@ Talk to any of your Grok Bots from your Wear OS watch. Hands-free, real-time voi
 </p>
 
 - **Sign in on your phone.** The watch shows a QR code; you approve the sign-in in your phone's browser. Nothing is typed on the watch. If Grok refuses the sign-in (the account, or your organisation's sign-in policy), the watch says so, with Sign in again and Try again.
-- **Pick any Bot.** Your Primary Bot sits at the top of Home, then your pinned Bots as big tiles, then the rest of your roster.
+- **Pick any Bot.** Your Primary Bot sits at the top of Home, then your pinned Bots as big tiles, then the rest of your roster. If you've grouped your Bots into sections in the desktop app's sidebar, the rest follow those sections, in the same order.
 - **Pinned Bots.** Hold a Bot to pin or unpin it, or use Pin on its page. Pins are your account's own list, shared with the official apps on your phone and desktop.
 - **Talk.** One tap starts a hands-free voice conversation. The Bot hears you through the watch microphone and answers through the watch speaker, with captions that follow along. Speak over it to interrupt. The Bot's voice follows the watch's media volume (call volume with a headset). Turn on Silent replies in Settings for captions only: the voice still plays, at zero volume, from the next call.
 - **Crown volume.** During a call, turning the crown (or pressing the side keys) changes the Bot's voice volume (media volume on the watch speaker, call volume with a headset), with an arc on the edge of the screen. Outside a call it scrolls as before. Muting a call keeps its timer running and the Bot's face moving. *(Thanks, [@luinbytes](https://github.com/luinbytes).)*

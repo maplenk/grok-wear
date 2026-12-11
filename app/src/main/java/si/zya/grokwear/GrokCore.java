@@ -266,6 +266,58 @@ final class GrokCore {
                 if(seen.add((String)id))safe.put(id);}
             if(valid)result.put("pinnedAgentIds",safe);
         }
+        JSONArray sections=sidebarSections(settings);if(sections.length()>0)result.put("sections",sections);
+        return result;
+    }
+    /** The "everything else" section in the desktop sidebar: Bots no other section lists. */
+    static final String OTHER_SECTION="__agents__";
+    /** One heading of the grouped Bot list and the Bots under it, in list order. */
+    static final class SectionGroup {
+        final String name;final java.util.List<JSONObject> bots;
+        SectionGroup(String name,java.util.List<JSONObject> bots){this.name=name;this.bots=bots;}
+    }
+    /**
+     * The Bot list grouped as the desktop sidebar's sections, in the sidebar's order. The OTHER_SECTION takes every
+     * Bot no other section lists, where it sits, or under "Other Bots" at the end if the sidebar has none. A Bot shows
+     * once, Bots in {@code skip} (the Primary and pinned ones, shown above) not at all, and empty groups are left out.
+     * Null when no section names a listed Bot, so the list stays as it was.
+     */
+    static java.util.List<SectionGroup> sectionGroups(JSONArray sections,java.util.List<JSONObject> ordered,java.util.Set<String> skip){
+        if(sections==null||sections.length()==0||ordered.isEmpty())return null;
+        java.util.LinkedHashMap<String,JSONObject> byId=new java.util.LinkedHashMap<>();for(JSONObject bot:ordered)byId.put(bot.optString("id"),bot);
+        java.util.HashSet<String> sectioned=new java.util.HashSet<>();
+        for(int i=0;i<sections.length();i++){JSONObject section=sections.optJSONObject(i);JSONArray ids=section==null?null:section.optJSONArray("agentIds");
+            if(ids!=null)for(int k=0;k<ids.length();k++)if(byId.containsKey(ids.optString(k)))sectioned.add(ids.optString(k));}
+        if(sectioned.isEmpty())return null;
+        java.util.ArrayList<SectionGroup> groups=new java.util.ArrayList<>();java.util.HashSet<String> placed=new java.util.HashSet<>(skip);boolean otherPlaced=false;
+        for(int i=0;i<sections.length();i++){JSONObject section=sections.optJSONObject(i);if(section==null)continue;java.util.ArrayList<JSONObject> members=new java.util.ArrayList<>();
+            if(OTHER_SECTION.equals(section.optString("id"))){otherPlaced=true;for(java.util.Map.Entry<String,JSONObject> e:byId.entrySet())if(!sectioned.contains(e.getKey())&&placed.add(e.getKey()))members.add(e.getValue());}
+            else{JSONArray ids=section.optJSONArray("agentIds");if(ids!=null)for(int k=0;k<ids.length();k++){JSONObject bot=byId.get(ids.optString(k));if(bot!=null&&placed.add(ids.optString(k)))members.add(bot);}}
+            if(!members.isEmpty())groups.add(new SectionGroup(section.optString("name").isEmpty()?"Bots":section.optString("name"),members));}
+        if(!otherPlaced){java.util.ArrayList<JSONObject> rest=new java.util.ArrayList<>();for(java.util.Map.Entry<String,JSONObject> e:byId.entrySet())if(placed.add(e.getKey()))rest.add(e.getValue());if(!rest.isEmpty())groups.add(new SectionGroup("Other Bots",rest));}
+        return groups;
+    }
+    /**
+     * The desktop app's sidebar sections, read-only and in order: [{id, name, agentIds}]. The OTHER_SECTION
+     * entry has no ids. A malformed section is skipped on its own; nothing here is ever written back.
+     */
+    static JSONArray sidebarSections(JSONObject settings)throws Exception {
+        JSONArray result=new JSONArray();
+        JSONObject sidebar=settings==null?null:settings.optJSONObject("sidebarSections");
+        JSONArray sections=sidebar==null?null:sidebar.optJSONArray("sections");
+        if(sections==null)return result;
+        java.util.HashSet<String> seenSections=new java.util.HashSet<>();
+        for(int i=0;i<Math.min(50,sections.length());i++){
+            JSONObject section=sections.optJSONObject(i);if(section==null)continue;
+            String id=text(section,"id"),name=text(section,"name").trim();
+            if(id.isEmpty()||id.length()>128||!seenSections.add(id))continue;
+            if(name.length()>80)name=name.substring(0,79)+"…";
+            JSONArray ids=section.optJSONArray("agentIds"),safe=new JSONArray();java.util.HashSet<String> seen=new java.util.HashSet<>();
+            if(ids!=null)for(int k=0;k<Math.min(500,ids.length());k++){Object agent=ids.opt(k);
+                if(agent instanceof String&&!((String)agent).isEmpty()&&safeSession((String)agent)&&seen.add((String)agent))safe.put(agent);}
+            if(!OTHER_SECTION.equals(id)&&safe.length()==0)continue;
+            result.put(new JSONObject().put("id",id).put("name",name).put("agentIds",safe));
+        }
         return result;
     }
     /**

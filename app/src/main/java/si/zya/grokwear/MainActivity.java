@@ -437,7 +437,7 @@ public final class MainActivity extends Activity {
     }
     private void primaryAction(JSONObject bot,boolean start){if(preview){choosePreview(bot.optString("name"));if(start)talk();}else chooseBot(bot.optString("id"),start);}
     private void botList(){
-        JSONObject primary=primaryBot();java.util.List<JSONObject> pinned=pinnedBots(primary);
+        JSONObject primary=primaryBot();java.util.List<JSONObject> pinned=pinnedBots(primary);java.util.List<GrokCore.SectionGroup> groups=sectionGroups(primary,pinned);
         if(!pinned.isEmpty())markPinHintDone();
         if(primary!=null){FrameLayout.LayoutParams scroll=(FrameLayout.LayoutParams)currentScroll.getLayoutParams();scroll.topMargin=0;scroll.bottomMargin=dp(67);currentScroll.setLayoutParams(scroll);body.setPadding(0,0,0,dp(24));FrameLayout hero=new FrameLayout(this);body.addView(hero,new LinearLayout.LayoutParams(-1,dp(side-67)));
             // With no pins yet, the hero moves up to make room for one hint line.
@@ -456,8 +456,8 @@ public final class MainActivity extends Activity {
             final ScrollView home=currentScroll;fade.setAlpha(0);onScroll(home,()->fade.setAlpha(Math.min(1f,home.getScrollY()/(float)dp(24))));
             LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(side*.12f),dp(10),dp(side*.12f),0);body.addView(list,new LinearLayout.LayoutParams(-1,-2));body=list;
             if(!pinned.isEmpty())pinnedGrid(pinned);
-            // Every other Bot pinned: no empty "Bots" header.
-            if(pinned.isEmpty()||bots.length()-1>pinned.size())label("Bots",17,WHITE);
+            // Every other Bot pinned: no empty "Bots" header. With desktop sections, each section has its own.
+            if((pinned.isEmpty()||bots.length()-1>pinned.size())&&groups==null)label("Bots",17,WHITE);
         }else{TextView title=label("Bots",17,WHITE);title.setTypeface(Typeface.create(Typeface.DEFAULT,600,false));
             String update=preview?"":UpdateCheck.available(this);
             if(!update.isEmpty())action("Grok Wear "+update+" is out",()->openUpdate("bots"));
@@ -469,7 +469,9 @@ public final class MainActivity extends Activity {
         if(botsLoading&&!botsCached){loadingLine=label(loadingText(),12,SECONDARY);main.removeCallbacks(loadingTick);main.postDelayed(loadingTick,1000);}if(botSelectionPending)label("Switching Bot…",12,SECONDARY);
         if(bots.length()==0&&!botsCached&&!selectedMetadata.optString("id","").isEmpty())botChip(botName,BLUE,()->chooseBot(selectedMetadata.optString("id")),selectedMetadata);
         else{java.util.HashSet<String> shown=new java.util.HashSet<>();for(JSONObject bot:pinned)shown.add(bot.optString("id"));
-            for(JSONObject bot:orderedBots()){if(primary!=null&&primary.optString("id").equals(bot.optString("id")))continue;if(shown.contains(bot.optString("id")))continue;String name=bot.optString("name","Unnamed Bot");botChip(name,BLUE,()->primaryAction(bot,pickToCall),bot);}}
+            if(groups!=null){for(GrokCore.SectionGroup group:groups){sectionHeading(group.name);
+                for(JSONObject bot:group.bots)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}}
+            else for(JSONObject bot:orderedBots()){if(primary!=null&&primary.optString("id").equals(bot.optString("id")))continue;if(shown.contains(bot.optString("id")))continue;String name=bot.optString("name","Unnamed Bot");botChip(name,BLUE,()->primaryAction(bot,pickToCall),bot);}}
         if(!botListError.isEmpty())label(botListError,12,SECONDARY);if(botsCached||!botsLoading){if(bots.length()==0&&botListError.isEmpty())label("No Bots found",14,SECONDARY);
             // A refresh of a saved list shows that it's running and when the list last arrived, even when nothing changed.
             if(botsCached&&botsLoading){Button busy=action("Refreshing…",()->{});busy.setEnabled(false);}else action(botsCached?"Refresh":"Try again",()->loadBots());
@@ -477,6 +479,13 @@ public final class MainActivity extends Activity {
         if(!preview&&!botListError.isEmpty()){action("Report a problem",()->openReport("Bot list: "+botListError,"bots"));action("Details",()->{screen="bot_details";render();});}
         action("Settings",()->openSettings());
     }
+    /** The Bots after the Primary and pinned ones, under the desktop sidebar's sections; null without sections. */
+    private java.util.List<GrokCore.SectionGroup> sectionGroups(JSONObject primary,java.util.List<JSONObject> pinned){
+        java.util.HashSet<String> skip=new java.util.HashSet<>();if(primary!=null)skip.add(primary.optString("id"));for(JSONObject bot:pinned)skip.add(bot.optString("id"));
+        return GrokCore.sectionGroups(botPreferences.optJSONArray("sections"),orderedBots(),skip);
+    }
+    /** A desktop sidebar section's name above its Bots, styled like the "Pinned" heading. */
+    private void sectionHeading(String name){TextView heading=label(name,12,SECONDARY);heading.setTypeface(Typeface.create(Typeface.DEFAULT,500,false));heading.setAccessibilityHeading(true);heading.setSingleLine(true);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);((LinearLayout.LayoutParams)heading.getLayoutParams()).topMargin=dp(10);}
     private void openUpdate(String from){updateReturnScreen=from;screen="update";render();}
     /** A newer Grok Wear: a code for the phone to open its release page, where the download and notes are. */
     private void update(){
