@@ -44,6 +44,7 @@ public final class NativeVoiceSessionTest {
             NativeVoiceSession.PcmCodec codec=new NativeVoiceSession.PcmCodec(){public String encode(byte[] bytes){return Base64.getEncoder().encodeToString(bytes);}public byte[] decode(String text){return Base64.getDecoder().decode(text);}};
             session=new NativeVoiceSession(backend,nextBot!=null?nextBot:new JSONObject().put("id","bot-test").put("name","Test Bot"),factory,codec,this);nextBot=null;
             if(nextGraceMs>0){session.greetingGraceMs=nextGraceMs;nextGraceMs=0;}
+            if(nextSettingsDeadlineMs>0){session.settingsDeadlineMs=nextSettingsDeadlineMs;nextSettingsDeadlineMs=0;}
             session.setHistory(history);if(deferred)session.deferHistory();
             if(prepared)session.preparedStartup(new JSONObject().put("instructions","Prepared harness").put("tools",new JSONArray()).put("greeting",new JSONObject().put("direction","Say hello")),
                 new JSONObject().put("clientSecret","prepared-public-test").put("model","fake-model").put("expiresAtUnixSeconds",expired?1:System.currentTimeMillis()/1000+600).put("websocketUrl","wss://api.x.ai/test-only"),guard);
@@ -72,7 +73,7 @@ public final class NativeVoiceSessionTest {
             assertEquals("function_call_output",item.getString("type"));assertTrue(item.getString("output"),item.getString("output").contains("found it"));
         }
     }
-    static long nextGraceMs;
+    static long nextGraceMs,nextSettingsDeadlineMs;
     @Test public void mutingMidSentenceSendsSilenceSoTheTurnEnds()throws Exception {
         try(Fixture f=new Fixture()){
             f.ready();f.receive("input_audio_buffer.speech_started");f.callback("speech");f.session.mute(true);
@@ -462,10 +463,11 @@ public final class NativeVoiceSessionTest {
         }
     }
     @Test public void firstSocketsSettingsDeadlineCannotEndALaterRedial()throws Exception {
+        nextSettingsDeadlineMs=300;
         try(Fixture f=new Fixture()){
             f.ready();f.events.closed();f.callback("Reconnecting");f.frame("session.update");
-            // Redial open but not yet confirmed when the first socket's 10 s deadline would fire.
-            Thread.sleep(NativeVoiceSession.SETTINGS_DEADLINE_MS+500);
+            // Redial open but not yet confirmed when the first socket's deadline fires.
+            Thread.sleep(800);
             assertEquals(0,f.failures.get());f.receive("session.updated");assertEquals(0,f.failures.get());assertEquals(0,f.disconnections.get());
         }
     }

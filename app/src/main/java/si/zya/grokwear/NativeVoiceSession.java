@@ -305,6 +305,8 @@ public final class NativeVoiceSession {
     private long responsesSeen;private int pendingLookups;
     static final long THINKING_FALLBACK_MS=8000,GREETING_GRACE_MS=15000;
     volatile long greetingGraceMs=GREETING_GRACE_MS;
+    // Tests shorten this so the deadline's guard can be checked without waiting out the real 10 s.
+    volatile long settingsDeadlineMs=SETTINGS_DEADLINE_MS;
     volatile long thinkingFallbackMs=THINKING_FALLBACK_MS;
 
     public NativeVoiceSession(BotAccount account,JSONObject selectedBot,Listener listener) {
@@ -676,7 +678,7 @@ public final class NativeVoiceSession {
             // Settings that are never confirmed would leave a call that can't hear the caller.
             // The deadline belongs to this socket only: a later redial has its own dial watchdog.
             long generation=socketGeneration;
-            if(!settingsAccepted&&reconnects==0)try{worker.schedule(()->execute(()->{if(!settingsAccepted&&!reconnecting&&generation==socketGeneration&&!terminal.get())fail("Grok voice did not accept the call settings. Start a new call.");}),SETTINGS_DEADLINE_MS,TimeUnit.MILLISECONDS);}catch(java.util.concurrent.RejectedExecutionException ignored){}emit(()->listener.onState("Listening · read-only voice preview"));emit(()->listener.onReady());
+            if(!settingsAccepted&&reconnects==0)try{worker.schedule(()->execute(()->{if(!settingsAccepted&&!reconnecting&&generation==socketGeneration&&!terminal.get())fail("Grok voice did not accept the call settings. Start a new call.");}),settingsDeadlineMs,TimeUnit.MILLISECONDS);}catch(java.util.concurrent.RejectedExecutionException ignored){}emit(()->listener.onState("Listening · read-only voice preview"));emit(()->listener.onReady());
         }
     }
     private void greetIfQuiet()throws Exception {
