@@ -69,11 +69,12 @@ dependencies {
 // On-device tests install a test copy of Grok Wear and uninstall the app afterwards, sign-in included.
 // They run only on one named emulator that doesn't have Grok Wear: ANDROID_SERIAL=emulator-NNNN.
 tasks.register('checkTestDevice') {
+    // Found while configuring: with the configuration cache, the task can't reach the android extension when it runs.
+    def adb = new File(android.sdkDirectory, 'platform-tools/adb').path
     doLast {
         def serial = System.getenv('ANDROID_SERIAL') ?: ''
         if (!serial.startsWith('emulator-'))
             throw new GradleException('On-device tests run on one emulator only: set ANDROID_SERIAL=emulator-NNNN, an emulator without Grok Wear.')
-        def adb = new File(android.sdkDirectory, 'platform-tools/adb').path
         def packages = [adb, '-s', serial, 'shell', 'pm', 'list', 'packages', 'si.zya.grokwear'].execute().text
         if (packages.readLines().any { it.trim() == 'package:si.zya.grokwear' })
             throw new GradleException("Grok Wear is installed on $serial. The test run would uninstall it, sign-in included. Uninstall it there first, or use another emulator.")
