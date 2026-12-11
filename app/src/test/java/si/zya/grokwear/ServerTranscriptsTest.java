@@ -143,6 +143,20 @@ public class ServerTranscriptsTest {
         assertEquals("plain",states.over(base,now).getString("lastMessagePreview"));assertEquals(2,states.over(base,now).getLong("unreadCount"));
         states.apply(new JSONObject().put("snapshot",true));assertFalse(states.knows("A"));
     }
+    @Test public void aFramesRowsComeFromOnePassOverTheSavedList()throws Exception {
+        ServerTranscripts.States states=new ServerTranscripts.States();long now=1_800_000_000_000L;
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","B").put("unreadCount",4))));
+        JSONArray saved=new JSONArray().put(new JSONObject().put("id","A").put("name","Ann")).put(new JSONObject().put("id","B").put("name","Bob"))
+            .put(new JSONObject().put("id","B").put("name","Bob again"));
+        java.util.List<JSONObject> rows=states.over(saved,java.util.Arrays.asList("B","gone","A"),now);
+        // The order asked for; a Bot not saved yet is left out; the first row for an id wins, as the single-Bot read did.
+        assertEquals(2,rows.size());assertEquals("Bob",rows.get(0).getString("name"));assertEquals("Ann",rows.get(1).getString("name"));
+        assertEquals(4,rows.get(0).getLong("unreadCount"));assertTrue(rows.get(0).getBoolean("hasUnread"));
+        // The same as reading each Bot on its own, and the saved list is left as it was.
+        assertEquals(states.over(saved.getJSONObject(1),now).toString(),rows.get(0).toString());
+        assertFalse(saved.getJSONObject(1).has("unreadCount"));
+        assertTrue(states.over(saved,new java.util.ArrayList<>(),now).isEmpty());
+    }
     @Test public void aBotWaitingForYouSaysSoAndKeepsSayingItWhenItGoesStale()throws Exception {
         ServerTranscripts.States states=new ServerTranscripts.States();long now=1_800_000_000_000L;
         JSONObject base=new JSONObject().put("id","A").put("name","TheBot").put("awaitingUserResponse",new JSONObject().put("reason","gateway"));

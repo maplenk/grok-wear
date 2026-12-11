@@ -71,7 +71,7 @@ final class ServerEvents {
                     if(!activated[0])return true;
                     if(BuildConfig.DEBUG){java.util.Iterator<String> keys=frame.keys();String kind=keys.hasNext()?keys.next():"empty";String shape=BotAccount.shapeOf(frame,"");android.util.Log.i("GrokWearServer","frame "+kind+" "+shape.substring(0,Math.min(1500,shape.length())));}
                     JSONObject state=frame.optJSONObject("agentState");
-                    if(state!=null){for(String id:BotAccount.SERVER_STATES.apply(state))publish(mine,identity[0],account.serverRow(id,null));return true;}
+                    if(state!=null){for(JSONObject row:account.serverRows(BotAccount.SERVER_STATES.apply(state)))publish(mine,identity[0],row);return true;}
                     JSONObject roster=frame.optJSONObject("rosterChanged");
                     if(roster!=null){String id=GrokCore.text(roster,"agentId");if(!id.isEmpty())publish(mine,identity[0],account.serverRow(id,roster.optJSONObject("agent")));return true;}
                     // A followed chat's new or changed entries, handed on like the gateway's transcript events.
