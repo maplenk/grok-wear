@@ -1,4 +1,4 @@
-# The checks CONTRIBUTING asks for before a pull request: unit tests and a release build.
+# The checks CONTRIBUTING asks for before a pull request: unit tests, lint and a release build.
 # On-device tests stay manual, since they need an emulator with no Grok Wear installed.
 name: CI
 
@@ -38,5 +38,14 @@ jobs:
       # One Gradle run for both, so the build is configured once; the configuration cache also
       # lets the debug and release compiles run side by side. The Gradle cache is saved from
       # main and read by pull requests, so most runs skip the downloads.
-      - name: Unit tests and release build
-        run: ./gradlew --configuration-cache --build-cache :app:testDebugUnitTest :app:assembleRelease
+      # Lint fails the run only on errors, its default; warnings stay in the report.
+      - name: Unit tests, lint and release build
+        run: ./gradlew --configuration-cache --build-cache :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      # The full lint report, for a run that failed on it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14

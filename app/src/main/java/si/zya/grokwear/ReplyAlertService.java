@@ -78,7 +78,8 @@ public final class ReplyAlertService extends Service {
         // From the tap's intent, so the preview's sample alert keeps its preview extras.
         Intent notice=new Intent(open).setClassName(context,NOTICE_ACTIVITY).putExtra(OPEN_BOT,botId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // Mutable so the watch's input screen can fill in the typed reply; the intent names its activity, so only extras change.
-        PendingIntent reply=PendingIntent.getActivity(context,("reply:"+botId).hashCode(),new Intent(notice).setAction("reply:"+botId),PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        // Named again on the copy, where lint can see it: a mutable implicit intent would be a real hole.
+        PendingIntent reply=PendingIntent.getActivity(context,("reply:"+botId).hashCode(),new Intent(notice).setClassName(context,NOTICE_ACTIVITY).setAction("reply:"+botId),PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         androidx.core.app.RemoteInput input=new androidx.core.app.RemoteInput.Builder(REPLY_INPUT).setLabel("Reply to "+who).setChoices(MainActivity.QUICK_REPLIES).setAllowFreeFormInput(true).build();
         PendingIntent talk=PendingIntent.getActivity(context,("talk:"+botId).hashCode(),new Intent(notice).setAction("talk:"+botId).putExtra(TALK_BOT,true),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new NotificationCompat.Action[]{
