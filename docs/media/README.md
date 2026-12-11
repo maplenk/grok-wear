@@ -1,6 +1,6 @@
 # Launch media
 
-Captured from Grok Wear 0.4.1 (`reply-alert.mp4` from 0.5.1) on a round 454 × 454 Wear OS emulator (Android Studio's "Wear OS Large Round" profile, API 36). The debug build's preview mode supplies synthetic demo Bots and messages, so no account, names or real content appear.
+Captured from Grok Wear 0.4.1 (`reply-alert.mp4` from 0.5.1; the README's `screenshot-bots.png`, `screenshot-call.png` and `screenshot-bot-page.png` from 0.7.7, scaled to 384 px) on a round 454 × 454 Wear OS emulator (Android Studio's "Wear OS Large Round" profile, API 36). The debug build's preview mode supplies synthetic demo Bots and messages, so no account, names or real content appear.
 
 | File | Shows |
 | --- | --- |
