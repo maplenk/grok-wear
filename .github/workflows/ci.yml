@@ -1,0 +1,41 @@
+# The checks CONTRIBUTING asks for before a pull request: unit tests and a release build.
+# On-device tests stay manual, since they need an emulator with no Grok Wear installed.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token; pull requests from forks get no secrets, and none are needed: without
+# the GROKWEAR_* signing variables the release build is signed with a throwaway debug key.
+permissions:
+  contents: read
+
+# A new push to the same pull request replaces a run still in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to a commit, so a moved tag can't change what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Also checks gradle-wrapper.jar against Gradle's published checksums. The 'basic' cache
+      # uses only GitHub's own Actions cache, not the action's default commercial service.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest
+      - name: Release build
+        run: ./gradlew :app:assembleRelease
