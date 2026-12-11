@@ -43,7 +43,7 @@ public final class GrokTileService extends TileService {
 
     /** The app's roster or pins changed: redraw the Tile if it's on the watch. */
     static void refresh(Context context){try{getUpdater(context).requestUpdate(GrokTileService.class);}catch(RuntimeException ignored){}
-        // The complication shows the same Primary Bot.
+        // Complications show the Primary Bot unless set to another; they follow the same saved list.
         try{androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester.create(context,new android.content.ComponentName(context,GrokComplicationService.class)).requestUpdateAll();}catch(RuntimeException ignored){}}
 
     /** {signedIn, primary?:{id,name}, pinned:[{id,name}]} from the saved roster ({present, bots, preferences}). */

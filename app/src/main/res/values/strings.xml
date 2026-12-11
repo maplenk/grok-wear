@@ -39,6 +39,15 @@
     <string name="settings_watch_colors">Watch colors</string>
     <string name="settings_watch_colors_on">Matches your watch face</string>
     <string name="settings_watch_colors_off">Grok Wear’s own blue</string>
+
+    <!-- Choosing the Bot a watch-face complication calls, in the watch face editor -->
+    <string name="complication_setup_title">Call which Bot?</string>
+    <string name="complication_main">Main Bot</string>
+    <string name="complication_main_detail">Your Primary Bot</string>
+    <string name="complication_recent">Most recent</string>
+    <string name="complication_recent_detail">The Bot you called last</string>
+    <string name="complication_any">Or always call</string>
+    <string name="complication_signed_out">Sign in to Grok Wear to choose any of your Bots.</string>
     <string name="settings_help">Help</string>
     <string name="settings_sign_out">Sign out…</string>
     <string name="settings_about">About</string>
