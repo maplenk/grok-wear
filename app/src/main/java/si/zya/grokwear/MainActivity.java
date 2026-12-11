@@ -2007,6 +2007,7 @@ public final class MainActivity extends Activity {
         action(getString(R.string.action_report_problem),R.drawable.ic_m_flag,()->openReport("","settings"));
         Button out=action(getString(R.string.settings_sign_out),R.drawable.ic_m_logout,()->{screen="signout_confirm";render();});out.setTextColor(Look.error);iconize(out,R.drawable.ic_m_logout,Look.error);
         listHeader(getString(R.string.settings_about));
+        label(getString(R.string.settings_version,BuildConfig.VERSION_NAME),Look.BODY_S,SECONDARY);
         TextView about=label(getString(R.string.settings_about_text),Look.BODY_S,SECONDARY);about.setPadding(dp(8),0,dp(8),0);
         gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->leaveSettings());
     }

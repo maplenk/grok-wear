@@ -51,6 +51,8 @@
     <string name="settings_help">Help</string>
     <string name="settings_sign_out">Sign out…</string>
     <string name="settings_about">About</string>
+    <!-- %1$s: this app’s version, e.g. 0.8.0 -->
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
 
     <!-- Sign-out confirmation -->
