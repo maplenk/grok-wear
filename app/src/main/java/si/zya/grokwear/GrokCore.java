@@ -273,8 +273,21 @@ final class GrokCore {
     static final String OTHER_SECTION="__agents__";
     /** One heading of the grouped Bot list and the Bots under it, in list order. */
     static final class SectionGroup {
-        final String name;final java.util.List<JSONObject> bots;
-        SectionGroup(String name,java.util.List<JSONObject> bots){this.name=name;this.bots=bots;}
+        /** The heading, or null for a group shown without one. The id keys the group's fold on this watch. */
+        final String name,id;final java.util.List<JSONObject> bots;
+        SectionGroup(String name,String id,java.util.List<JSONObject> bots){this.name=name;this.id=id;this.bots=bots;}
+    }
+    /** The Bot list as shown: groups without the Bots hidden on this watch, and those Bots, in list order. */
+    static final class Shelf {
+        final java.util.List<SectionGroup> listed=new java.util.ArrayList<>();final java.util.List<JSONObject> hidden=new java.util.ArrayList<>();
+    }
+    /** Hidden Bots leave their groups for one Hidden group at the end; a group they leave empty goes too. */
+    static Shelf shelve(java.util.List<SectionGroup> groups,java.util.Set<String> hiddenIds){
+        Shelf shelf=new Shelf();
+        for(SectionGroup group:groups){java.util.ArrayList<JSONObject> kept=new java.util.ArrayList<>();
+            for(JSONObject bot:group.bots)(hiddenIds.contains(bot.optString("id"))?shelf.hidden:kept).add(bot);
+            if(!kept.isEmpty())shelf.listed.add(new SectionGroup(group.name,group.id,kept));}
+        return shelf;
     }
     /**
      * The Bot list grouped as the desktop sidebar's sections, in the sidebar's order. The OTHER_SECTION takes every
@@ -293,8 +306,8 @@ final class GrokCore {
         for(int i=0;i<sections.length();i++){JSONObject section=sections.optJSONObject(i);if(section==null)continue;java.util.ArrayList<JSONObject> members=new java.util.ArrayList<>();
             if(OTHER_SECTION.equals(section.optString("id"))){otherPlaced=true;for(java.util.Map.Entry<String,JSONObject> e:byId.entrySet())if(!sectioned.contains(e.getKey())&&placed.add(e.getKey()))members.add(e.getValue());}
             else{JSONArray ids=section.optJSONArray("agentIds");if(ids!=null)for(int k=0;k<ids.length();k++){JSONObject bot=byId.get(ids.optString(k));if(bot!=null&&placed.add(ids.optString(k)))members.add(bot);}}
-            if(!members.isEmpty())groups.add(new SectionGroup(section.optString("name").isEmpty()?"Bots":section.optString("name"),members));}
-        if(!otherPlaced){java.util.ArrayList<JSONObject> rest=new java.util.ArrayList<>();for(java.util.Map.Entry<String,JSONObject> e:byId.entrySet())if(placed.add(e.getKey()))rest.add(e.getValue());if(!rest.isEmpty())groups.add(new SectionGroup("Other Bots",rest));}
+            if(!members.isEmpty())groups.add(new SectionGroup(section.optString("name").isEmpty()?"Bots":section.optString("name"),section.optString("id"),members));}
+        if(!otherPlaced){java.util.ArrayList<JSONObject> rest=new java.util.ArrayList<>();for(java.util.Map.Entry<String,JSONObject> e:byId.entrySet())if(placed.add(e.getKey()))rest.add(e.getValue());if(!rest.isEmpty())groups.add(new SectionGroup("Other Bots",OTHER_SECTION,rest));}
         return groups;
     }
     /**

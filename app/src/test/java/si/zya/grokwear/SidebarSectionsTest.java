@@ -77,4 +77,37 @@ public class SidebarSectionsTest {
         assertNull(GrokCore.sectionGroups(null,bots("a"),java.util.Set.of()));
         assertNull(GrokCore.sectionGroups(sections(section("s1","Work","a")),bots(),java.util.Set.of()));
     }
+    @Test public void eachGroupKeepsItsSectionIdForItsFold()throws Exception{
+        JSONArray s=sections(section("s1","Work","a"));
+        java.util.List<GrokCore.SectionGroup> groups=GrokCore.sectionGroups(s,bots("a","b"),java.util.Set.of());
+        assertEquals("s1",groups.get(0).id);assertEquals(GrokCore.OTHER_SECTION,groups.get(1).id);
+    }
+    @Test public void hiddenBotsLeaveTheirGroupsInListOrder()throws Exception{
+        JSONArray s=sections(section("s1","Work","a","b"),section("s2","Home","c","d"));
+        GrokCore.Shelf shelf=GrokCore.shelve(GrokCore.sectionGroups(s,bots("a","b","c","d"),java.util.Set.of()),java.util.Set.of("d","a"));
+        assertEquals("Work:b Home:c",names(shelf.listed));
+        assertEquals("a",shelf.hidden.get(0).optString("id"));assertEquals("d",shelf.hidden.get(1).optString("id"));
+        assertEquals("s2",shelf.listed.get(1).id);
+    }
+    @Test public void aGroupWithEveryBotHiddenGoesAway()throws Exception{
+        JSONArray s=sections(section("s1","Work","a"),section("s2","Home","b"));
+        GrokCore.Shelf shelf=GrokCore.shelve(GrokCore.sectionGroups(s,bots("a","b"),java.util.Set.of()),java.util.Set.of("a"));
+        assertEquals("Home:b",names(shelf.listed));assertEquals(1,shelf.hidden.size());
+    }
+    @Test public void nothingHiddenLeavesTheGroupsAsTheyWere()throws Exception{
+        java.util.List<GrokCore.SectionGroup> one=java.util.List.of(new GrokCore.SectionGroup(null,"bots",bots("a","b")));
+        GrokCore.Shelf shelf=GrokCore.shelve(one,java.util.Set.of("gone"));
+        assertEquals("null:ab",names(shelf.listed));assertTrue(shelf.hidden.isEmpty());
+    }
+    @Test public void aHiddenBotThatIsPinnedStaysOnlyInThePinnedGrid()throws Exception{
+        // Pinned Bots never reach the groups, so a stale hide can't pull one into Hidden as well.
+        JSONArray s=sections(section("s1","Work","a","b"));
+        GrokCore.Shelf shelf=GrokCore.shelve(GrokCore.sectionGroups(s,bots("a","b"),java.util.Set.of("a")),java.util.Set.of("a"));
+        assertEquals("Work:b",names(shelf.listed));assertTrue(shelf.hidden.isEmpty());
+    }
+    @Test public void hidingEveryBotLeavesOnlyTheHiddenGroup()throws Exception{
+        JSONArray s=sections(section("s1","Work","a"),section(GrokCore.OTHER_SECTION,"Bots"));
+        GrokCore.Shelf shelf=GrokCore.shelve(GrokCore.sectionGroups(s,bots("a","b"),java.util.Set.of()),java.util.Set.of("a","b"));
+        assertTrue(shelf.listed.isEmpty());assertEquals(2,shelf.hidden.size());
+    }
 }
