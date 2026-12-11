@@ -7,9 +7,9 @@ Grok Wear has no servers of its own and collects nothing for its maintainers on 
 - **Sign-in.** Your Grok Bot sign-in (access and refresh tokens) is stored in the app's private storage, encrypted with a key held in the Android Keystore. It is excluded from cloud backup and device transfer.
 - **Bot list and recent chat.** Your Bot roster and a bounded copy of recent chat are cached, encrypted the same way, so screens open quickly.
 - **Unsent call transcripts.** If a call's transcript cannot be uploaded right away, it waits encrypted on the watch until it can.
-- **Tile and complication.** They read only the Bot list already saved on the watch and never connect to anything. The Tile shows your Primary Bot and up to two pinned Bots by name. The complication shows your Primary Bot's name on your watch face, which can be visible while the watch is locked; remove it from the watch face if you'd rather it weren't.
+- **Tile and complication.** They read only the Bot list already saved on the watch and never connect to anything. The Tile shows your Primary Bot and up to two pinned Bots by name. The complication shows the name of the Bot it calls (your Primary Bot, the Bot you called last, or one you chose) on your watch face, which can be visible while the watch is locked; remove it from the watch face if you'd rather it weren't.
 
-- **Your choices for the app.** Folded sections, hidden Bots and the switches in Settings are saved only on the watch. With Watch colors on, the app reads your watch face's colours from Wear OS on the watch itself.
+- **Your choices for the app.** Folded sections, hidden Bots, the switches in Settings, the Bot you called last and the Bot each complication calls are saved only on the watch. Signing out forgets the last two. With Watch colors on, the app reads your watch face's colours from Wear OS on the watch itself.
 
 Signing out removes all of this from the watch. It does not delete anything from your Grok account.
 
