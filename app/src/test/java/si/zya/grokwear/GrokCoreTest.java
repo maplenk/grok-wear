@@ -8,16 +8,22 @@ import java.util.*;
 public class GrokCoreTest {
     static final class Memory implements GrokCore.Store {
         JSONObject data=new JSONObject();boolean fail;
+        /** The Bot list's own store (GrokCore.roster), shared by every core over this account state. */
+        final Memory roster;
+        Memory(){this(true);}
+        private Memory(boolean account){roster=account?new Memory(false):null;}
         public JSONObject read()throws Exception{return GrokCore.copy(data);}
         public void write(JSONObject v)throws Exception{if(fail)throw new Exception("disk failure");data=GrokCore.copy(v);}
     }
+    static GrokCore core(Memory store,GrokCore.Transport transport){return new GrokCore(store,store.roster,transport);}
+    static GrokCore core(Memory store,GrokCore.Transport transport,GrokCore.ConfigProvider configs){return new GrokCore(store,store.roster,transport,configs);}
     static JSONObject config()throws Exception{return new JSONObject().put("gatewayUrl","https://box.cursorvm.com")
             .put("gatewayToken","synthetic-token").put("headers",new JSONObject().put("x-anyrun-network-token","synthetic-route"));}
     static final class Fixture {
         Memory mem=new Memory();List<String> calls=new ArrayList<>();JSONObject send=new JSONObject(),thread=new JSONObject(),tail=new JSONObject(),lastSend;
         Exception sendError;GrokCore c;
         Fixture()throws Exception {
-            c=new GrokCore(mem,(cfg,method,body)->{calls.add(method);switch(method){
+            c=GrokCoreTest.core(mem,(cfg,method,body)->{calls.add(method);switch(method){
                 case "listAgents":return new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name","Main Bot")));
                 case "sendPrompt":lastSend=new JSONObject(body.toString());if(sendError!=null)throw sendError;return send;
                 case "getAgentThread":assertEquals("receipt",body.getString("rootId"));return thread;
@@ -51,7 +57,7 @@ public class GrokCoreTest {
             public JSONObject current(JSONObject root)throws Exception{return root.getJSONObject("config");}
             public void stale(JSONObject config){stale[0]++;}
         };
-        GrokCore c=new GrokCore(new Memory(),(cfg,method,body)->{calls.add(method);
+        GrokCore c=GrokCoreTest.core(new Memory(),(cfg,method,body)->{calls.add(method);
             if(method.equals("sendPrompt"))nonces.add(body.getString("clientNonce"));
             if(refusals[0]-->0)throw new GrokCore.Failure("Grok request failed (HTTP "+status[0]+").",true,"",status[0]);
             if(method.equals("sendPrompt"))return new JSONObject();
@@ -83,19 +89,19 @@ public class GrokCoreTest {
         assertFalse(f.c.view().getBoolean("voice"));
     }
     @Test public void groupRecordsCannotBeSelectedAsMainBot()throws Exception {
-        Memory m=new Memory();GrokCore c=new GrokCore(m,(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        Memory m=new Memory();GrokCore c=GrokCoreTest.core(m,(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
                 .put(new JSONObject().put("id","group").put("memberAgentIds",new JSONArray().put("member")))
                 .put(new JSONObject().put("id","main").put("name","Main"))));
         c.link(config());assertEquals(1,c.bots().length());
         try{c.select("group");fail();}catch(GrokCore.Failure expected){}c.select("main");
     }
     @Test public void singleAgentResponseIsRecognized()throws Exception {
-        GrokCore c=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agent",new JSONObject().put("agentId","main").put("name","Main")));
+        GrokCore c=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agent",new JSONObject().put("agentId","main").put("name","Main")));
         c.link(config());assertEquals(1,c.bots().length());c.select("main");
     }
     @Test public void onlyKnownAvatarIdentifiersSurviveDiscoveryAndSelection()throws Exception {
         Memory memory=new Memory();
-        GrokCore c=new GrokCore(memory,(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore c=GrokCoreTest.core(memory,(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
                 .put(new JSONObject().put("id","styled").put("name","Styled").put("avatarShape","cloud").put("avatarColor","orange").put("avatarUrl","https://example.invalid/private"))
                 .put(new JSONObject().put("id","unknown").put("name","Unknown").put("avatarShape","https://example.invalid/path").put("avatarColor","#123456"))
                 .put(new JSONObject().put("id","legacy").put("name","Legacy"))));
@@ -125,7 +131,7 @@ public class GrokCoreTest {
             .put("isRunning",1).put("unreadCount",-1).put("lastViewedAt",1.5)
             .put("lastMessagePreview",new JSONObject().put("text","secret"))
             .put("avatarDataUrl","data:image/svg+xml;base64,AQID");
-        GrokCore core=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore core=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
             .put(known).put(invalid).put(new JSONObject().put("id","missing"))));
         core.link(config());JSONArray rows=core.bots();JSONObject row=rows.getJSONObject(0);
         assertTrue(row.getBoolean("hasUnread"));assertEquals(3,row.getInt("unreadCount"));
@@ -154,7 +160,7 @@ public class GrokCoreTest {
         assertTrue("a server row's state says it as a flag",GrokCore.rosterRow(new JSONObject().put("id","a").put("awaiting",true),0).getBoolean("awaiting"));
     }
     @Test public void verifiedOwnershipSessionAndNativeMissingDefaultSurviveDiscovery()throws Exception {
-        GrokCore core=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore core=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
             .put(new JSONObject().put("id","owner").put("name","Owner"))
             .put(new JSONObject().put("id","teammate").put("name","Teammate").put("viewerIsOwner",false).put("viewerSessionId","dm:known"))
             .put(new JSONObject().put("id","bad-bool").put("viewerIsOwner","true"))
@@ -194,7 +200,7 @@ public class GrokCoreTest {
         catch(GrokCore.Failure expected){}
     }
     @Test public void botVoiceSettingsSurviveDiscoveryNormalizedLikeTheOfficialApps()throws Exception {
-        GrokCore core=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore core=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
             .put(new JSONObject().put("id","custom").put("voiceId","ara").put("voiceSpeed",1.3).put("voiceLanguage","hi"))
             .put(new JSONObject().put("id","text-speed").put("voiceSpeed","0.6").put("voiceLanguage","auto"))
             .put(new JSONObject().put("id","bad").put("voiceId","bad voice\n").put("voiceSpeed",-2).put("voiceLanguage","not a language"))));
@@ -205,7 +211,7 @@ public class GrokCoreTest {
     }
     @Test public void botRoleLineSurvivesDiscoverySingleLineAndBounded()throws Exception {
         String longTitle=new String(new char[81]).replace('\0','x');
-        GrokCore core=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore core=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
             .put(new JSONObject().put("id","ops").put("title","Platform\n  ops"))
             .put(new JSONObject().put("id","long").put("title",longTitle))
             .put(new JSONObject().put("id","none"))));
@@ -214,7 +220,7 @@ public class GrokCoreTest {
         assertFalse(bots.getJSONObject(1).has("title"));assertFalse(bots.getJSONObject(2).has("title"));
     }
     @Test public void harnessSurvivesDiscoveryOnlyWhenWellFormed()throws Exception {
-        GrokCore core=new GrokCore(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
+        GrokCore core=GrokCoreTest.core(new Memory(),(cfg,method,body)->new JSONObject().put("agents",new JSONArray()
             .put(new JSONObject().put("id","temporal").put("harness","temporal"))
             .put(new JSONObject().put("id","bad").put("harness","Temporal\nx"))
             .put(new JSONObject().put("id","none"))));
@@ -225,7 +231,7 @@ public class GrokCoreTest {
     }
     @Test public void rosterRefreshUpdatesPreviouslySelectedMetadataAndRemovesMissingBot()throws Exception {
         Memory memory=new Memory();JSONObject[] reply={new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name","Initial")))};
-        GrokCore core=new GrokCore(memory,(cfg,method,body)->reply[0]);core.link(config());core.bots();core.select("main");
+        GrokCore core=GrokCoreTest.core(memory,(cfg,method,body)->reply[0]);core.link(config());core.bots();core.select("main");
         memory.data.getJSONObject("bot").remove("viewerIsOwner"); // old installed selection before ownership was retained
         reply[0]=new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name","Updated").put("viewerIsOwner",false).put("viewerSessionId","dm:updated")));
         core.bots();JSONObject selected=core.view().getJSONObject("bot");assertEquals("main",selected.getString("id"));assertEquals("Updated",selected.getString("name"));assertFalse(selected.getBoolean("viewerIsOwner"));assertEquals("dm:updated",selected.getString("viewerSessionId"));
@@ -268,9 +274,9 @@ public class GrokCoreTest {
     }
     @Test public void markReadSendsTheOfficialOpAndClearsTheSavedBadge()throws Exception {
         Fixture f=new Fixture();JSONObject root=f.mem.data;
-        root.getJSONArray("candidates").getJSONObject(0).put("hasUnread",true).put("unreadCount",3);root.getJSONObject("bot").put("hasUnread",true).put("unreadCount",3);
+        f.mem.roster.data.getJSONArray("candidates").getJSONObject(0).put("hasUnread",true).put("unreadCount",3);root.getJSONObject("bot").put("hasUnread",true).put("unreadCount",3);
         f.c.markRead("main");assertEquals(Collections.singletonList("setAgentUnread"),f.calls);
-        JSONObject row=f.mem.data.getJSONArray("candidates").getJSONObject(0);assertFalse(row.getBoolean("hasUnread"));assertEquals(0,row.getInt("unreadCount"));
+        JSONObject row=f.mem.roster.data.getJSONArray("candidates").getJSONObject(0);assertFalse(row.getBoolean("hasUnread"));assertEquals(0,row.getInt("unreadCount"));
         assertEquals(0,f.mem.data.getJSONObject("bot").getInt("unreadCount"));
     }
     @Test public void emptyOrAcceptedReplyMeansSent()throws Exception {
@@ -352,7 +358,7 @@ public class GrokCoreTest {
     }
     @Test public void encryptedStoreDraftSurvivesCoreRecreationWithoutEnteringView()throws Exception {
         Fixture f=new Fixture();f.c.saveDraft("private draft",true);
-        GrokCore recreated=new GrokCore(f.mem,f.c.transport);
+        GrokCore recreated=GrokCoreTest.core(f.mem,f.c.transport);
         assertEquals("private draft",recreated.draft().getString("text"));
         assertTrue(recreated.draft().getBoolean("gateway"));
         assertFalse(recreated.view().toString().contains("private draft"));
@@ -365,7 +371,7 @@ public class GrokCoreTest {
         assertEquals("hello",g.c.draft().getString("text"));
     }
     @Test public void browserLinkIsIdempotentOnlyForSameAccountAndLogin()throws Exception {
-        Memory m=new Memory();GrokCore c=new GrokCore(m,(a,b,d)->new JSONObject());
+        Memory m=new Memory();GrokCore c=GrokCoreTest.core(m,(a,b,d)->new JSONObject());
         c.linkBrowser(config(),"account","login");String profile=c.view().getString("profile");
         c.saveDraft("keep",true);c.linkBrowser(config(),"account","login");
         assertEquals(profile,c.view().getString("profile"));assertEquals("keep",c.draft().getString("text"));
@@ -374,7 +380,7 @@ public class GrokCoreTest {
     }
     @Test public void firstLinkPreservesUnsentDraftButRelinkDoesNotCarryOldAccountData()throws Exception {
         for(boolean browser:new boolean[]{true,false}) {
-            GrokCore c=new GrokCore(new Memory(),(a,b,d)->new JSONObject());
+            GrokCore c=GrokCoreTest.core(new Memory(),(a,b,d)->new JSONObject());
             c.saveDraft("review me",true);
             if(browser)c.linkBrowser(config(),"account","login");else c.link(config());
             assertEquals("review me",c.draft().getString("text"));
@@ -383,26 +389,26 @@ public class GrokCoreTest {
     }
     @Test public void cancellationDuringCredentialRenewalPreventsSend()throws Exception {
         Fixture f=new Fixture();boolean[] admitted={true};
-        GrokCore c=new GrokCore(f.mem,f.c.transport,root->{admitted[0]=false;return root.getJSONObject("config");});
+        GrokCore c=GrokCoreTest.core(f.mem,f.c.transport,root->{admitted[0]=false;return root.getJSONObject("config");});
         String id=c.prepare("hello");assertEquals("failed",c.submit(id,()->admitted[0]).getString("state"));
         assertTrue(f.calls.isEmpty());
     }
     @Test public void refusedRenewalNeverUsesStaleGatewayOrRepeatsPrompt()throws Exception {
-        Fixture f=new Fixture();GrokCore c=new GrokCore(f.mem,f.c.transport,root->{throw new GrokCore.Failure("Relink",true);});
+        Fixture f=new Fixture();GrokCore c=GrokCoreTest.core(f.mem,f.c.transport,root->{throw new GrokCore.Failure("Relink",true);});
         String id=c.prepare("hello");assertEquals("failed",c.submit(id).getString("state"));c.submit(id);
         assertTrue(f.calls.isEmpty());
     }
     @Test public void refusedPollStopsBackgroundObservationWithoutChangingDelivery()throws Exception {
         Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String id=f.c.prepare("hello");f.c.submit(id);f.calls.clear();
-        GrokCore c=new GrokCore(f.mem,f.c.transport,root->{throw new GrokCore.Failure("Relink",true);});
+        GrokCore c=GrokCoreTest.core(f.mem,f.c.transport,root->{throw new GrokCore.Failure("Relink",true);});
         JSONObject result=c.poll(id);assertEquals("unknown",result.getString("state"));
         assertTrue(result.getBoolean("polling_finished"));assertTrue(result.getBoolean("poll_error"));assertEquals("Relink",result.getString("notice"));assertTrue(f.calls.isEmpty());
     }
     @Test public void malformedRefreshedConfigStopsBeforeGatewayAndAutomaticPolling()throws Exception {
         Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String waiting=f.c.prepare("first");f.c.submit(waiting);f.calls.clear();
-        GrokCore c=new GrokCore(f.mem,f.c.transport,root->config().put("gatewayUrl","https://bad host.cursorvm.com"));
+        GrokCore c=GrokCoreTest.core(f.mem,f.c.transport,root->config().put("gatewayUrl","https://bad host.cursorvm.com"));
         assertTrue(c.poll(waiting).getBoolean("polling_finished"));assertTrue(f.calls.isEmpty());
-        Fixture g=new Fixture();GrokCore submit=new GrokCore(g.mem,g.c.transport,root->{throw new java.io.IOException("private-details");});
+        Fixture g=new Fixture();GrokCore submit=GrokCoreTest.core(g.mem,g.c.transport,root->{throw new java.io.IOException("private-details");});
         JSONObject failed=submit.submit(submit.prepare("hello"));assertEquals("failed",failed.getString("state"));
         assertFalse(failed.toString().contains("private-details"));assertTrue(g.calls.isEmpty());
     }

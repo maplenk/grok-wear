@@ -32,7 +32,8 @@ final class BotAccount {
     BotAccount(Context context) {
         app=context.getApplicationContext();
         auth=new GrokAuthClient(context);
-        core=new GrokCore(new GrokVault(context),this::coreRequest,new GrokCore.ConfigProvider(){
+        // The Bot list, with its photos, has its own vault (GrokCore.roster): account state stays a few KB.
+        core=new GrokCore(new GrokVault(context),new GrokVault(context,".roster-v1"),this::coreRequest,new GrokCore.ConfigProvider(){
             public JSONObject current(JSONObject root)throws Exception{
                 JSONObject before=auth.state();verify(root,before);JSONObject config=auth.currentConfig();JSONObject after=auth.state();
                 // Grok dropped a stale team during this sign-in: the account binding changed, so relink cleanly

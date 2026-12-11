@@ -19,7 +19,7 @@ public class RosterCacheTest {
             .put(new JSONObject().put("id","second").put("name","Second "+suffix)));
     }
     private static GrokCore linked(GrokCoreTest.Memory store,GrokCore.Transport transport)throws Exception {
-        GrokCore core=new GrokCore(store,transport);core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);return core;
+        GrokCore core=GrokCoreTest.core(store,transport);core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);return core;
     }
     private static JSONObject preferences()throws Exception {
         return GrokCore.botPreferences(new JSONObject().put("settings",new JSONObject()
@@ -32,7 +32,7 @@ public class RosterCacheTest {
         GrokCore original=linked(store,(config,method,body)->roster("saved"));
         assertFalse(cache(original).getBoolean("present"));
         original.bots();original.saveBotPreferences(preferences(),ACCOUNT,GENERATION);original.select("second");
-        GrokCore restarted=new GrokCore(store,(config,method,body)->{throw new AssertionError("Cache must not use network");});
+        GrokCore restarted=GrokCoreTest.core(store,(config,method,body)->{throw new AssertionError("Cache must not use network");});
         JSONObject cached=cache(restarted);
         assertTrue(cached.getBoolean("present"));assertTrue(cached.getLong("fetchedAtMs")>0);
         assertEquals(2,cached.getJSONArray("bots").length());assertEquals("blue",cached.getJSONArray("bots").getJSONObject(0).getString("avatarColor"));
@@ -61,15 +61,16 @@ public class RosterCacheTest {
             return outcome[0]==2?new JSONObject():roster(outcome[0]==3?"new":"saved");
         });
         core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
-        String saved=store.read().toString();
+        // Both stores: the account state and the Bot list's own (GrokCore.roster).
+        String saved=store.read()+"\n"+store.roster.read();
         for(int test:new int[]{1,2,3}){
-            outcome[0]=test;store.fail=test==3;
+            outcome[0]=test;store.fail=store.roster.fail=test==3;
             try{core.bots();fail("Refresh should fail");}catch(Exception expected){}
-            assertEquals(saved,store.read().toString());
+            assertEquals(saved,store.read()+"\n"+store.roster.read());
         }
-        store.fail=true;
+        store.fail=store.roster.fail=true;
         try{core.saveBotPreferences(new JSONObject(),ACCOUNT,GENERATION);fail();}catch(Exception expected){}
-        assertEquals(saved,store.read().toString());
+        assertEquals(saved,store.read()+"\n"+store.roster.read());
     }
 
     @Test public void accountGenerationAndUnlinkCannotExposeOrRestoreAnotherCache()throws Exception {
@@ -141,11 +142,12 @@ public class RosterCacheTest {
             }
             public void write(JSONObject root){data.set(root.toString());}
         };
-        GrokCore oldActivity=new GrokCore(store,(config,method,body)->{
+        GrokCore.Store savedBots=new GrokCoreTest.Memory();
+        GrokCore oldActivity=new GrokCore(store,savedBots,(config,method,body)->{
             if(refresh.get())pauseMerge.set(true);return roster(refresh.get()?"updated":"saved");
         });
         oldActivity.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);oldActivity.bots();oldActivity.select("first");
-        GrokCore newActivity=new GrokCore(store,(config,method,body)->{throw new AssertionError("Selection must stay local");});
+        GrokCore newActivity=new GrokCore(store,savedBots,(config,method,body)->{throw new AssertionError("Selection must stay local");});
         ExecutorService workers=Executors.newFixedThreadPool(2);refresh.set(true);
         try{
             Future<JSONArray> fetch=workers.submit(()->{Thread.currentThread().setName("old-roster");return oldActivity.bots();});
@@ -160,5 +162,53 @@ public class RosterCacheTest {
             assertEquals("Second updated",newActivity.view().getJSONObject("bot").getString("name"));
             assertEquals(2,cache(newActivity).getJSONArray("bots").length());
         }finally{releaseMerge.countDown();workers.shutdownNow();}
+    }
+
+    // #51: the Bot list, with its photos, lives in its own store; account-state changes stay small.
+    @Test public void theBotListIsSavedApartFromTheAccountState()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();GrokCore core=linked(store,(config,method,body)->roster("saved"));
+        core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        for(String key:new String[]{"candidates","roster_fetched_at_ms","bot_preferences","preferences_fetched_at_ms"})
+            assertFalse(key+" stayed in the account state",store.data.has(key));
+        JSONObject saved=store.roster.data;
+        assertEquals(2,saved.getJSONArray("candidates").length());assertEquals("first",saved.getJSONObject("bot_preferences").getString("mainAgentId"));
+        assertEquals(store.data.getString("profile"),saved.getString("profile"));
+        assertEquals(ACCOUNT,saved.getString("auth_account"));assertEquals(GENERATION,saved.getString("auth_generation"));
+    }
+    @Test public void smallChangesDoNotRewriteTheBotList()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();GrokCore core=linked(store,(config,method,body)->roster("saved"));
+        core.bots();JSONObject list=store.roster.data;
+        core.select("first");core.saveDraft("hello",true);core.harnessOf("second");
+        assertSame("Selecting, a draft or a lookup rewrote the Bot list",list,store.roster.data);
+        assertEquals("first",core.view().getJSONObject("bot").getString("id"));
+        // Clearing a badge rewrites each store only when it had one to clear.
+        JSONObject account=store.data;core.clearUnread("nobody");core.clearUnread("first");
+        assertSame(list,store.roster.data);assertSame(account,store.data);
+        store.roster.data.getJSONArray("candidates").getJSONObject(1).put("hasUnread",true).put("unreadCount",2);list=store.roster.data;
+        core.clearUnread("second");assertNotSame(list,store.roster.data);assertSame(account,store.data);
+        assertEquals(0,store.roster.data.getJSONArray("candidates").getJSONObject(1).getInt("unreadCount"));
+    }
+    @Test public void anOldAccountStateMovesItsBotListOnce()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();GrokCore core=linked(store,(config,method,body)->{throw new AssertionError("Moving must not fetch");});
+        store.data.put("candidates",roster("old").getJSONArray("agents")).put("roster_fetched_at_ms",1234L).put("bot_preferences",preferences());
+        GrokCore restarted=GrokCoreTest.core(store,core.transport);
+        JSONObject cached=restarted.cachedRoster(ACCOUNT,GENERATION);
+        assertEquals(2,cached.getJSONArray("bots").length());assertEquals(1234L,cached.getLong("fetchedAtMs"));
+        assertEquals("first",cached.getJSONObject("preferences").getString("mainAgentId"));
+        assertFalse(store.data.has("candidates"));assertFalse(store.data.has("bot_preferences"));assertFalse(store.data.has("roster_fetched_at_ms"));
+        assertEquals(2,store.roster.data.getJSONArray("candidates").length());
+        // The move leaves the rest of the account state as it was, and selecting works from the moved list.
+        assertTrue(store.data.has("config"));restarted.select("second");assertEquals("second",restarted.view().getJSONObject("bot").getString("id"));
+    }
+    @Test public void aListSavedForAnotherLinkIsNeverShown()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();GrokCore core=linked(store,(config,method,body)->roster("saved"));
+        core.bots();JSONObject other=GrokCore.copy(store.roster.data);
+        core.unlink();assertEquals(0,store.roster.data.length());
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);
+        // Same account and sign-in, but a new link (profile): a list left from the old one doesn't count.
+        store.roster.data=other;
+        assertFalse(core.cachedRoster(ACCOUNT,GENERATION).getBoolean("present"));
+        try{core.select("first");fail("Selected from another link's list");}catch(GrokCore.Failure expected){}
+        assertEquals("",core.harnessOf("first"));
     }
 }
