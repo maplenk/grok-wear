@@ -303,6 +303,17 @@ public final class MainActivity extends Activity {
     }
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    /**
+     * Listeners on the screen being shown. Once a view is on screen, getViewTreeObserver() is the whole window's,
+     * so a listener added to it outlives the screen, and keeps every replaced screen's views in memory, unless
+     * render() takes it off again.
+     */
+    private final java.util.ArrayList<Runnable> screenListeners=new java.util.ArrayList<>();
+    private void onScroll(View view,android.view.ViewTreeObserver.OnScrollChangedListener listener){
+        view.getViewTreeObserver().addOnScrollChangedListener(listener);
+        screenListeners.add(()->{android.view.ViewTreeObserver o=view.getViewTreeObserver();if(o.isAlive())o.removeOnScrollChangedListener(listener);});
+    }
+    private void dropScreenListeners(){for(Runnable drop:screenListeners)drop.run();screenListeners.clear();}
     private void render(){
         syncCallVolume();
         // Re-rendering the same screen (history refresh, sync status) keeps the reader's place.
@@ -311,6 +322,7 @@ public final class MainActivity extends Activity {
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
         for(BotAvatarView face:avatars)face.running(false);avatars.clear();orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;callStatus=null;main.removeCallbacks(callClock);
+        dropScreenListeners();
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);setContentView(root);
         TextView top=text(preview&&!previewMedia?"UI preview":"",10,SECONDARY);top.setLetterSpacing(.08f);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,dp(18),Gravity.TOP|Gravity.CENTER_HORIZONTAL);tp.topMargin=dp(9);root.addView(top,tp);if(!preview||screen.equals("ready")||screen.equals("done")||isCall())top.setVisibility(View.GONE);
@@ -328,7 +340,7 @@ public final class MainActivity extends Activity {
         TextView more=text("↓ More",12,SECONDARY);more.setContentDescription("Scroll for more options");more.setBackground(shape(Color.BLACK,12));more.setVisibility(View.GONE);
         FrameLayout.LayoutParams moreLayout=new FrameLayout.LayoutParams(dp(80),dp(18),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);moreLayout.bottomMargin=dp(9);root.addView(more,moreLayout);
         more.setOnClickListener(v->currentScroll.smoothScrollBy(0,dp(side*.5f)));
-        scroll.getViewTreeObserver().addOnScrollChangedListener(()->more.setVisibility(!screen.equals("ready")&&!screen.equals("done")&&!screen.equals("bots")&&!screen.equals("settings")&&!screen.equals("signout_confirm")&&!isHistory()&&!bottomAction&&scroll.canScrollVertically(1)?View.VISIBLE:View.GONE));
+        onScroll(scroll,()->more.setVisibility(!screen.equals("ready")&&!screen.equals("done")&&!screen.equals("bots")&&!screen.equals("settings")&&!screen.equals("signout_confirm")&&!isHistory()&&!bottomAction&&scroll.canScrollVertically(1)?View.VISIBLE:View.GONE));
         more.post(()->more.setVisibility(!screen.equals("ready")&&!screen.equals("done")&&!screen.equals("bots")&&!screen.equals("settings")&&!screen.equals("signout_confirm")&&!isHistory()&&!bottomAction&&scroll.canScrollVertically(1)?View.VISIBLE:View.GONE));
         switch(screen){
             case "welcome":welcome();break;
@@ -406,7 +418,7 @@ public final class MainActivity extends Activity {
             }};
         cue.setContentDescription("Scroll for more Bots");FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(3),dp(36),Gravity.RIGHT|Gravity.CENTER_VERTICAL);cp.rightMargin=dp(9);root.addView(cue,cp);
         final ScrollView scroll=currentScroll;Runnable update=()->{cue.setVisibility(scroll.canScrollVertically(1)||scroll.canScrollVertically(-1)?View.VISIBLE:View.GONE);cue.invalidate();};
-        scroll.getViewTreeObserver().addOnScrollChangedListener(update::run);cue.post(update);
+        onScroll(scroll,update::run);cue.post(update);
     }
     private void primaryAction(JSONObject bot,boolean start){if(preview){choosePreview(bot.optString("name"));if(start)talk();}else chooseBot(bot.optString("id"),start);}
     private void botList(){
@@ -426,7 +438,7 @@ public final class MainActivity extends Activity {
             Button talk=button("Talk to "+primary.optString("name","your Primary Bot"),()->primaryAction(primary,true));styleHomeTalk(talk,primary.optString("name","your Primary Bot"));talk.setTag("home_primary_talk");talk.setTextColor(Color.BLACK);talk.setBackground(shape(WHITE,28));talk.setEnabled(!historyStaging()&&!botSelectionPending);FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(side*.62f),dp(54),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);ep.bottomMargin=dp(12);root.addView(talk,ep);
             View fade=new View(this);fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xff000000}));FrameLayout.LayoutParams fl=new FrameLayout.LayoutParams(-1,dp(18),Gravity.BOTTOM);fl.bottomMargin=dp(67);root.addView(fade,fl);
             // The fade appears once the list scrolls, so it never dims the hero at rest.
-            final ScrollView home=currentScroll;fade.setAlpha(0);home.getViewTreeObserver().addOnScrollChangedListener(()->fade.setAlpha(Math.min(1f,home.getScrollY()/(float)dp(24))));
+            final ScrollView home=currentScroll;fade.setAlpha(0);onScroll(home,()->fade.setAlpha(Math.min(1f,home.getScrollY()/(float)dp(24))));
             LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(side*.12f),dp(10),dp(side*.12f),0);body.addView(list,new LinearLayout.LayoutParams(-1,-2));body=list;
             if(!pinned.isEmpty())pinnedGrid(pinned);
             // Every other Bot pinned: no empty "Bots" header.
