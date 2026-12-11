@@ -57,6 +57,10 @@ public final class VoiceService extends Service {
     private static volatile boolean savingRecord;
     private static volatile long historyEpoch;private long callHistoryEpoch;
     public static Snapshot snapshot(){return current;}
+    /** The last connected call's words (CallTranscript), in memory only: never written to disk, dropped at sign-out. */
+    private static volatile JSONObject lastCall;
+    static JSONObject lastCall(){JSONObject call=lastCall;try{return call==null?null:new JSONObject(call.toString());}catch(Exception unreadable){return null;}}
+    static void forgetLastCall(){lastCall=null;}
     public static boolean historyStaging(){return savingRecord;}
     public static void addListener(Runnable listener){LISTENERS.add(listener);}
     public static void removeListener(Runnable listener){LISTENERS.remove(listener);}
@@ -332,6 +336,7 @@ public final class VoiceService extends Service {
             try{
                 String ending="Call dropped".equals(finalState)?"disconnected":safe.isEmpty()?"hung-up":"failed";
                 JSONObject record=old.recordSnapshot(ending,System.currentTimeMillis(),finishedElapsed),line=old.handoffLine();int relayed=old.relayedCallerLines();syncStatus="Saving shared history";savingRecord=true;
+                try{lastCall=CallTranscript.from(bot,record);}catch(Exception unreadable){lastCall=null;}
                 long finishedGeneration=generation;
                 // The upload and the handoff run after hang-up, often with the wrist down. Stay in the
                 // foreground with the CPU awake until both finish, or a paused app could drop the
