@@ -292,7 +292,7 @@ public final class MainActivity extends Activity {
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
-        if(java.util.Set.of("home_pinned","home_overflow","bot_actions","pin_error","pins_full","bot_pinned").contains(screen))previewPins(screen);
+        if(java.util.Set.of("home_pinned","home_overflow","home_sections","bot_actions","pin_error","pins_full","bot_pinned").contains(screen))previewPins(screen);
         if(screen.equals("compose_review")){draftMessage=previewMedia?previewDraft("Travel Bot"):"Use three sentences to introduce yourself";botName=previewMedia?"Travel Bot":"Wear test";}
         if(screen.equals("reader")){try{readerEntry=new JSONObject().put("role","assistant").put("atMs",System.currentTimeMillis()).put("text","**Alert:** Taipei to Tokyo one-way. The cheapest this month is **Oct 10 (Sat) NT$3,430**, NT$210 below last time (about **5.8%**), and your lowest on record.\n\nThe cheapest day moved to **Oct 10**; only 2 seats left at this fare. Your Oct 27 pick is now NT$3,980.");botName="Travel Bot";}catch(Exception ignored){}}
         if(screen.equals("ready_long")){clearHistory();try{historyEntries.put(new JSONObject().put("id","long-preview").put("role","assistant").put("text","**Research Bot** has an update.\nThe first task is ready for review.\nThe second task is waiting for input.\nThe third task has a draft.\nThe fourth task is ready tomorrow.\nThe fifth task has a short note.\nThe sixth task is still working.\nThe seventh task is waiting.\nThe eighth task is complete.\nThe ninth task needs review.\nThe tenth task has a summary.\nThe final task is done."));}catch(Exception ignored){}screen="ready";}
@@ -520,7 +520,7 @@ public final class MainActivity extends Activity {
     private void styleTalk(Button talk,String label){talk.setText(label);talk.setTextSize(label.equals("Talk")?15:12);talk.setCompoundDrawablesWithIntrinsicBounds(new VoiceGlyph(),null,null,null);talk.setCompoundDrawablePadding(dp(6));talk.setSingleLine(true);talk.setEllipsize(android.text.TextUtils.TruncateAt.END);int inset=Math.max(dp(8),(edgeWidthPx()-dp(26)-dp(8)-(int)Math.ceil(talk.getPaint().measureText(label)))/2);talk.setPadding(inset,dp(6),inset,dp(6));}
     private void primaryAction(JSONObject bot,boolean start){if(preview){choosePreview(bot.optString("name"));if(start)talk();}else chooseBot(bot.optString("id"),start);}
     private void botList(){
-        JSONObject primary=primaryBot();java.util.List<JSONObject> pinned=pinnedBots(primary);java.util.List<GrokCore.SectionGroup> groups=sectionGroups(primary,pinned);
+        JSONObject primary=primaryBot();java.util.List<JSONObject> pinned=pinnedBots(primary);
         if(!pinned.isEmpty())markPinHintDone();
         if(primary!=null){FrameLayout.LayoutParams scroll=(FrameLayout.LayoutParams)currentScroll.getLayoutParams();scroll.topMargin=0;currentScroll.setLayoutParams(scroll);body.setPadding(0,0,0,dp(24));scrollBehindEdge();FrameLayout hero=new FrameLayout(this);hero.setTag("hero");body.addView(hero,new LinearLayout.LayoutParams(-1,dp(side-67)));
             // The hero sits a little high so its last line clears the Talk pill. A new version or the pin hint goes in the list below.
@@ -535,8 +535,6 @@ public final class MainActivity extends Activity {
                 else{line=text("Grok Wear "+update+" is out ›",12,WHITE);line.setContentDescription("Grok Wear "+update+" is out. Open for the download");line.setOnClickListener(v->openUpdate("bots"));}
                 LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-2,dp(18));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(4);body.addView(line,hp);}
             if(!pinned.isEmpty())pinnedGrid(pinned);
-            // Every other Bot pinned: no empty "Bots" header. With desktop sections, each section has its own.
-            if((pinned.isEmpty()||bots.length()-1>pinned.size())&&groups==null)listHeader("Bots");
         }else{wideList();title("Bots");
             String update=preview?"":UpdateCheck.available(this);
             if(!update.isEmpty())action("Grok Wear "+update+" is out",()->openUpdate("bots"));
@@ -546,10 +544,18 @@ public final class MainActivity extends Activity {
         if(preview&&bots.length()<2){if(primary==null)botChip("Main Bot",BLUE,()->choosePreview("Main Bot"),previewBot("Main Bot","Latest reply from your Bot",true));botChip("Research Bot",BLUE,()->choosePreview("Research Bot"),previewBot("Research Bot","Your task update is ready",false));action("Settings",()->openSettings());return;}
         if(botsLoading&&!botsCached){loadingLine=label(loadingText(),12,SECONDARY);main.removeCallbacks(loadingTick);main.postDelayed(loadingTick,1000);}if(botSelectionPending)label("Switching Bot…",12,SECONDARY);
         if(bots.length()==0&&!botsCached&&!selectedMetadata.optString("id","").isEmpty())botChip(botName,BLUE,()->chooseBot(selectedMetadata.optString("id")),selectedMetadata);
-        else{java.util.HashSet<String> shown=new java.util.HashSet<>();for(JSONObject bot:pinned)shown.add(bot.optString("id"));
-            if(groups!=null){for(GrokCore.SectionGroup group:groups){sectionHeading(group.name);
-                for(JSONObject bot:group.bots)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}}
-            else for(JSONObject bot:orderedBots()){if(primary!=null&&primary.optString("id").equals(bot.optString("id")))continue;if(shown.contains(bot.optString("id")))continue;String name=bot.optString("name","Unnamed Bot");botChip(name,BLUE,()->primaryAction(bot,pickToCall),bot);}}
+        else{java.util.List<GrokCore.SectionGroup> groups=sectionGroups(primary,pinned);
+            // No desktop sections: one group, headed "Bots" under the Primary Bot's hero; without a hero the page title says it.
+            if(groups==null){java.util.HashSet<String> shown=new java.util.HashSet<>();if(primary!=null)shown.add(primary.optString("id"));for(JSONObject bot:pinned)shown.add(bot.optString("id"));
+                java.util.ArrayList<JSONObject> rest=new java.util.ArrayList<>();for(JSONObject bot:orderedBots())if(!shown.contains(bot.optString("id")))rest.add(bot);
+                groups=java.util.Collections.singletonList(new GrokCore.SectionGroup(primary!=null?"Bots":null,"bots",rest));}
+            GrokCore.Shelf shelf=GrokCore.shelve(groups,uiSet(HIDDEN_BOTS));java.util.Set<String> folds=uiSet(FOLDED_SECTIONS);
+            for(GrokCore.SectionGroup group:shelf.listed){String key="section:"+group.id;boolean folded=group.name!=null&&folds.contains(key);
+                if(group.name!=null)sectionHeading(group.name,folded,group.bots.size(),()->{toggleUiSet(FOLDED_SECTIONS,key);renderBotListPreservingScroll();});
+                if(!folded)for(JSONObject bot:group.bots)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}
+            // Hidden Bots stay one tap away, folded at the end, so a hide is never a dead end.
+            if(!shelf.hidden.isEmpty()){sectionHeading("Hidden",!hiddenExpanded,shelf.hidden.size(),()->{hiddenExpanded=!hiddenExpanded;renderBotListPreservingScroll();});
+                if(hiddenExpanded)for(JSONObject bot:shelf.hidden)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}}
         if(!botListError.isEmpty())label(botListError,12,SECONDARY);if(botsCached||!botsLoading){if(bots.length()==0&&botListError.isEmpty())label("No Bots found",14,SECONDARY);
             // A refresh of a saved list shows that it's running and when the list last arrived, even when nothing changed.
             if(botsCached&&botsLoading){Button busy=action("Refreshing…",()->{});busy.setEnabled(false);}else action(botsCached?"Refresh":"Try again",()->loadBots());
@@ -562,8 +568,26 @@ public final class MainActivity extends Activity {
         java.util.HashSet<String> skip=new java.util.HashSet<>();if(primary!=null)skip.add(primary.optString("id"));for(JSONObject bot:pinned)skip.add(bot.optString("id"));
         return GrokCore.sectionGroups(botPreferences.optJSONArray("sections"),orderedBots(),skip);
     }
-    /** A desktop sidebar section's name above its Bots, styled like the "Pinned" heading. */
-    private void sectionHeading(String name){listHeader(name);}
+    /**
+     * A section's name above its Bots, styled like the list headers, with a chevron: tap it to fold the section away.
+     * Folded, it shows how many Bots it holds. Folds stay on this watch; the desktop sidebar isn't changed.
+     */
+    private void sectionHeading(String name,boolean folded,int count,Runnable toggle){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(10),dp(10),dp(6));row.setMinimumHeight(dp(40));
+        row.setBackground(ripple(shape(0x00000000,20)));row.setClickable(true);row.setFocusable(true);
+        TextView label=text(folded?name+" · "+count:name,Look.TITLE_S,SECONDARY);label.setTypeface(font(500));label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setGravity(Gravity.START);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView chevron=new ImageView(this);android.graphics.drawable.Drawable d=getDrawable(R.drawable.ic_m_expand).mutate();d.setTint(SECONDARY);chevron.setImageDrawable(d);chevron.setRotation(folded?-90:0);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        row.setContentDescription(name+", "+count+(count==1?" Bot":" Bots"));row.setStateDescription(folded?"Collapsed":"Expanded");row.setAccessibilityHeading(true);
+        row.setOnClickListener(v->{navigation++;v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);toggle.run();});
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(2);body.addView(row,rp);
+    }
+    // Watch-only list choices, by Bot id and by section. The Hidden group starts folded each time the app opens.
+    static final String HIDDEN_BOTS="hidden_bots",FOLDED_SECTIONS="collapsed_sections";private boolean hiddenExpanded;
+    private java.util.Set<String> uiSet(String key){try{return new java.util.HashSet<>(getSharedPreferences("grokwear_ui",MODE_PRIVATE).getStringSet(key,java.util.Collections.emptySet()));}catch(RuntimeException unavailable){return new java.util.HashSet<>();}}
+    private void toggleUiSet(String key,String value){java.util.Set<String> set=uiSet(key);if(!set.remove(value))set.add(value);
+        try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putStringSet(key,set).apply();}catch(RuntimeException ignored){}}
     private void openUpdate(String from){updateReturnScreen=from;screen="update";render();}
     /** A newer Grok Wear: a code for the phone to open its release page, where the download and notes are. */
     private void update(){
@@ -683,6 +707,12 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(48));pp.topMargin=dp(6);body.addView(pin[1],pp);
         Button talk=action("Talk",()->{actionsBot=null;screen="bots";primaryAction(bot,true);});styleTalk(talk);talk.setTextColor(Look.onPrimary);talk.setBackground(shape(Look.primary,26));talk.setContentDescription("Talk to "+name);
         action("Open chat",()->{actionsBot=null;screen="bots";primaryAction(bot,false);});
+        // Only list Bots can be hidden: the Primary and pinned ones sit above the list. A hidden Bot can always come back.
+        String id=bot.optString("id","");boolean hidden=uiSet(HIDDEN_BOTS).contains(id);JSONObject primary=primaryBot();
+        if(!id.isEmpty()&&(hidden||!isPinned(id)&&(primary==null||!id.equals(primary.optString("id"))))){
+            Button hide=action(hidden?"Show in list":"Hide from list",hidden?R.drawable.ic_m_visibility:R.drawable.ic_m_visibility_off,()->{
+                toggleUiSet(HIDDEN_BOTS,id);root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);closeBotActions();});
+            hide.setContentDescription((hidden?"Show ":"Hide ")+name+(hidden?" in the Bot list":" from the Bot list on this watch"));}
     }
     /** The pin control and the line above it: an error, pins full, offline, or "Pinned" on the Bot page. */
     private View[] pinViews(JSONObject bot,boolean sheet){
@@ -756,12 +786,16 @@ public final class MainActivity extends Activity {
             String[] lines={"3 new papers summarised","Tokyo fare dropped to NT$3,430","","Build 0.4.1 passed all checks","Saved your meeting notes","10,000 steps today","October spending is under plan","","Time to water the tomatoes","New playlist for your run","Dinner idea: miso salmon"};
             for(int i=0;i<names.length;i++){JSONObject b=previewBot(names[i],previewMedia&&!lines[i].isEmpty()?lines[i]:"Latest update from "+names[i],i==1||i==6).put("isRunning",i==2||i==7);
                 if(i==1)b.put("unreadCount",3);if(i==6)b.put("unreadCount",12);if(i==8&&!previewMedia){b.remove("lastMessagePreview");b.put("title","Platform ops");}bots.put(b);}
-            JSONArray pins=new JSONArray().put("preview-primary");int count=value.equals("home_overflow")?11:value.equals("home_pinned")||value.equals("bot_pinned")?4:0;
+            JSONArray pins=new JSONArray().put("preview-primary");int count=value.equals("home_overflow")?11:value.equals("home_pinned")||value.equals("bot_pinned")||value.equals("home_sections")?4:0;
             for(int i=0;i<count;i++)pins.put(bots.getJSONObject(i+1).getString("id"));
             botPreferences=new JSONObject().put("mainAgentId","preview-primary").put("pinnedAgentIds",pins);
+            // Two desktop sections; the Bots in neither land in Other Bots.
+            if(value.equals("home_sections"))botPreferences.put("sections",new JSONArray()
+                .put(new JSONObject().put("id","preview-work").put("name","Work").put("agentIds",new JSONArray().put(bots.getJSONObject(5).getString("id")).put(bots.getJSONObject(7).getString("id"))))
+                .put(new JSONObject().put("id","preview-home").put("name","Home").put("agentIds",new JSONArray().put(bots.getJSONObject(9).getString("id")).put(bots.getJSONObject(11).getString("id")).put(bots.getJSONObject(6).getString("id")))));
             pinErrorId="";pinSavingId="";pinsFullAt=-1;pinGridExpanded=false;actionsBot=null;
             if(value.equals("home_pinned")){botName="Travel Bot";screen="bots";}
-            else if(value.equals("home_overflow"))screen="bots";
+            else if(value.equals("home_overflow")||value.equals("home_sections"))screen="bots";
             else if(value.equals("bot_pinned")){botName="Research Bot";screen="ready";}
             else{actionsBot=bots.getJSONObject(1);screen="bot_actions";if(value.equals("pin_error"))pinErrorId=actionsBot.getString("id");if(value.equals("pins_full"))pinsFullAt=0;}
         }catch(Exception ignored){}
