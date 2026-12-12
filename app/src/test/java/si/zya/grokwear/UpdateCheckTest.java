@@ -30,4 +30,12 @@ public class UpdateCheckTest {
         assertTrue(UpdateCheck.due(1000,1000+day));
         assertTrue("a clock set back asks again",UpdateCheck.due(5000,1000));
     }
+    @Test public void waitsAnHourAfterAFailedTry(){
+        long hour=UpdateCheck.RETRY_MS;
+        assertTrue("no failure: as before",UpdateCheck.due(0,0,5));
+        assertFalse("within an hour of a failed try",UpdateCheck.due(0,1000,1000+hour-1));
+        assertTrue("an hour after a failed try",UpdateCheck.due(0,1000,1000+hour));
+        assertTrue("a clock set back after a failure asks again",UpdateCheck.due(0,5000,1000));
+        assertFalse("a day not yet passed still wins",UpdateCheck.due(1000,0,1000+hour));
+    }
 }
