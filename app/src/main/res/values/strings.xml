@@ -133,4 +133,24 @@
     <string name="transcript_empty">Nothing was said in this call.</string>
     <string name="action_transcript">Transcript</string>
     <string name="action_last_call">Last call</string>
+    <!-- Bot list details (diagnostics); times in the log are UTC -->
+    <string name="bot_details_title">Bot list details</string>
+    <string name="bot_details_loading">Loading…</string>
+    <string name="bot_details_loaded">Loaded</string>
+    <!-- %1$s: the connection, such as "Wi-Fi 20 Mbps" -->
+    <string name="bot_details_network">Network: %1$s</string>
+    <!-- %1$s: how long ago, such as "5 min ago" -->
+    <string name="bot_details_loaded_at">Last loaded: %1$s</string>
+    <string name="bot_details_never">Last loaded: not yet on this watch</string>
+    <string name="bot_details_last_error">Last error (UTC)</string>
+    <string name="bot_details_recent">Recent (UTC)</string>
+    <string name="bot_details_nothing">Nothing yet</string>
+
+    <!-- A Bot's actions, from a long press in the Bot list; %1$s is the Bot's name -->
+    <string name="bot_unnamed">Unnamed Bot</string>
+    <string name="bot_talk_description">Talk to %1$s</string>
+    <string name="bot_show">Show in list</string>
+    <string name="bot_hide">Hide from list</string>
+    <string name="bot_show_description">Show %1$s in the Bot list</string>
+    <string name="bot_hide_description">Hide %1$s from the Bot list on this watch</string>
 </resources>

@@ -744,19 +744,19 @@ public final class MainActivity extends Activity {
     }
     /** Long-press sheet: Pin or Unpin, Talk, Open chat. */
     private void botActions(){
-        JSONObject bot=actionsBot;String name=bot.optString("name","Unnamed Bot");
+        JSONObject bot=actionsBot;String name=bot.optString("name",getString(R.string.bot_unnamed));
         BotAvatarView face=new BotAvatarView(this);applyAvatar(face,name,bot);face.state("ready",BLUE,0);face.running(visible);avatars.add(face);face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);body.addView(face,new LinearLayout.LayoutParams(dp(48),dp(48)));gap(2);
         TextView title=label(name,15,WHITE);title.setTypeface(font(500));title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);gap(2);
         View[] pin=pinViews(bot,true);if(pin[0]!=null)body.addView(pin[0],new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(48));pp.topMargin=dp(6);body.addView(pin[1],pp);
-        Button talk=action("Talk",()->{actionsBot=null;screen="bots";primaryAction(bot,true);});styleTalk(talk);talk.setTextColor(Look.onPrimary);talk.setBackground(shape(Look.primary,26));talk.setContentDescription("Talk to "+name);
-        action("Open chat",()->{actionsBot=null;screen="bots";primaryAction(bot,false);});
+        Button talk=action("Talk",()->{actionsBot=null;screen="bots";primaryAction(bot,true);});styleTalk(talk);talk.setTextColor(Look.onPrimary);talk.setBackground(shape(Look.primary,26));talk.setContentDescription(getString(R.string.bot_talk_description,name));
+        action(getString(R.string.action_open_chat),()->{actionsBot=null;screen="bots";primaryAction(bot,false);});
         // Only list Bots can be hidden: the Primary and pinned ones sit above the list. A hidden Bot can always come back.
         String id=bot.optString("id","");boolean hidden=uiSet(HIDDEN_BOTS).contains(id);JSONObject primary=primaryBot();
         if(!id.isEmpty()&&(hidden||!isPinned(id)&&(primary==null||!id.equals(primary.optString("id"))))){
-            Button hide=action(hidden?"Show in list":"Hide from list",hidden?R.drawable.ic_m_visibility:R.drawable.ic_m_visibility_off,()->{
+            Button hide=action(getString(hidden?R.string.bot_show:R.string.bot_hide),hidden?R.drawable.ic_m_visibility:R.drawable.ic_m_visibility_off,()->{
                 toggleUiSet(HIDDEN_BOTS,id);root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);closeBotActions();});
-            hide.setContentDescription((hidden?"Show ":"Hide ")+name+(hidden?" in the Bot list":" from the Bot list on this watch"));}
+            hide.setContentDescription(getString(hidden?R.string.bot_show_description:R.string.bot_hide_description,name));}
     }
     /** The pin control and the line above it: an error, pins full, offline, or "Pinned" on the Bot page. */
     private View[] pinViews(JSONObject bot,boolean sheet){
@@ -1921,19 +1921,20 @@ public final class MainActivity extends Activity {
     }
     /** What the Bot list last did and why it failed, with the same log Report a problem sends. */
     private void botDetails(){
-        title("Bot list details");
-        label(botListError.isEmpty()?(botsLoading?"Loading…":"Loaded"):botListError,13,WHITE);
-        label("Network: "+ProblemReport.network(this),12,SECONDARY);
-        label("Last loaded: "+(botsFetchedAtMs>0?ago(botsFetchedAtMs):"not yet on this watch"),12,SECONDARY);gap(6);
-        String error=ProblemReport.lastError(this);if(!error.isEmpty()){label("Last error (UTC)",13,WHITE);label(error,11,SECONDARY);gap(6);}
-        label("Recent (UTC)",13,WHITE);int shown=0;
+        title(getString(R.string.bot_details_title));
+        label(botListError.isEmpty()?getString(botsLoading?R.string.bot_details_loading:R.string.bot_details_loaded):botListError,13,WHITE);
+        label(getString(R.string.bot_details_network,ProblemReport.network(this)),12,SECONDARY);
+        label(botsFetchedAtMs>0?getString(R.string.bot_details_loaded_at,ago(botsFetchedAtMs)):getString(R.string.bot_details_never),12,SECONDARY);gap(6);
+        String error=ProblemReport.lastError(this);if(!error.isEmpty()){label(getString(R.string.bot_details_last_error),13,WHITE);label(error,11,SECONDARY);gap(6);}
+        label(getString(R.string.bot_details_recent),13,WHITE);int shown=0;
         // Each entry: when and what in white, then how it went.
         for(String line:ProblemReport.log(this).split("\n"))if(!line.isEmpty()&&shown<8){int split=line.indexOf(": ");
             label(split<0?line:line.substring(0,split),11,WHITE);if(split>=0)label(line.substring(split+2),11,SECONDARY);gap(4);shown++;}
-        if(shown==0)label("Nothing yet",11,SECONDARY);
-        action("Try again",()->{screen="bots";render();loadBots();});
-        action("Report a problem",()->openReport("Bot list: "+botListError,"bot_details"));
-        action("Back",()->{screen="bots";render();});
+        if(shown==0)label(getString(R.string.bot_details_nothing),11,SECONDARY);
+        action(getString(R.string.action_try_again),()->{screen="bots";render();loadBots();});
+        // The report's summary is for the maintainer, so it stays in English.
+        action(getString(R.string.action_report_problem),()->openReport("Bot list: "+botListError,"bot_details"));
+        action(getString(R.string.action_back),()->{screen="bots";render();});
     }
     private static String ago(long whenMs){
         long minutes=Math.max(0,System.currentTimeMillis()-whenMs)/60000;
