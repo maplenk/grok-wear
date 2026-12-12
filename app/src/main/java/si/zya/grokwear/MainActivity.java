@@ -22,7 +22,6 @@ import com.google.zxing.common.BitMatrix;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Native round-watch UI. Debug preview is isolated from account, network and voice code. */
 public final class MainActivity extends Activity {
@@ -33,9 +32,12 @@ public final class MainActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
     // Debug preview only: a demo reply alert outlives the activity, as ReplyAlertService does for real sends.
     private static final Handler PREVIEW_ALERT=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final ExecutorService preferencesWorker=Executors.newSingleThreadExecutor();
-    private final ExecutorService rosterWorker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=activityWorker();
+    private final ExecutorService preferencesWorker=activityWorker();
+    private final ExecutorService rosterWorker=activityWorker();
+    // A result that lands after onDestroy can still queue work: a retried send's answer refreshes the chat, say. The
+    // workers are shut down by then, and the default policy throws RejectedExecutionException on the main thread, a crash.
+    private static ExecutorService activityWorker(){return new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());}
     private boolean preview,previewMedia,visible,polling,simulated,scrollToEnd;
     private int epoch,previewEpoch,botRequest,navigation,activeRosterRequest;
     private boolean botsLoading,botSelectionPending,botsCached,rosterFetchActive;
