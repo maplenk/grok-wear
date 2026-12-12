@@ -66,7 +66,8 @@ final class EventStream {
         okhttp3.Call call=live;if(call!=null)call.cancel();kick();ServerEvents.stop();
     }
     private static synchronized boolean current(long mine){return running&&generation==mine;}
-    private static synchronized void stopSignedOut(long mine){if(!current(mine))return;running=false;generation++;open=false;identityNow="";unwatchNetwork();}
+    // The server stream stops too, as in stopIfIdle: its thread would otherwise check the vault every minute until the process ends.
+    private static synchronized void stopSignedOut(long mine){if(!current(mine))return;running=false;generation++;open=false;identityNow="";unwatchNetwork();ServerEvents.stop();}
     // A thread from a stopped stream can still be finishing while a new one runs: only the current one
     // publishes its call and state, and a thread only ever clears its own call.
     private static synchronized void claim(long mine,okhttp3.Call call){if(current(mine))live=call;else call.cancel();}
