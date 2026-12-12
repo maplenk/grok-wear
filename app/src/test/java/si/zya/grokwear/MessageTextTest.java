@@ -43,4 +43,20 @@ public class MessageTextTest {
         assertEquals("Done",MessageText.sentenceAt(answer,1));
         assertEquals("",MessageText.sentenceAt("",0.5));
     }
+    // Long replies are cleaned on the main thread, so no pattern may be quadratic: runs of "[" or of blank lines
+    // took seconds at 16K characters, and over 20 s at 64K, before the line-start and link patterns were bounded.
+    @Test(timeout=3000) public void longRunsOfBracketsOrBlankLinesStayFast() {
+        for (String unit : new String[]{"[", "\n", " \n", "\t\n"}) {
+            String in = unit.repeat(64000 / unit.length());
+            MessageText.plain(in);MessageText.styled(in);
+        }
+    }
+    @Test public void linksQuotesBulletsAndFencesAfterBlankLinesStillFormat() {
+        assertEquals("see the report", MessageText.plain("see [the report](https://example.test/r)"));
+        assertEquals("a\n• one\nquoted", MessageText.plain("a\n\n\n- one\n\n> quoted"));
+        assertEquals("code", MessageText.plain("\n\n```\ncode\n```"));
+        // As the regex did: a link's text runs to the first "]" on its line, "[" included.
+        assertEquals("a [b", MessageText.plain("[a [b](https://example.test)"));
+        assertEquals("x and [[z", MessageText.plain("![x](y) and [[[z](w)"));
+    }
 }
