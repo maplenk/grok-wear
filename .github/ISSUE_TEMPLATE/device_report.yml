@@ -25,7 +25,8 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: e.g. v0.1.0
+      description: Settings → About shows it.
+      placeholder: e.g. 0.8.2
     validations:
       required: true
   - type: dropdown
@@ -48,6 +49,10 @@ body:
         - label: Voice call with replies through the watch speaker
         - label: Interrupting the Bot by speaking
         - label: Leaving the app during a call and coming back
+        - label: Turning the crown to change the call volume
+        - label: Sending a text message, and the reply alert after leaving the app
+        - label: The Tile or the watch-face complication
+        - label: The assistant button
   - type: textarea
     id: notes
     attributes:
