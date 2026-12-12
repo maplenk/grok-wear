@@ -137,6 +137,68 @@
     <string name="transcript_empty">Nothing was said in this call.</string>
     <string name="action_transcript">Transcript</string>
     <string name="action_last_call">Last call</string>
+
+    <!-- A Bot's chat (Ready) -->
+    <!-- %1$s: Bot name -->
+    <string name="ready_current_bot">Current Bot: %1$s</string>
+    <!-- Under the Bot's name in the demo preview, before any message -->
+    <string name="ready_preview_excerpt">Ready when you are</string>
+    <string name="ready_chat">Chat</string>
+    <string name="ready_no_messages">No messages loaded</string>
+    <string name="ready_load_older">Load older messages</string>
+    <!-- %1$s: call length, e.g. 1:42 -->
+    <string name="ready_voice_chat">Voice chat · %1$s</string>
+    <string name="sync_saving">Saving shared history…</string>
+    <string name="sync_saved">Shared history saved</string>
+    <string name="sync_pending">Voice sync pending</string>
+    <string name="sync_failed">History could not be saved</string>
+    <!-- Below a call, for the transcript and the call's own settings -->
+    <string name="call_extras_transcript">Voice chat transcript</string>
+    <string name="call_extras_settings">Voice call settings</string>
+    <string name="call_extras_settings_note">Voice settings are managed on your phone or Mac.</string>
+    <string name="call_extras_switch_note">Hang up to switch Bots.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_loading">Loading history…</string>
+    <!-- %1$d: messages from calls not yet in the chat -->
+    <string name="history_pending">Voice sync pending · %1$d</string>
+    <string name="history_stale">Showing last loaded messages</string>
+    <string name="history_empty">No messages yet</string>
+    <!-- Who wrote a message: you, as opposed to the Bot -->
+    <string name="history_you">You</string>
+    <!-- Who wrote a message that is neither yours nor the Bot's -->
+    <string name="history_conversation">Conversation</string>
+    <!-- %1$s: who wrote it; %2$s: the message -->
+    <string name="history_message_description">Message from %1$s: %2$s</string>
+    <string name="history_selected">Selected conversation</string>
+    <string name="history_main">Main conversation</string>
+    <string name="history_load_older">Load older</string>
+    <string name="history_latest">Showing the latest 100 messages</string>
+    <string name="history_message_title">Message</string>
+    <!-- Above one of your own messages. %1$s: the Bot name and the time, as written for the Bot's messages -->
+    <string name="history_you_byline">You · %1$s</string>
+    <string name="history_message_unavailable">Message unavailable</string>
+    <!-- %1$s: who wrote it; %2$s: the message -->
+    <string name="history_full_message_description">Full message from %1$s: %2$s</string>
+
+    <!-- Report a problem -->
+    <string name="report_qr_description">QR code for a new GitHub issue</string>
+    <string name="report_text_email">Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.</string>
+    <string name="report_text_issue">Your phone opens a new GitHub issue with the details filled in. Say what happened, then submit it. GitHub issues are public.</string>
+    <string name="report_contents">It includes your watch model, the app version and a short log of recent loads and calls: times, networks and errors. Nothing from your chats or account.</string>
+    <!-- %1$s: the log ID, as sent in the report -->
+    <string name="report_log_id">Log ID %1$s is in the message, so the developer can find the logs you sent.</string>
+    <string name="report_send_logs_title">Send logs to the developer (Sentry)</string>
+    <string name="report_send_logs_text">Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account or sign-in. Kept up to 30 days.</string>
+    <!-- %1$s: On or Off -->
+    <string name="report_send_logs_toggle">Send logs: %1$s</string>
+    <string name="report_send_logs_on_description">Send logs to the developer through Sentry, on. Off by default. Double-tap to turn off</string>
+    <string name="report_send_logs_off_description">Send logs to the developer through Sentry, off. Off by default. Double-tap to turn on</string>
+    <string name="report_send_logs_now">Send logs now</string>
+    <string name="report_sending_logs">Sending logs…</string>
+    <string name="report_use_issue">Use a GitHub issue instead</string>
+    <string name="report_use_email">Use email instead</string>
     <!-- Bot list details (diagnostics); times in the log are UTC -->
     <string name="bot_details_title">Bot list details</string>
     <string name="bot_details_loading">Loading…</string>
