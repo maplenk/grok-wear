@@ -601,42 +601,44 @@ public final class MainActivity extends Activity {
             // The hero sits a little high so its last line clears the Talk pill. A new version or the pin hint goes in the list below.
             String update=preview?"":UpdateCheck.available(this);
             boolean hint=!update.isEmpty()||pinned.isEmpty()&&!pinHintDone()&&(preview||botsCached);int lift=compactHero()?0:HERO_LIFT;
-            BotAvatarView face=new BotAvatarView(this);applyAvatar(face,primary.optString("name"),primary);face.state("ready",WHITE,0);face.running(visible);avatars.add(face);face.setContentDescription(primary.optString("name")+", Primary Bot"+(primary.optBoolean("awaiting")?", needs you":"")+". Open chat");face.setOnClickListener(v->{navigation++;primaryAction(primary,false);});int faceSize=compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp((compactHero()?30:side*.34f-32)-lift);hero.addView(face,fp);
-            TextView star=text("★",14,Look.onPrimary);GradientDrawable badge=shape(Look.primary,12);badge.setStroke(dp(2),Look.BACKGROUND);star.setBackground(badge);star.setContentDescription("Primary Bot");FrameLayout.LayoutParams st=new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.TOP|Gravity.CENTER_HORIZONTAL);st.leftMargin=dp(22);st.topMargin=fp.topMargin+dp(faceSize-21);hero.addView(star,st);
-            TextView name=text(primary.optString("name"),getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp((compactHero()?80:side*.535f-11)-lift);hero.addView(name,np);TextView sub=text(MessageText.plain(primary.optString("lastMessagePreview","Ready to talk")),compactHero()?11:12,SECONDARY);sub.setTag("bot_excerpt");if(primary.optBoolean("awaiting")){sub.setText(needsYou(MessageText.plain(primary.optString("lastMessagePreview",""))));sub.setTag("bot_status");}sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-lift);hero.addView(sub,xp);
-            Button talk=button("Talk to "+primary.optString("name","your Primary Bot"),()->primaryAction(primary,true));styleTalk(talk);talk.setContentDescription("Talk to "+primary.optString("name","your Primary Bot"));talk.setTag("home_primary_talk");talk.setTextColor(Look.onPrimary);talk.setBackground(edgeShape(Look.primary));talk.setEnabled(!historyStaging()&&!botSelectionPending);FrameLayout.LayoutParams ep=edgeParams();root.addView(talk,ep);
+            BotAvatarView face=new BotAvatarView(this);applyAvatar(face,primary.optString("name"),primary);face.state("ready",WHITE,0);face.running(visible);avatars.add(face);face.setContentDescription(getString(primary.optBoolean("awaiting")?R.string.bot_primary_needs_you_description:R.string.bot_primary_description,primary.optString("name")));face.setOnClickListener(v->{navigation++;primaryAction(primary,false);});int faceSize=compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp((compactHero()?30:side*.34f-32)-lift);hero.addView(face,fp);
+            TextView star=text("★",14,Look.onPrimary);GradientDrawable badge=shape(Look.primary,12);badge.setStroke(dp(2),Look.BACKGROUND);star.setBackground(badge);star.setContentDescription(getString(R.string.bot_primary));FrameLayout.LayoutParams st=new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.TOP|Gravity.CENTER_HORIZONTAL);st.leftMargin=dp(22);st.topMargin=fp.topMargin+dp(faceSize-21);hero.addView(star,st);
+            TextView name=text(primary.optString("name"),getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp((compactHero()?80:side*.535f-11)-lift);hero.addView(name,np);TextView sub=text(MessageText.plain(primary.optString("lastMessagePreview",getString(R.string.bot_ready_to_talk))),compactHero()?11:12,SECONDARY);sub.setTag("bot_excerpt");if(primary.optBoolean("awaiting")){sub.setText(needsYou(MessageText.plain(primary.optString("lastMessagePreview",""))));sub.setTag("bot_status");}sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-lift);hero.addView(sub,xp);
+            String talkTo=getString(R.string.bot_talk_description,primary.optString("name",getString(R.string.bot_your_primary)));
+            Button talk=button(talkTo,()->primaryAction(primary,true));styleTalk(talk);talk.setContentDescription(talkTo);talk.setTag("home_primary_talk");talk.setTextColor(Look.onPrimary);talk.setBackground(edgeShape(Look.primary));talk.setEnabled(!historyStaging()&&!botSelectionPending);FrameLayout.LayoutParams ep=edgeParams();root.addView(talk,ep);
             LinearLayout list=new LinearLayout(this);list.setTag("list");list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(side*.055f),dp(10),dp(side*.055f),0);body.addView(list,new LinearLayout.LayoutParams(-1,-2));body=list;
-            if(hint){TextView line;if(update.isEmpty()){line=text("Hold a Bot to pin it",12,SECONDARY);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new PinGlyph(SECONDARY,12,false,false),null,null,null);line.setCompoundDrawablePadding(dp(4));}
-                else{line=text("Grok Wear "+update+" is out ›",12,WHITE);line.setContentDescription("Grok Wear "+update+" is out. Open for the download");line.setOnClickListener(v->openUpdate("bots"));}
+            if(hint){TextView line;if(update.isEmpty()){line=text(getString(R.string.bots_pin_hint),12,SECONDARY);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new PinGlyph(SECONDARY,12,false,false),null,null,null);line.setCompoundDrawablePadding(dp(4));}
+                else{line=text(getString(R.string.bots_update_line,update),12,WHITE);line.setContentDescription(getString(R.string.bots_update_description,update));line.setOnClickListener(v->openUpdate("bots"));}
                 LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-2,dp(18));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(4);body.addView(line,hp);}
             if(!pinned.isEmpty())pinnedGrid(pinned);
-        }else{wideList();title("Bots");
+        }else{wideList();title(getString(R.string.bots_title));
             String update=preview?"":UpdateCheck.available(this);
-            if(!update.isEmpty())action("Grok Wear "+update+" is out",()->openUpdate("bots"));
-            if(pickToCall)label("Choose a Bot to call",12,WHITE);
-            else if(!preview&&preferencesKnown&&bots.length()>0)label("No main Bot. Choose one in the Grok Bot app on your phone.",12,SECONDARY);
+            if(!update.isEmpty())action(getString(R.string.settings_update_available,update),()->openUpdate("bots"));
+            if(pickToCall)label(getString(R.string.bots_choose_to_call),12,WHITE);
+            else if(!preview&&preferencesKnown&&bots.length()>0)label(getString(R.string.bots_no_main),12,SECONDARY);
             gap(8);if(!pinned.isEmpty())pinnedGrid(pinned);}
-        if(preview&&bots.length()<2){if(primary==null)botChip("Main Bot",BLUE,()->choosePreview("Main Bot"),previewBot("Main Bot","Latest reply from your Bot",true));botChip("Research Bot",BLUE,()->choosePreview("Research Bot"),previewBot("Research Bot","Your task update is ready",false));action("Settings",()->openSettings());return;}
-        if(botsLoading&&!botsCached){loadingLine=label(loadingText(),12,SECONDARY);main.removeCallbacks(loadingTick);main.postDelayed(loadingTick,1000);}if(botSelectionPending)label("Switching Bot…",12,SECONDARY);
+        if(preview&&bots.length()<2){if(primary==null)botChip("Main Bot",BLUE,()->choosePreview("Main Bot"),previewBot("Main Bot","Latest reply from your Bot",true));botChip("Research Bot",BLUE,()->choosePreview("Research Bot"),previewBot("Research Bot","Your task update is ready",false));action(getString(R.string.settings_title),()->openSettings());return;}
+        if(botsLoading&&!botsCached){loadingLine=label(loadingText(),12,SECONDARY);main.removeCallbacks(loadingTick);main.postDelayed(loadingTick,1000);}if(botSelectionPending)label(getString(R.string.bots_switching),12,SECONDARY);
         if(bots.length()==0&&!botsCached&&!selectedMetadata.optString("id","").isEmpty())botChip(botName,BLUE,()->chooseBot(selectedMetadata.optString("id")),selectedMetadata);
         else{java.util.List<GrokCore.SectionGroup> groups=sectionGroups(primary,pinned);
             // No desktop sections: one group, headed "Bots" under the Primary Bot's hero; without a hero the page title says it.
             if(groups==null){java.util.HashSet<String> shown=new java.util.HashSet<>();if(primary!=null)shown.add(primary.optString("id"));for(JSONObject bot:pinned)shown.add(bot.optString("id"));
                 java.util.ArrayList<JSONObject> rest=new java.util.ArrayList<>();for(JSONObject bot:orderedBots())if(!shown.contains(bot.optString("id")))rest.add(bot);
-                groups=java.util.Collections.singletonList(new GrokCore.SectionGroup(primary!=null?"Bots":null,"bots",rest));}
+                groups=java.util.Collections.singletonList(new GrokCore.SectionGroup(primary!=null?getString(R.string.bots_title):null,"bots",rest));}
             GrokCore.Shelf shelf=GrokCore.shelve(groups,uiSet(HIDDEN_BOTS));java.util.Set<String> folds=uiSet(FOLDED_SECTIONS);
             for(GrokCore.SectionGroup group:shelf.listed){String key="section:"+group.id;boolean folded=group.name!=null&&folds.contains(key);
                 if(group.name!=null)sectionHeading(group.name,folded,group.bots.size(),()->{toggleUiSet(FOLDED_SECTIONS,key);renderBotListPreservingScroll();});
-                if(!folded)for(JSONObject bot:group.bots)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}
+                if(!folded)for(JSONObject bot:group.bots)botChip(bot.optString("name",getString(R.string.bot_unnamed)),BLUE,()->primaryAction(bot,pickToCall),bot);}
             // Hidden Bots stay one tap away, folded at the end, so a hide is never a dead end.
-            if(!shelf.hidden.isEmpty()){sectionHeading("Hidden",!hiddenExpanded,shelf.hidden.size(),()->{hiddenExpanded=!hiddenExpanded;renderBotListPreservingScroll();});
-                if(hiddenExpanded)for(JSONObject bot:shelf.hidden)botChip(bot.optString("name","Unnamed Bot"),BLUE,()->primaryAction(bot,pickToCall),bot);}}
-        if(!botListError.isEmpty())label(botListError,12,SECONDARY);if(botsCached||!botsLoading){if(bots.length()==0&&botListError.isEmpty())label("No Bots found",14,SECONDARY);
+            if(!shelf.hidden.isEmpty()){sectionHeading(getString(R.string.bots_hidden),!hiddenExpanded,shelf.hidden.size(),()->{hiddenExpanded=!hiddenExpanded;renderBotListPreservingScroll();});
+                if(hiddenExpanded)for(JSONObject bot:shelf.hidden)botChip(bot.optString("name",getString(R.string.bot_unnamed)),BLUE,()->primaryAction(bot,pickToCall),bot);}}
+        if(!botListError.isEmpty())label(botListError,12,SECONDARY);if(botsCached||!botsLoading){if(bots.length()==0&&botListError.isEmpty())label(getString(R.string.bots_none),14,SECONDARY);
             // A refresh of a saved list shows that it's running and when the list last arrived, even when nothing changed.
-            if(botsCached&&botsLoading){Button busy=action("Refreshing…",()->{});busy.setEnabled(false);}else action(botsCached?"Refresh":"Try again",()->loadBots());
-            if(botsCached&&!botsLoading&&botsFetchedAtMs>0&&botListError.isEmpty())label("Updated "+ago(botsFetchedAtMs),11,SECONDARY);}
-        if(!preview&&!botListError.isEmpty()){action("Report a problem",()->openReport("Bot list: "+botListError,"bots"));action("Details",()->{screen="bot_details";render();});}
-        action("Settings",()->openSettings());
+            if(botsCached&&botsLoading){Button busy=action(getString(R.string.action_refreshing),()->{});busy.setEnabled(false);}else action(getString(botsCached?R.string.action_refresh:R.string.action_try_again),()->loadBots());
+            if(botsCached&&!botsLoading&&botsFetchedAtMs>0&&botListError.isEmpty())label(getString(R.string.bots_updated,agoText(botsFetchedAtMs)),11,SECONDARY);}
+        // The report summary stays English: it goes to the maintainer.
+        if(!preview&&!botListError.isEmpty()){action(getString(R.string.action_report_problem),()->openReport("Bot list: "+botListError,"bots"));action(getString(R.string.action_details),()->{screen="bot_details";render();});}
+        action(getString(R.string.settings_title),()->openSettings());
     }
     /** The Bots after the Primary and pinned ones, under the desktop sidebar's sections; null without sections. */
     private java.util.List<GrokCore.SectionGroup> sectionGroups(JSONObject primary,java.util.List<JSONObject> pinned){
@@ -760,8 +762,8 @@ public final class MainActivity extends Activity {
         FrameLayout tile=new FrameLayout(this);tile.setClickable(true);tile.setFocusable(true);
         TextView disc=text("+"+hidden,16,WHITE);disc.setTypeface(font(500));GradientDrawable round=new GradientDrawable();round.setShape(GradientDrawable.OVAL);round.setColor(GLASS);disc.setBackground(round);disc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(4);tile.addView(disc,fp);
-        TextView more=text("More",12,SECONDARY);more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(16),Gravity.TOP);lp.topMargin=dp(54);tile.addView(more,lp);
-        tile.setContentDescription("Show "+hidden+" more pinned Bots");tile.setOnClickListener(v->{pinGridExpanded=true;renderBotListPreservingScroll();});
+        TextView more=text(getString(R.string.pins_more),12,SECONDARY);more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(16),Gravity.TOP);lp.topMargin=dp(54);tile.addView(more,lp);
+        tile.setContentDescription(getResources().getQuantityString(R.plurals.pins_more_description,hidden,hidden));tile.setOnClickListener(v->{pinGridExpanded=true;renderBotListPreservingScroll();});
         return tile;
     }
     private void openBotActions(JSONObject bot){
@@ -791,21 +793,21 @@ public final class MainActivity extends Activity {
     }
     /** The pin control and the line above it: an error, pins full, offline, or "Pinned" on the Bot page. */
     private View[] pinViews(JSONObject bot,boolean sheet){
-        String id=bot.optString("id",""),name=bot.optString("name","Unnamed Bot");boolean pinned=isPinned(id),saving=!pinSavingId.isEmpty()&&pinSavingId.equals(id);
+        String id=bot.optString("id",""),name=bot.optString("name",getString(R.string.bot_unnamed));boolean pinned=isPinned(id),saving=!pinSavingId.isEmpty()&&pinSavingId.equals(id);
         boolean online=preview||VoiceService.online(this),full=!pinned&&!saving&&pinsFull();
         TextView line=null;
-        if(!saving&&id.equals(pinErrorId)){line=text("Couldn’t save. Try again",12,0xffff7a72);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new AlertGlyph(),null,null,null);}
-        else if(full){android.text.SpannableString words=new android.text.SpannableString("Pins are full. Unpin one first.");words.setSpan(new android.text.style.ForegroundColorSpan(0xffffb340),0,14,0);words.setSpan(new android.text.style.ForegroundColorSpan(SECONDARY),14,words.length(),0);line=text("",12,SECONDARY);line.setText(words);line.setMaxLines(2);}
-        else if(!online&&!saving)line=text("Connect to pin",12,SECONDARY);
-        else if(pinned&&!sheet){line=text("Pinned",12,SECONDARY);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new PinGlyph(SECONDARY,11,true,false),null,null,null);if(id.equals(pinFadeId)){pinFadeId="";line.setAlpha(0);line.animate().alpha(1).setDuration(200).start();}}
+        if(!saving&&id.equals(pinErrorId)){line=text(getString(R.string.pin_save_failed),12,0xffff7a72);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new AlertGlyph(),null,null,null);}
+        else if(full){String fullWords=getString(R.string.pins_full);android.text.SpannableString words=new android.text.SpannableString(fullWords+" "+getString(R.string.pins_full_hint));words.setSpan(new android.text.style.ForegroundColorSpan(0xffffb340),0,fullWords.length(),0);words.setSpan(new android.text.style.ForegroundColorSpan(SECONDARY),fullWords.length(),words.length(),0);line=text("",12,SECONDARY);line.setText(words);line.setMaxLines(2);}
+        else if(!online&&!saving)line=text(getString(R.string.pin_offline),12,SECONDARY);
+        else if(pinned&&!sheet){line=text(getString(R.string.pin_pinned),12,SECONDARY);line.setCompoundDrawablesRelativeWithIntrinsicBounds(new PinGlyph(SECONDARY,11,true,false),null,null,null);if(id.equals(pinFadeId)){pinFadeId="";line.setAlpha(0);line.animate().alpha(1).setDuration(200).start();}}
         if(line!=null)line.setCompoundDrawablePadding(dp(4));
         LinearLayout control=new LinearLayout(this);control.setGravity(Gravity.CENTER);control.setPadding(dp(14),0,dp(14),0);control.setMinimumWidth(dp(90));control.setClickable(true);control.setFocusable(true);
         control.setBackground(new android.graphics.drawable.InsetDrawable(shape(GLASS,22),0,dp(2),0,dp(2)));
         if(saving){ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(WHITE));spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);control.addView(spinner,new LinearLayout.LayoutParams(dp(14),dp(14)));}
         else{ImageView icon=new ImageView(this);icon.setImageDrawable(new PinGlyph(WHITE,16,false,pinned));icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);control.addView(icon,new LinearLayout.LayoutParams(dp(16),dp(16)));}
-        TextView words=text(saving?(pinSavingTarget?"Pinning…":"Unpinning…"):pinned?"Unpin":"Pin",14,WHITE);words.setTypeface(font(500));words.setSingleLine(true);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2,-2);wp.leftMargin=dp(6);control.addView(words,wp);
+        TextView words=text(getString(saving?(pinSavingTarget?R.string.pin_pinning:R.string.pin_unpinning):pinned?R.string.pin_unpin:R.string.pin_pin),14,WHITE);words.setTypeface(font(500));words.setSingleLine(true);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2,-2);wp.leftMargin=dp(6);control.addView(words,wp);
         boolean usable=!saving&&online&&!full&&!botSelectionPending;control.setEnabled(usable);if(!usable&&!saving)control.setAlpha(.4f);
-        control.setContentDescription(saving?(pinSavingTarget?"Pinning ":"Unpinning ")+name:(pinned?"Unpin ":"Pin ")+name);
+        control.setContentDescription(getString(saving?(pinSavingTarget?R.string.pin_pinning_description:R.string.pin_unpinning_description):pinned?R.string.pin_unpin_description:R.string.pin_pin_description,name));
         control.setOnClickListener(v->{navigation++;setPinned(bot,!pinned);});
         return new View[]{line,control};
     }
@@ -939,22 +941,22 @@ public final class MainActivity extends Activity {
         JSONObject pinBot=currentPinBot();View[] pin=pinBot==null?null:pinViews(pinBot,false);boolean caption=pin!=null&&pin[0]!=null;
         FrameLayout hero=new FrameLayout(this);hero.setTag("hero");hero.setMinimumHeight(dp(side-67));body.addView(hero,new LinearLayout.LayoutParams(-1,pin==null?dp(side-67):-2));
         BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state(screen.equals("done")?"done":"ready",accent(),0);face.running(visible);avatars.add(face);int faceSize=pin!=null?(caption?40:47):compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(pin!=null?(caption?32:31)-HERO_LIFT:compactHero()?30:side*.34f-32-HERO_LIFT);hero.addView(face,fp);
-        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setContentDescription("Current Bot: "+botName);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
+        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setContentDescription(getString(R.string.ready_current_bot,botName));FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
         if(pin!=null){LinearLayout stack=new LinearLayout(this);stack.setOrientation(LinearLayout.VERTICAL);stack.setGravity(Gravity.CENTER_HORIZONTAL);
             if(caption){pin[0].setLayoutParams(new LinearLayout.LayoutParams(-2,-2));stack.addView(pin[0]);}
             stack.addView(pin[1],new LinearLayout.LayoutParams(-2,dp(48)));
             FrameLayout.LayoutParams sp2=new FrameLayout.LayoutParams(dp(side*.76f),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);sp2.topMargin=np.topMargin+dp(22);hero.addView(stack,sp2);}
         else{String last="";if(historyEntries.length()>0){JSONObject entry=historyEntries.optJSONObject(historyEntries.length()-1);if(entry!=null)last=entry.optString("text");}if(last.isEmpty())last=selectedMetadata.optString("lastMessagePreview","");
-            TextView excerpt=text(last.isEmpty()?(preview?"Ready when you are":"Ready to talk"):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");excerpt.setSingleLine(true);excerpt.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
+            TextView excerpt=text(last.isEmpty()?getString(preview?R.string.ready_preview_excerpt:R.string.bot_ready_to_talk):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");excerpt.setSingleLine(true);excerpt.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
         LinearLayout chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);chat.setPadding(dp(side*.12f),dp(10),dp(side*.12f),0);body.addView(chat,new LinearLayout.LayoutParams(-1,-2));body=chat;
         // Swipe goes back too; these small buttons are for anyone who doesn't know the gesture. Above the chat, so
         // "scroll to the newest message" still ends on a message.
         LinearLayout nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);
-        nav.addView(compact("Bots",R.drawable.ic_m_list,()->openBotPicker()),new LinearLayout.LayoutParams(-2,dp(36)));
-        LinearLayout.LayoutParams gear=new LinearLayout.LayoutParams(dp(36),dp(36));gear.leftMargin=dp(6);Button settingsButton=compact("",R.drawable.ic_m_settings,()->openSettings());settingsButton.setContentDescription("Settings");nav.addView(settingsButton,gear);
+        nav.addView(compact(getString(R.string.bots_title),R.drawable.ic_m_list,()->openBotPicker()),new LinearLayout.LayoutParams(-2,dp(36)));
+        LinearLayout.LayoutParams gear=new LinearLayout.LayoutParams(dp(36),dp(36));gear.leftMargin=dp(6);Button settingsButton=compact("",R.drawable.ic_m_settings,()->openSettings());settingsButton.setContentDescription(getString(R.string.settings_title));nav.addView(settingsButton,gear);
         body.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-        listHeader("Chat");messageButton();if(historyLoading&&historyEntries.length()==0)label("Loading history…",12,SECONDARY);if(historyStale)label("Showing last loaded messages",12,SECONDARY);if(!historyError.isEmpty())label(historyError,12,SECONDARY);
-        if(historyEntries.length()==0&&!historyLoading)label("No messages loaded",12,SECONDARY);
+        listHeader(getString(R.string.ready_chat));messageButton();if(historyLoading&&historyEntries.length()==0)label(getString(R.string.history_loading),12,SECONDARY);if(historyStale)label(getString(R.string.history_stale),12,SECONDARY);if(!historyError.isEmpty())label(historyError,12,SECONDARY);
+        if(historyEntries.length()==0&&!historyLoading)label(getString(R.string.ready_no_messages),12,SECONDARY);
         chat.setTag("chat");boolean newest=newestFirst();int count=historyEntries.length();
         // Grok's usage-limit notice takes the delivery line of the message it answers, else sits at the chat's newest end.
         JSONObject usage=usageTray();int newestEnd=body.getChildCount();
@@ -964,10 +966,10 @@ public final class MainActivity extends Activity {
             else if(e.has("widget"))widgetCard(e,Widgets.movedOn(historyEntries,newest?count-1-k:k));else if(e.has("phoneTool"))phoneToolCard();else chatBubble(e);}
         if(!newest)noticed=outgoingBubbles(usage);
         if(usage!=null&&!noticed)usageNotice(usage,newest?newestEnd:body.getChildCount(),false);
-        if(historyHasMore&&historyPages<5){Button older=action("Load older messages",()->loadHistory(true));older.setEnabled(!historyLoading);}
-        if(screen.equals("done")||(!preview&&hasCurrentReceipt()&&receiptElapsed>0)){long ms=preview?102000:receiptElapsed;label("Voice chat · "+duration(ms),12,SECONDARY);}
+        if(historyHasMore&&historyPages<5){Button older=action(getString(R.string.ready_load_older),()->loadHistory(true));older.setEnabled(!historyLoading);}
+        if(screen.equals("done")||(!preview&&hasCurrentReceipt()&&receiptElapsed>0)){long ms=preview?102000:receiptElapsed;label(getString(R.string.ready_voice_chat,duration(ms)),12,SECONDARY);}
         if(CallTranscript.hasWords(lastCallHere()))action(getString(R.string.action_last_call),R.drawable.ic_m_history,()->openTranscript());
-        String sync=preview?(previewSaving?"Saving shared history":""):hasCurrentReceipt()?receiptSync:"";if(!sync.isEmpty())label(sync.equals("Saving shared history")?"Saving shared history…":sync.equals("synced")?"Shared history saved":sync.equals("pending")||sync.equals("uncertain")?"Voice sync pending":sync.equals("rejected")?"History could not be saved":sync,12,SECONDARY);
+        String sync=preview?(previewSaving?"Saving shared history":""):hasCurrentReceipt()?receiptSync:"";if(!sync.isEmpty())label(syncText(sync),12,SECONDARY);
         if(!safeError.isEmpty())label(safeError,12,SECONDARY);edgeTalk();
     }
     private void chatBubble(JSONObject entry){
@@ -994,8 +996,8 @@ public final class MainActivity extends Activity {
     /** "Message" pill: dictate or type a text message to this Bot, then review it before sending. */
     private void messageButton(){
         if(!preview&&selectedMetadata.optString("id","").isEmpty())return;
-        Button message=action("Message",()->composeMessage());message.setCompoundDrawablesRelativeWithIntrinsicBounds(new PencilGlyph(),null,null,null);message.setCompoundDrawablePadding(dp(6));
-        message.setContentDescription("Send a text message to "+botName);message.setEnabled(!messageSending&&!botSelectionPending);
+        Button message=action(getString(R.string.action_message),()->composeMessage());message.setCompoundDrawablesRelativeWithIntrinsicBounds(new PencilGlyph(),null,null,null);message.setCompoundDrawablePadding(dp(6));
+        message.setContentDescription(getString(R.string.message_description,botName));message.setEnabled(!messageSending&&!botSelectionPending);
     }
     static final CharSequence[] QUICK_REPLIES={"Yes","No","Thanks!","Tell me more","Remind me later","What’s new?"};
     private void composeMessage(){
@@ -1022,14 +1024,14 @@ public final class MainActivity extends Activity {
         // Inset further than the card so a long Bot name wraps inside the round edge.
         // An answer to a question from the Bot's phone call goes to whoever asks it, through the Bot.
         String asked=answering==null?"":answering.optString("askedBy");
-        TextView title=label(answering==null?"Send to "+botName+"?":"Answer "+(asked.isEmpty()?"the call":asked)+"?",14,WHITE);title.setTypeface(font(500));title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(side*.06f),0,dp(side*.06f),0);gap(4);
-        TextView card=label(draftMessage,14,Look.onPrimaryContainer);card.setGravity(Gravity.START);card.setPadding(dp(14),dp(10),dp(14),dp(10));card.setBackground(bubbleShape(Look.primaryContainer,true));card.setMaxLines(8);card.setEllipsize(android.text.TextUtils.TruncateAt.END);card.setContentDescription("Message: "+draftMessage+". Edit");
+        TextView title=label(answering==null?getString(R.string.compose_send_to,botName):asked.isEmpty()?getString(R.string.compose_answer_call):getString(R.string.compose_answer,asked),14,WHITE);title.setTypeface(font(500));title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(side*.06f),0,dp(side*.06f),0);gap(4);
+        TextView card=label(draftMessage,14,Look.onPrimaryContainer);card.setGravity(Gravity.START);card.setPadding(dp(14),dp(10),dp(14),dp(10));card.setBackground(bubbleShape(Look.primaryContainer,true));card.setMaxLines(8);card.setEllipsize(android.text.TextUtils.TruncateAt.END);card.setContentDescription(getString(R.string.compose_message_description,draftMessage));
         // Tap the message to edit it: a separate Edit button would sit behind Send on a round screen.
         android.graphics.drawable.Drawable pencil=getDrawable(R.drawable.ic_m_edit).mutate();pencil.setTint(Look.alpha(Look.onPrimaryContainer,.8f));pencil.setBounds(0,0,dp(16),dp(16));
         card.setCompoundDrawablesRelative(null,null,pencil,null);card.setCompoundDrawablePadding(dp(8));card.setPadding(dp(14),dp(10),dp(12),dp(10));
         card.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Look.alpha(Look.onSurface,.16f)),null,bubbleShape(0xffffffff,true)));card.setClickable(true);card.setEnabled(!messageSending);
         card.setOnClickListener(v->{navigation++;editDraft=draftMessage;screen="compose_edit";render();});
-        Button send=pinnedAction(messageSending?"Sending…":"Send",new SendGlyph(),()->sendDraft());send.setEnabled(!messageSending&&!draftMessage.isEmpty());send.setContentDescription(answering==null?"Send to "+botName:"Send your answer");
+        Button send=pinnedAction(getString(messageSending?R.string.state_sending:R.string.action_send),new SendGlyph(),()->sendDraft());send.setEnabled(!messageSending&&!draftMessage.isEmpty());send.setContentDescription(answering==null?getString(R.string.compose_send_description,botName):getString(R.string.compose_send_answer_description));
         if(!safeError.isEmpty()){gap(6);label(safeError,12,0xffff7a72);}
     }
     /** A big white button pinned above the bottom edge, like Talk, so it can never scroll off the round screen. */
@@ -1108,12 +1110,12 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams bp=(LinearLayout.LayoutParams)bubble.getLayoutParams();bp.topMargin=dp(6);bubble.setLayoutParams(bp);
             boolean out=job.optString("id").equals(answered),resend=state.equals("failed")&&job.optBoolean("resend"),again=state.equals("unknown")||resend;
             // Grok said it never got it: not sent, and only a tap sends it again.
-            String status=out?BotEvents.Waits.USAGE_TITLE:state.equals("sent")?"Sent":resend?"Not sent · Tap to send again":state.equals("failed")?job.optString("notice","Not sent"):state.equals("unknown")?"Not confirmed · Tap to try again":"Sending…";
+            String status=out?BotEvents.Waits.USAGE_TITLE:state.equals("sent")?getString(R.string.state_sent):resend?getString(R.string.outgoing_resend):state.equals("failed")?job.optString("notice",getString(R.string.outgoing_not_sent)):state.equals("unknown")?getString(R.string.outgoing_unconfirmed):getString(R.string.state_sending);
             if(out)usageNotice(usage,body.getChildCount(),true);
             else{TextView line=label(status,11,state.equals("failed")?0xffff7a72:SECONDARY);line.setGravity(Gravity.END);
                 if(again){final String id=job.optString("id");line.setClickable(true);line.setOnClickListener(v->retryMessage(id));}}
             if(again){final String id=job.optString("id");bubble.setOnClickListener(v->retryMessage(id));}
-            bubble.setContentDescription("You: "+text+". "+status);
+            bubble.setContentDescription(getString(R.string.outgoing_description,text,status));
         }
         return !answered.isEmpty();
     }
@@ -1146,7 +1148,7 @@ public final class MainActivity extends Activity {
      */
     private void usageNotice(JSONObject tray,int at,boolean attached){
         boolean teammate=selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true);
-        String detail=teammate?"This Bot's owner is out of usage.":BotEvents.Waits.USAGE_TEXT;
+        String detail=teammate?getString(R.string.usage_owner_out):BotEvents.Waits.USAGE_TEXT;
         if(!teammate){String id=tray.optString("id");long reset=UsageTrays.ALL.resetAt(id);
             if(reset<=0)askReset(id);
             else{String line=UsageTrays.resetLine(reset,System.currentTimeMillis(),java.time.ZoneId.systemDefault(),java.util.Locale.getDefault(),android.text.format.DateFormat.is24HourFormat(this));if(!line.isEmpty())detail+=" "+line+".";}}
@@ -1323,11 +1325,11 @@ public final class MainActivity extends Activity {
             if(line==null){callTimers.put(status,call.optLong("connectedAtMs"));tick();}
             if(ended||!pending.isEmpty())return;
             boolean sending=callsSending.contains(callId);
-            if(PhoneCalls.canTakeOver(call,own)){Button take=action("Take over",()->controlCall(call,true));take.setTextColor(Look.onPrimary);take.setBackground(shape(Look.primary,26));take.setEnabled(!sending&&!preview);
-                take.setContentDescription("Take over the call to "+call.optString("label"));}
+            if(PhoneCalls.canTakeOver(call,own)){Button take=action(getString(R.string.phone_call_take_over),()->controlCall(call,true));take.setTextColor(Look.onPrimary);take.setBackground(shape(Look.primary,26));take.setEnabled(!sending&&!preview);
+                take.setContentDescription(getString(R.string.phone_call_take_over_description,call.optString("label")));}
             // Ending a call can't be undone, and a wrist brushes buttons: the first tap asks for a second (FEATURES-SPEC §3.5).
             if(PhoneCalls.canEnd(call,own)){boolean armed=callId.equals(callArmed);
-                Button end=action(armed?"Tap again to end":"End call",()->endCall(call));end.setTextColor(RED);end.setEnabled(!sending&&!preview);}
+                Button end=action(getString(armed?R.string.phone_call_end_confirm:R.string.phone_call_end),()->endCall(call));end.setTextColor(RED);end.setEnabled(!sending&&!preview);}
             String error=callErrors.containsKey(callId)?callErrors.get(callId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1372,21 +1374,21 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{
-            TextView source=label(open?CallQuestions.asking(question):"Phone call",11,SECONDARY);source.setGravity(Gravity.START);
+            TextView source=label(open?CallQuestions.asking(question):getString(R.string.question_phone_call),11,SECONDARY);source.setGravity(Gravity.START);
             if(!open){
-                TextView done=label((here&&state.equals("sent")?"Sent":CallQuestions.settled(state))+(prompt.isEmpty()?"":" · "+prompt),12,SECONDARY);done.setGravity(Gravity.START);done.setMaxLines(3);done.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                TextView done=label((here&&state.equals("sent")?getString(R.string.state_sent):CallQuestions.settled(state))+(prompt.isEmpty()?"":" · "+prompt),12,SECONDARY);done.setGravity(Gravity.START);done.setMaxLines(3);done.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 String said=question.optString("answer");if(said.isEmpty()&&local!=null)said=local;
-                if(state.equals("sent")&&!said.isEmpty()){gap(4);TextView yours=label("Your answer",11,SECONDARY);yours.setGravity(Gravity.START);
+                if(state.equals("sent")&&!said.isEmpty()){gap(4);TextView yours=label(getString(R.string.question_your_answer),11,SECONDARY);yours.setGravity(Gravity.START);
                     TextView answer=label(said,13,WHITE);answer.setGravity(Gravity.START);answer.setMaxLines(4);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);}
                 return;
             }
-            gap(3);TextView head=label(prompt.isEmpty()?"Answer needed":prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(5);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            gap(3);TextView head=label(prompt.isEmpty()?getString(R.string.question_answer_needed):prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(5);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
             long deadline=question.optLong("deadlineAtMs");
             if(deadline>0){gap(3);TextView left=label(CallQuestions.remaining(deadline,now),12,ORANGE);left.setGravity(Gravity.START);questionTimers.put(left,deadline);tick();}
-            if(!own){gap(4);TextView elsewhere=label("Answer on your phone",11,SECONDARY);elsewhere.setGravity(Gravity.START);}
+            if(!own){gap(4);TextView elsewhere=label(getString(R.string.question_answer_on_phone),11,SECONDARY);elsewhere.setGravity(Gravity.START);}
             else{boolean sending=questionsSending.contains(entryId);
-                Button send=action(sending?"Sending…":"Send",()->writeAnswer(question));send.setTextColor(Look.onPrimary);send.setBackground(shape(Look.primary,26));send.setEnabled(!sending&&!preview);send.setContentDescription("Answer: "+prompt);
-                Button skip=action("Skip",()->answerQuestion(question,null));skip.setEnabled(!sending&&!preview);skip.setContentDescription("Skip: "+prompt);}
+                Button send=action(getString(sending?R.string.state_sending:R.string.action_send),()->writeAnswer(question));send.setTextColor(Look.onPrimary);send.setBackground(shape(Look.primary,26));send.setEnabled(!sending&&!preview);send.setContentDescription(getString(R.string.question_answer_description,prompt));
+                Button skip=action(getString(R.string.question_skip),()->answerQuestion(question,null));skip.setEnabled(!sending&&!preview);skip.setContentDescription(getString(R.string.question_skip_description,prompt));}
             String error=questionErrors.containsKey(entryId)?questionErrors.get(entryId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1437,7 +1439,7 @@ public final class MainActivity extends Activity {
         if(state.equals("open")&&mine!=null)state="answered";else if(state.equals("open")&&widgetsDismissed.contains(entryId))state="dismissed";
         // Answered with the answer as your own chat message: the question is the Bot's bubble, as in the official chat.
         if(state.equals("echoed")){chatBubble(row);return;}
-        if(prompt.isEmpty())prompt="Question";
+        if(prompt.isEmpty())prompt=getString(R.string.question_title);
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(state.equals("open")?10:8));card.setBackground(shape(CARD,14));card.setTag("widget");
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
@@ -1446,21 +1448,21 @@ public final class MainActivity extends Activity {
             if(!state.equals("open")){
                 TextView asked=label(prompt,12,SECONDARY);asked.setGravity(Gravity.START);asked.setMaxLines(3);asked.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 if(state.equals("answered")){TextView answer=label(Widgets.answerText(widget,widget.has("answer")?widget.optString("answer"):mine),13,WHITE);answer.setGravity(Gravity.START);answer.setMaxLines(4);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);}
-                else{TextView gone=label("Dismissed",11,SECONDARY);gone.setGravity(Gravity.START);}
-                if(sending){TextView wait=label("Sending…",11,SECONDARY);wait.setGravity(Gravity.START);}
+                else{TextView gone=label(getString(R.string.question_dismissed),11,SECONDARY);gone.setGravity(Gravity.START);}
+                if(sending){TextView wait=label(getString(R.string.state_sending),11,SECONDARY);wait.setGravity(Gravity.START);}
                 return;
             }
             boolean own=!(selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true)),answerable=own&&Widgets.answerable(widget);
             LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.TOP);
             TextView head=text(prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(6);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(head,new LinearLayout.LayoutParams(0,-2,1));
-            if(own){Button close=button("✕",()->answerWidget(widget,null));close.setContentDescription("Dismiss question");close.setTextColor(SECONDARY);close.setBackground(shape(Color.TRANSPARENT,0));
+            if(own){Button close=button("✕",()->answerWidget(widget,null));close.setContentDescription(getString(R.string.question_dismiss_description));close.setTextColor(SECONDARY);close.setBackground(shape(Color.TRANSPARENT,0));
                 close.setPadding(0,0,0,0);close.setEnabled(!sending&&!preview);top.addView(close,new LinearLayout.LayoutParams(dp(32),dp(32)));}
             body.addView(top,new LinearLayout.LayoutParams(-1,-2));
             String help=widget.optString("helpText");if(!help.isEmpty()){gap(2);TextView helping=label(help,11,SECONDARY);helping.setGravity(Gravity.START);helping.setMaxLines(3);helping.setEllipsize(android.text.TextUtils.TruncateAt.END);}
-            if(!answerable){if(!widget.optBoolean("allowCustom")||!own||widget.optBoolean("special")){gap(4);TextView elsewhere=label("Answer on your phone",11,SECONDARY);elsewhere.setGravity(Gravity.START);}}
+            if(!answerable){if(!widget.optBoolean("allowCustom")||!own||widget.optBoolean("special")){gap(4);TextView elsewhere=label(getString(R.string.question_answer_on_phone),11,SECONDARY);elsewhere.setGravity(Gravity.START);}}
             else{boolean multi=widget.optBoolean("multiSelect");java.util.Set<Integer> picks=widgetPicks.containsKey(entryId)?widgetPicks.get(entryId):new java.util.HashSet<>();
-                if(multi){gap(2);TextView all=label("Choose all that apply",11,SECONDARY);all.setGravity(Gravity.START);}
+                if(multi){gap(2);TextView all=label(getString(R.string.question_choose_all),11,SECONDARY);all.setGravity(Gravity.START);}
                 JSONArray options=widget.optJSONArray("options");
                 for(int i=0;i<options.length();i++){JSONObject option=options.optJSONObject(i);final int index=i;boolean picked=multi&&picks.contains(i);String label=option.optString("label"),caption=option.optString("description");
                     Button choice=action((picked?"✓ ":"")+label,()->{if(multi)togglePick(entryId,index);else answerWidget(widget,option.optString("value"));});
@@ -1470,9 +1472,9 @@ public final class MainActivity extends Activity {
                     choice.setEnabled(!sending&&!preview);choice.setContentDescription(label+(caption.isEmpty()?"":", "+caption)+(multi?(picked?", selected":", not selected"):""));
                     if(!caption.isEmpty()){gap(2);TextView under=label(caption,11,SECONDARY);under.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
                 }
-                if(multi){Button done=action(sending?"Sending…":"Done",()->answerWidget(widget,Widgets.joinPicked(widget,picks)));done.setTextColor(Look.onPrimary);done.setBackground(shape(Look.primary,26));done.setEnabled(!picks.isEmpty()&&!sending&&!preview);}
+                if(multi){Button done=action(getString(sending?R.string.state_sending:R.string.action_done),()->answerWidget(widget,Widgets.joinPicked(widget,picks)));done.setTextColor(Look.onPrimary);done.setBackground(shape(Look.primary,26));done.setEnabled(!picks.isEmpty()&&!sending&&!preview);}
             }
-            if(widget.optBoolean("allowCustom")){gap(4);TextView custom=label("Or answer in the chat below",11,SECONDARY);custom.setGravity(Gravity.START);}
+            if(widget.optBoolean("allowCustom")){gap(4);TextView custom=label(getString(R.string.question_answer_in_chat),11,SECONDARY);custom.setGravity(Gravity.START);}
             String error=widgetErrors.containsKey(entryId)?widgetErrors.get(entryId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1505,7 +1507,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{TextView head=label(botName+" wants to use your phone",13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
-            gap(3);TextView where=label("Answer on your phone",11,SECONDARY);where.setGravity(Gravity.START);}
+            gap(3);TextView where=label(getString(R.string.question_answer_on_phone),11,SECONDARY);where.setGravity(Gravity.START);}
         finally{body=outer;}
     }
     /** Marks the Bot's chat read on open (and when a reply arrives), as the official apps do. */
@@ -1556,7 +1558,7 @@ public final class MainActivity extends Activity {
     }
     /** The transcript under either call layout, then the first status and the crown's volume arc. */
     private void callExtras(){
-        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text("Voice chat transcript",15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text("Voice call settings",15,WHITE));extra.addView(text("Voice settings are managed on your phone or Mac.",12,SECONDARY));extra.addView(text("Hang up to switch Bots.",12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
+        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_settings),15,WHITE));extra.addView(text(getString(R.string.call_extras_settings_note),12,SECONDARY));extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
         // On the screen, not the padded stage, so the arc follows the bezel beside the crown.
         volumeArc=new CallVolumeArc(this);volumeArc.setAccent(accent());root.addView(volumeArc,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -1759,6 +1761,16 @@ public final class MainActivity extends Activity {
         if(!preview&&selectedMetadata.optString("id","").isEmpty()){finish();return;}
         screen="ready";render();
     }
+    /** A call's shared-history state as shown; "Saving shared history" is the preview's own marker. */
+    private String syncText(String sync){
+        switch(sync){
+            case "Saving shared history":return getString(R.string.sync_saving);
+            case "synced":return getString(R.string.sync_saved);
+            case "pending":case "uncertain":return getString(R.string.sync_pending);
+            case "rejected":return getString(R.string.sync_failed);
+            default:return sync;
+        }
+    }
     private void legacyDone(){
         LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER);
         BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);avatars.add(face);face.state("done",BLUE,0);face.running(visible);heading.addView(face,new LinearLayout.LayoutParams(dp(28),dp(28)));
@@ -1787,36 +1799,36 @@ public final class MainActivity extends Activity {
         ((LinearLayout.LayoutParams)who.getLayoutParams()).topMargin=-dp(6);gap(8);
     }
     private void history(){
-        historyHeader("History",()->goHome());
-        if(historyLoading)label("Loading history…",12,SECONDARY);
-        if(pendingHistory>0)label("Voice sync pending · "+pendingHistory,12,SECONDARY);
-        if(historyStale)label("Showing last loaded messages",12,SECONDARY);
+        historyHeader(getString(R.string.history_title),()->goHome());
+        if(historyLoading)label(getString(R.string.history_loading),12,SECONDARY);
+        if(pendingHistory>0)label(getString(R.string.history_pending,pendingHistory),12,SECONDARY);
+        if(historyStale)label(getString(R.string.history_stale),12,SECONDARY);
         if(!historyError.isEmpty())label(historyError,12,SECONDARY);
-        if(!historyLoading&&historyEntries.length()==0&&historyError.isEmpty())label("No messages yet",14,SECONDARY);
+        if(!historyLoading&&historyEntries.length()==0&&historyError.isEmpty())label(getString(R.string.history_empty),14,SECONDARY);
         for(int i=historyEntries.length()-1;i>=0;i--){JSONObject entry=historyEntries.optJSONObject(i);if(entry==null)continue;
-            String role=entry.optString("role"),who=role.equals("user")?"You":role.equals("assistant")?botName:"Conversation";
+            String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
             String full=MessageText.plain(entry.optString("text",""));if(full.isEmpty())continue;
             // A Material card: who and when on top in the quiet colour, then the message.
             Button row=action(who+": "+full,()->{navigation++;historyRequest++;historyLoading=false;historyDetail=entry;screen="history_detail";render();});
-            boolean mine=role.equals("user");row.setContentDescription("Message from "+who+": "+full);row.setTextColor(mine?Look.onPrimaryContainer:WHITE);row.setBackground(ripple(shape(mine?Look.primaryContainer:CARD,22)));row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(10),dp(14),dp(10));
+            boolean mine=role.equals("user");row.setContentDescription(getString(R.string.history_message_description,who,full));row.setTextColor(mine?Look.onPrimaryContainer:WHITE);row.setBackground(ripple(shape(mine?Look.primaryContainer:CARD,22)));row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(10),dp(14),dp(10));
             String head=(role.equals("assistant")?botName:who)+historyTime(entry);android.text.SpannableString card=new android.text.SpannableString(head+"\n"+full);
             card.setSpan(new android.text.style.ForegroundColorSpan(mine?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY),0,head.length(),0);card.setSpan(new android.text.style.AbsoluteSizeSpan(12,true),0,head.length(),0);
             row.setText(card);row.setTypeface(font(400));row.setTextSize(Look.BODY_M);row.setMaxLines(4);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams rp=(LinearLayout.LayoutParams)row.getLayoutParams();rp.height=-2;row.setLayoutParams(rp);
         }
-        label(historyBinding!=null&&!historyBinding.optString("sessionId").isEmpty()?"Selected conversation":"Main conversation",12,SECONDARY);
-        Button refresh=action("Refresh",R.drawable.ic_m_refresh,()->loadHistory(false));refresh.setEnabled(!historyLoading);
-        if(historyHasMore&&historyPages<5){Button older=action("Load older",()->loadHistory(true));older.setEnabled(!historyLoading);}
-        else if(historyHasMore)label("Showing the latest 100 messages",12,SECONDARY);
-        action("Back",R.drawable.ic_m_back,()->goHome());
+        label(getString(historyBinding!=null&&!historyBinding.optString("sessionId").isEmpty()?R.string.history_selected:R.string.history_main),12,SECONDARY);
+        Button refresh=action(getString(R.string.action_refresh),R.drawable.ic_m_refresh,()->loadHistory(false));refresh.setEnabled(!historyLoading);
+        if(historyHasMore&&historyPages<5){Button older=action(getString(R.string.history_load_older),()->loadHistory(true));older.setEnabled(!historyLoading);}
+        else if(historyHasMore)label(getString(R.string.history_latest),12,SECONDARY);
+        action(getString(R.string.action_back),R.drawable.ic_m_back,()->goHome());
     }
     private String historyTime(JSONObject entry){long at=entry.optLong("atMs",0);return at>0?" · "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(at)):"";}
     private void historyDetail(){
-        historyHeader("Message",()->{screen="history";render();});
-        JSONObject entry=historyDetail==null?new JSONObject():historyDetail;String role=entry.optString("role"),who=role.equals("user")?"You":role.equals("assistant")?botName:"Conversation";
-        label((role.equals("user")?"You · ":"")+botName+historyTime(entry),12,SECONDARY);TextView message=label(MessageText.plain(entry.optString("text","Message unavailable")),16,WHITE);message.setText(rich(entry.optString("text","Message unavailable")));
-        message.setGravity(Gravity.START);message.setTextIsSelectable(true);message.setContentDescription("Full message from "+who+": "+entry.optString("text"));
-        gap(8);action("Back",R.drawable.ic_m_back,()->{screen="history";render();});
+        historyHeader(getString(R.string.history_message_title),()->{screen="history";render();});
+        JSONObject entry=historyDetail==null?new JSONObject():historyDetail;String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
+        String byline=botName+historyTime(entry);label(role.equals("user")?getString(R.string.history_you_byline,byline):byline,12,SECONDARY);String unavailable=getString(R.string.history_message_unavailable);TextView message=label(MessageText.plain(entry.optString("text",unavailable)),16,WHITE);message.setText(rich(entry.optString("text",unavailable)));
+        message.setGravity(Gravity.START);message.setTextIsSelectable(true);message.setContentDescription(getString(R.string.history_full_message_description,who,entry.optString("text")));
+        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="history";render();});
     }
     private boolean historyCurrent(int request,int mine,int route,String id,String binding){
         if(!visible||request!=historyRequest||mine!=epoch||route!=navigation||!(screen.equals("history")||screen.equals("ready")))return false;
@@ -1868,8 +1880,8 @@ public final class MainActivity extends Activity {
             historyDetail=historyEntries.optJSONObject(1);
         }catch(Exception ignored){}
     }
-    private void recent(){title("Chats");if(preview){label("Demo chats",12,SECONDARY);action("Voice chat ended · 1:42",()->setPreviewScreen("done"));action("Async tasks · Subagent",()->{screen="task";render();});}
-        else label("Chat history isn’t synced to this watch.",14,SECONDARY);action("Back",()->goHome());}
+    private void recent(){title(getString(R.string.recent_title));if(preview){label("Demo chats",12,SECONDARY);action("Voice chat ended · 1:42",()->setPreviewScreen("done"));action("Async tasks · Subagent",()->{screen="task";render();});}
+        else label(getString(R.string.recent_not_synced),14,SECONDARY);action(getString(R.string.action_back),()->goHome());}
     /** Part of signing in: reply alerts are offered once per new sign-in, then the Bot list follows. */
     private void alertsSetup(){
         title(getString(R.string.settings_reply_alerts));label(getString(R.string.alerts_setup_text),12,SECONDARY);
@@ -1958,10 +1970,10 @@ public final class MainActivity extends Activity {
     /** After 5 s the wait and the network show, so a stuck list says how long and over what. */
     private String loadingText(){
         long seconds=(android.os.SystemClock.elapsedRealtime()-rosterStartedElapsed)/1000;
-        if(seconds<5)return "Loading Bots…";
-        String line="Loading Bots… "+seconds+" s · "+ProblemReport.network(this);
+        if(seconds<5)return getString(R.string.bots_loading);
+        String line=getString(R.string.bots_loading_time,seconds,ProblemReport.network(this));
         // Sign-in renewal and the Bot list can each take up to 30 s.
-        return seconds<20?line:line+"\nA slow connection can take up to a minute.";
+        return seconds<20?line:line+"\n"+getString(R.string.bots_loading_slow);
     }
     private void tickLoading(){
         if(!visible||loadingLine==null||!screen.equals("bots")||!botsLoading||botsCached)return;
@@ -1972,7 +1984,7 @@ public final class MainActivity extends Activity {
         title(getString(R.string.bot_details_title));
         label(botListError.isEmpty()?getString(botsLoading?R.string.bot_details_loading:R.string.bot_details_loaded):botListError,13,WHITE);
         label(getString(R.string.bot_details_network,ProblemReport.network(this)),12,SECONDARY);
-        label(botsFetchedAtMs>0?getString(R.string.bot_details_loaded_at,ago(botsFetchedAtMs)):getString(R.string.bot_details_never),12,SECONDARY);gap(6);
+        label(botsFetchedAtMs>0?getString(R.string.bot_details_loaded_at,agoText(botsFetchedAtMs)):getString(R.string.bot_details_never),12,SECONDARY);gap(6);
         String error=ProblemReport.lastError(this);if(!error.isEmpty()){label(getString(R.string.bot_details_last_error),13,WHITE);label(error,11,SECONDARY);gap(6);}
         label(getString(R.string.bot_details_recent),13,WHITE);int shown=0;
         // Each entry: when and what in white, then how it went.
@@ -1983,6 +1995,13 @@ public final class MainActivity extends Activity {
         // The report's summary is for the maintainer, so it stays in English.
         action(getString(R.string.action_report_problem),()->openReport("Bot list: "+botListError,"bot_details"));
         action(getString(R.string.action_back),()->{screen="bots";render();});
+    }
+    /** {@link #ago} for the screen, in the watch's language; ago() stays English for problem reports. */
+    private String agoText(long whenMs){
+        long minutes=Math.max(0,System.currentTimeMillis()-whenMs)/60000;
+        if(minutes<1)return getString(R.string.time_just_now);
+        int count=(int)(minutes<60?minutes:minutes<1440?minutes/60:minutes/1440);
+        return getResources().getQuantityString(minutes<60?R.plurals.time_minutes_ago:minutes<1440?R.plurals.time_hours_ago:R.plurals.time_days_ago,count,count);
     }
     private static String ago(long whenMs){
         long minutes=Math.max(0,System.currentTimeMillis()-whenMs)/60000;
@@ -1995,26 +2014,26 @@ public final class MainActivity extends Activity {
      */
     private void report(){
         android.util.DisplayMetrics screenSize=getResources().getDisplayMetrics();int tall=screenSize.heightPixels;
-        TextView scan=label("Scan with your phone",12,WHITE);scan.measure(0,0);
-        ImageView code=new ImageView(this);code.setContentDescription("QR code for a new GitHub issue");
+        TextView scan=label(getString(R.string.qr_scan),12,WHITE);scan.measure(0,0);
+        ImageView code=new ImageView(this);code.setContentDescription(getString(R.string.report_qr_description));
         int size=drawDenseQr(code,ProblemReport.url(this,reportWhere,reportState(),reportByEmail,logId),(int)(Math.min(tall,screenSize.widthPixels)*.70f));
         // The scroll view starts 23 dp down and the body adds 3 dp.
         LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(size,size);at.topMargin=Math.max(0,(tall-size)/2-dp(26)-scan.getMeasuredHeight());at.bottomMargin=Math.max(dp(8),(tall-size)/2-dp(23));
         body.addView(code,at);
-        title("Report a problem");
-        label(reportByEmail?"Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.":"Your phone opens a new GitHub issue with the details filled in. Say what happened, then submit it. GitHub issues are public.",12,SECONDARY);
-        label("It includes your watch model, the app version and a short log of recent loads and calls: times, networks and errors. Nothing from your chats or account.",12,SECONDARY);
-        if(!logId.isEmpty())label("Log ID "+logId+" is in the message, so the developer can find the logs you sent.",12,WHITE);
+        title(getString(R.string.action_report_problem));
+        label(getString(reportByEmail?R.string.report_text_email:R.string.report_text_issue),12,SECONDARY);
+        label(getString(R.string.report_contents),12,SECONDARY);
+        if(!logId.isEmpty())label(getString(R.string.report_log_id,logId),12,WHITE);
         if(LogUpload.available()&&!preview){
-            gap(6);label("Send logs to the developer (Sentry)",13,WHITE);
-            label("Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account or sign-in. Kept up to 30 days.",12,SECONDARY);
-            Button toggle=action("Send logs: "+(sendLogs?"On":"Off"),()->{sendLogs=!sendLogs;logUploadNote="";render();});
-            toggle.setContentDescription("Send logs to the developer through Sentry, "+(sendLogs?"on":"off")+". Off by default. Double-tap to turn "+(sendLogs?"off":"on"));
-            if(sendLogs&&logId.isEmpty()){Button send=action(logUploading?"Sending logs…":"Send logs now",()->sendReportLogs());send.setEnabled(!logUploading);}
+            gap(6);label(getString(R.string.report_send_logs_title),13,WHITE);
+            label(getString(R.string.report_send_logs_text),12,SECONDARY);
+            Button toggle=action(getString(R.string.report_send_logs_toggle,getString(sendLogs?R.string.state_on:R.string.state_off)),()->{sendLogs=!sendLogs;logUploadNote="";render();});
+            toggle.setContentDescription(getString(sendLogs?R.string.report_send_logs_on_description:R.string.report_send_logs_off_description));
+            if(sendLogs&&logId.isEmpty()){Button send=action(getString(logUploading?R.string.report_sending_logs:R.string.report_send_logs_now),()->sendReportLogs());send.setEnabled(!logUploading);}
             if(!logUploadNote.isEmpty())label(logUploadNote,12,0xffff7a72);
         }
-        action(reportByEmail?"Use a GitHub issue instead":"Use email instead",()->{reportByEmail=!reportByEmail;render();});
-        action("Back",()->{screen=reportReturnScreen;render();});
+        action(getString(reportByEmail?R.string.report_use_issue:R.string.report_use_email),()->{reportByEmail=!reportByEmail;render();});
+        action(getString(R.string.action_back),()->{screen=reportReturnScreen;render();});
     }
     /**
      * A long link's code, drawn one pixel per module and scaled by a whole number without smoothing, so
@@ -2111,11 +2130,11 @@ public final class MainActivity extends Activity {
         if(signOutFailed){safeError=getString(R.string.signout_failed);screen="account_error";render();}
         else{screen="welcome";render();loadAccount();}
     }
-    private void approval(){title("Needs your approval");label(preview?"Demo request · calendar change":"Approvals aren’t available on this watch yet. Approve them on your phone or desktop.",14,SECONDARY);
-        if(preview){action("Approve",()->{goHome();feedback("Demo only · no action sent");});action("Deny",()->{goHome();feedback("Demo dismissed");});}
-        else action("Back",()->goHome());}
-    private void task(){label("Async tasks · Subagent",12,SECONDARY);title("Needs attention");label(preview?"Demo task · a calendar change needs review":"Tasks aren’t available on this watch yet.",14,SECONDARY);
-        if(preview)action("Review request",()->setPreviewScreen("approval"));action("Chats",()->{screen="recent";render();});action("Back",()->goHome());}
+    private void approval(){title(getString(R.string.approval_title));label(preview?"Demo request · calendar change":getString(R.string.approval_unavailable),14,SECONDARY);
+        if(preview){action(getString(R.string.approval_approve),()->{goHome();feedback("Demo only · no action sent");});action(getString(R.string.approval_deny),()->{goHome();feedback("Demo dismissed");});}
+        else action(getString(R.string.action_back),()->goHome());}
+    private void task(){label("Async tasks · Subagent",12,SECONDARY);title(getString(R.string.task_title));label(preview?"Demo task · a calendar change needs review":getString(R.string.task_unavailable),14,SECONDARY);
+        if(preview)action("Review request",()->setPreviewScreen("approval"));action(getString(R.string.recent_title),()->{screen="recent";render();});action(getString(R.string.action_back),()->goHome());}
     private void talk(){if(botSelectionPending)return;if(historyStaging()){render();return;}if(!preview&&VoiceService.snapshot().active){renderVoice();return;}transcript.clear();transcriptLast="";micTicked=false;if(preview){demo();return;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             clearPendingTalk();pendingTalkIdentity=currentConversationIdentity();pendingTalkAt=android.os.SystemClock.elapsedRealtime();pendingTalkNavigation=navigation;awaitingMicrophonePermission=true;

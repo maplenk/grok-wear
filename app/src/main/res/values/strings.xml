@@ -57,6 +57,60 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
 
+    <!-- Words used on several cards and buttons -->
+    <string name="action_send">Send</string>
+    <string name="state_sending">Sending…</string>
+    <string name="state_sent">Sent</string>
+
+    <!-- Review before sending a message -->
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_to">Send to %1$s?</string>
+    <!-- %1$s: who asked, e.g. a caller's name -->
+    <string name="compose_answer">Answer %1$s?</string>
+    <string name="compose_answer_call">Answer the call?</string>
+    <!-- %1$s: the message -->
+    <string name="compose_message_description">Message: %1$s. Edit</string>
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_description">Send to %1$s</string>
+    <string name="compose_send_answer_description">Send your answer</string>
+    <string name="outgoing_resend">Not sent · Tap to send again</string>
+    <string name="outgoing_not_sent">Not sent</string>
+    <string name="outgoing_unconfirmed">Not confirmed · Tap to try again</string>
+    <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
+    <string name="outgoing_description">You: %1$s. %2$s</string>
+    <string name="usage_owner_out">This Bot\'s owner is out of usage.</string>
+
+    <!-- A phone call the Bot is on -->
+    <string name="phone_call_take_over">Take over</string>
+    <!-- %1$s: who the call is with -->
+    <string name="phone_call_take_over_description">Take over the call to %1$s</string>
+    <string name="phone_call_end">End call</string>
+    <string name="phone_call_end_confirm">Tap again to end</string>
+
+    <!-- Questions from a Bot or from a call -->
+    <string name="question_title">Question</string>
+    <string name="question_phone_call">Phone call</string>
+    <string name="question_your_answer">Your answer</string>
+    <string name="question_answer_needed">Answer needed</string>
+    <string name="question_answer_on_phone">Answer on your phone</string>
+    <!-- %1$s: the question -->
+    <string name="question_answer_description">Answer: %1$s</string>
+    <string name="question_skip">Skip</string>
+    <!-- %1$s: the question -->
+    <string name="question_skip_description">Skip: %1$s</string>
+    <string name="question_dismissed">Dismissed</string>
+    <string name="question_dismiss_description">Dismiss question</string>
+    <string name="question_choose_all">Choose all that apply</string>
+    <string name="question_answer_in_chat">Or answer in the chat below</string>
+
+    <!-- Approvals and tasks, not yet supported on the watch -->
+    <string name="approval_title">Needs your approval</string>
+    <string name="approval_unavailable">Approvals aren’t available on this watch yet. Approve them on your phone or desktop.</string>
+    <string name="approval_approve">Approve</string>
+    <string name="approval_deny">Deny</string>
+    <string name="task_title">Needs attention</string>
+    <string name="task_unavailable">Tasks aren’t available on this watch yet.</string>
+
     <!-- Sign-out confirmation -->
     <string name="signout_title">Sign out?</string>
     <string name="signout_text">Remove this watch’s Grok sign-in and local Grok data? Your Bots and chats stay in your Grok account.</string>
@@ -137,6 +191,68 @@
     <string name="transcript_empty">Nothing was said in this call.</string>
     <string name="action_transcript">Transcript</string>
     <string name="action_last_call">Last call</string>
+
+    <!-- A Bot's chat (Ready) -->
+    <!-- %1$s: Bot name -->
+    <string name="ready_current_bot">Current Bot: %1$s</string>
+    <!-- Under the Bot's name in the demo preview, before any message -->
+    <string name="ready_preview_excerpt">Ready when you are</string>
+    <string name="ready_chat">Chat</string>
+    <string name="ready_no_messages">No messages loaded</string>
+    <string name="ready_load_older">Load older messages</string>
+    <!-- %1$s: call length, e.g. 1:42 -->
+    <string name="ready_voice_chat">Voice chat · %1$s</string>
+    <string name="sync_saving">Saving shared history…</string>
+    <string name="sync_saved">Shared history saved</string>
+    <string name="sync_pending">Voice sync pending</string>
+    <string name="sync_failed">History could not be saved</string>
+    <!-- Below a call, for the transcript and the call's own settings -->
+    <string name="call_extras_transcript">Voice chat transcript</string>
+    <string name="call_extras_settings">Voice call settings</string>
+    <string name="call_extras_settings_note">Voice settings are managed on your phone or Mac.</string>
+    <string name="call_extras_switch_note">Hang up to switch Bots.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_loading">Loading history…</string>
+    <!-- %1$d: messages from calls not yet in the chat -->
+    <string name="history_pending">Voice sync pending · %1$d</string>
+    <string name="history_stale">Showing last loaded messages</string>
+    <string name="history_empty">No messages yet</string>
+    <!-- Who wrote a message: you, as opposed to the Bot -->
+    <string name="history_you">You</string>
+    <!-- Who wrote a message that is neither yours nor the Bot's -->
+    <string name="history_conversation">Conversation</string>
+    <!-- %1$s: who wrote it; %2$s: the message -->
+    <string name="history_message_description">Message from %1$s: %2$s</string>
+    <string name="history_selected">Selected conversation</string>
+    <string name="history_main">Main conversation</string>
+    <string name="history_load_older">Load older</string>
+    <string name="history_latest">Showing the latest 100 messages</string>
+    <string name="history_message_title">Message</string>
+    <!-- Above one of your own messages. %1$s: the Bot name and the time, as written for the Bot's messages -->
+    <string name="history_you_byline">You · %1$s</string>
+    <string name="history_message_unavailable">Message unavailable</string>
+    <!-- %1$s: who wrote it; %2$s: the message -->
+    <string name="history_full_message_description">Full message from %1$s: %2$s</string>
+
+    <!-- Report a problem -->
+    <string name="report_qr_description">QR code for a new GitHub issue</string>
+    <string name="report_text_email">Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.</string>
+    <string name="report_text_issue">Your phone opens a new GitHub issue with the details filled in. Say what happened, then submit it. GitHub issues are public.</string>
+    <string name="report_contents">It includes your watch model, the app version and a short log of recent loads and calls: times, networks and errors. Nothing from your chats or account.</string>
+    <!-- %1$s: the log ID, as sent in the report -->
+    <string name="report_log_id">Log ID %1$s is in the message, so the developer can find the logs you sent.</string>
+    <string name="report_send_logs_title">Send logs to the developer (Sentry)</string>
+    <string name="report_send_logs_text">Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account or sign-in. Kept up to 30 days.</string>
+    <!-- %1$s: On or Off -->
+    <string name="report_send_logs_toggle">Send logs: %1$s</string>
+    <string name="report_send_logs_on_description">Send logs to the developer through Sentry, on. Off by default. Double-tap to turn off</string>
+    <string name="report_send_logs_off_description">Send logs to the developer through Sentry, off. Off by default. Double-tap to turn on</string>
+    <string name="report_send_logs_now">Send logs now</string>
+    <string name="report_sending_logs">Sending logs…</string>
+    <string name="report_use_issue">Use a GitHub issue instead</string>
+    <string name="report_use_email">Use email instead</string>
     <!-- Bot list details (diagnostics); times in the log are UTC -->
     <string name="bot_details_title">Bot list details</string>
     <string name="bot_details_loading">Loading…</string>
@@ -157,4 +273,76 @@
     <string name="bot_hide">Hide from list</string>
     <string name="bot_show_description">Show %1$s in the Bot list</string>
     <string name="bot_hide_description">Hide %1$s from the Bot list on this watch</string>
+
+    <!-- Bot list (Home) -->
+    <string name="bot_primary">Primary Bot</string>
+    <!-- %1$s: Bot name. Read by screen readers for the Primary Bot's face on Home -->
+    <string name="bot_primary_description">%1$s, Primary Bot. Open chat</string>
+    <string name="bot_primary_needs_you_description">%1$s, Primary Bot, needs you. Open chat</string>
+    <string name="bot_ready_to_talk">Ready to talk</string>
+    <!-- Stands in for the Bot name in "Talk to %1$s" when it has none -->
+    <string name="bot_your_primary">your Primary Bot</string>
+    <string name="bots_title">Bots</string>
+    <string name="bots_pin_hint">Hold a Bot to pin it</string>
+    <!-- %1$s: version, e.g. 0.8.1 -->
+    <string name="bots_update_line">Grok Wear %1$s is out ›</string>
+    <string name="bots_update_description">Grok Wear %1$s is out. Open for the download</string>
+    <string name="bots_choose_to_call">Choose a Bot to call</string>
+    <string name="bots_no_main">No main Bot. Choose one in the Grok Bot app on your phone.</string>
+    <string name="bots_switching">Switching Bot…</string>
+    <!-- Heading of the folded section of Bots hidden on this watch -->
+    <string name="bots_hidden">Hidden</string>
+    <string name="bots_none">No Bots found</string>
+    <string name="bots_loading">Loading Bots…</string>
+    <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
+    <string name="bots_loading_time">Loading Bots… %1$d s · %2$s</string>
+    <string name="bots_loading_slow">A slow connection can take up to a minute.</string>
+    <!-- %1$s: how long ago, e.g. "5 min ago" -->
+    <string name="bots_updated">Updated %1$s</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_refreshing">Refreshing…</string>
+    <string name="action_details">Details</string>
+    <string name="time_just_now">just now</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%d min ago</item>
+        <item quantity="other">%d min ago</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%d h ago</item>
+        <item quantity="other">%d h ago</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+
+    <!-- Pinned Bots -->
+    <!-- Under the "+N" tile that opens the rest of the pinned Bots -->
+    <string name="pins_more">More</string>
+    <plurals name="pins_more_description">
+        <item quantity="one">Show %d more pinned Bot</item>
+        <item quantity="other">Show %d more pinned Bots</item>
+    </plurals>
+    <string name="pin_save_failed">Couldn’t save. Try again</string>
+    <!-- Shown together as one line, the first part in amber -->
+    <string name="pins_full">Pins are full.</string>
+    <string name="pins_full_hint">Unpin one first.</string>
+    <string name="pin_offline">Connect to pin</string>
+    <string name="pin_pinned">Pinned</string>
+    <string name="pin_pin">Pin</string>
+    <string name="pin_unpin">Unpin</string>
+    <string name="pin_pinning">Pinning…</string>
+    <string name="pin_unpinning">Unpinning…</string>
+    <!-- %1$s: Bot name -->
+    <string name="pin_pin_description">Pin %1$s</string>
+    <string name="pin_unpin_description">Unpin %1$s</string>
+    <string name="pin_pinning_description">Pinning %1$s</string>
+    <string name="pin_unpinning_description">Unpinning %1$s</string>
+
+    <!-- A Bot's chat -->
+    <string name="action_message">Message</string>
+    <!-- %1$s: Bot name -->
+    <string name="message_description">Send a text message to %1$s</string>
+    <string name="recent_title">Chats</string>
+    <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
 </resources>
