@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
     private boolean callStream;private int volumeControlStream=AudioManager.USE_DEFAULT_STREAM_TYPE;
     private TextView callBot,callCaption,callHint;
     private Button callMute,qrCancel;
-    private WaveformView waveform;private TextView callStatus;private FrameLayout callStage;private CallVolumeArc volumeArc;private boolean callCompact;private long previewCallAt;
+    private WaveformView waveform;private TextView callStatus;private FrameLayout callStage;private CallVolumeArc volumeArc;private boolean callCompact;
     private boolean bigFaceCall;private CallLabel callLabel;
     private String captionLine="",shownCaption,renderedScreen="";private int shownMuteColor;private float shownStatusSize;private boolean bottomAction;
     private final java.util.ArrayList<String> transcript=new java.util.ArrayList<>();private String transcriptLast="";
@@ -1536,7 +1536,6 @@ public final class MainActivity extends Activity {
     private String duration(long ms){return String.format(java.util.Locale.ROOT,"%d:%02d",Math.max(0,ms)/60000,(Math.max(0,ms)/1000)%60);}
     private void loadBotChat(){if(preview){previewHistory("history");screen="ready";render();return;}if(historyLoading||VoiceService.snapshot().active)return;historyAgent=selectedMetadata.optString("id");historyAccount=botsAccountBinding;loadHistory(false);
         String id=selectedMetadata.optString("id","");if(replyChecks==0)refreshMessages(id);markRead(id,false);}
-    private String callState(){switch(screen){case "listening":return "Listening…";case "thinking":return "Thinking…";case "connecting":return "Connecting…";case "speaking":return "Speaking…";case "reconnecting":return "Reconnecting…";default:return screen.substring(0,1).toUpperCase(java.util.Locale.ROOT)+screen.substring(1);}}
     private boolean isCall(){return java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting").contains(screen);}
     private void call(){
         shownCaption=null;shownMuteColor=0;shownStatusSize=0;callLabel=null;
@@ -1770,16 +1769,6 @@ public final class MainActivity extends Activity {
             case "rejected":return getString(R.string.sync_failed);
             default:return sync;
         }
-    }
-    private void legacyDone(){
-        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER);
-        BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);avatars.add(face);face.state("done",BLUE,0);face.running(visible);heading.addView(face,new LinearLayout.LayoutParams(dp(28),dp(28)));
-        TextView title=text("Call ended",14,WHITE);title.setSingleLine(true);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));body.addView(heading,new LinearLayout.LayoutParams(-1,dp(28)));
-        Button again=action("Talk again",()->talk());again.setEnabled(!historyStaging());((LinearLayout.LayoutParams)again.getLayoutParams()).topMargin=dp(3);Button change=action("Switch Bot",()->openBotPicker());((LinearLayout.LayoutParams)change.getLayoutParams()).topMargin=dp(3);
-        gap(4);if(preview)label("Demo · 1:42",12,SECONDARY);else{long ms=VoiceService.snapshot().elapsedMs;if(ms>0)label(String.format(java.util.Locale.ROOT,"%d:%02d",ms/60000,(ms/1000)%60),12,SECONDARY);}
-        String sync=preview?(previewSaving?"Saving shared history":""):VoiceService.snapshot().syncStatus;
-        if(!sync.isEmpty())label(sync.equals("Saving shared history")?"Saving shared history…":sync.equals("synced")?"Shared history saved":(sync.equals("uncertain")||sync.equals("pending"))?"Voice sync pending":sync.equals("rejected")?"History could not be saved":sync,12,SECONDARY);
-        action("Back",()->goHome());
     }
     private boolean historyStaging(){return preview?previewSaving:VoiceService.historyStaging();}
     private boolean isHistory(){return screen.equals("history")||screen.equals("history_detail");}

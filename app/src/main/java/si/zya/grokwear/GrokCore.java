@@ -189,9 +189,6 @@ final class GrokCore {
             throw new Failure("Could not prepare the Grok connection. Check sign-in; nothing was sent.", true);
         }
     }
-    synchronized void enableVoice(boolean enabled) throws Exception {
-        JSONObject root = linked(); root.put("voice", enabled); store.write(root);
-    }
     JSONArray bots() throws Exception {
         JSONObject root;
         synchronized(this){synchronized(ACCOUNT_STATE_LOCK){root=linked();}}
