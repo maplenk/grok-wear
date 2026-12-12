@@ -157,4 +157,76 @@
     <string name="bot_hide">Hide from list</string>
     <string name="bot_show_description">Show %1$s in the Bot list</string>
     <string name="bot_hide_description">Hide %1$s from the Bot list on this watch</string>
+
+    <!-- Bot list (Home) -->
+    <string name="bot_primary">Primary Bot</string>
+    <!-- %1$s: Bot name. Read by screen readers for the Primary Bot's face on Home -->
+    <string name="bot_primary_description">%1$s, Primary Bot. Open chat</string>
+    <string name="bot_primary_needs_you_description">%1$s, Primary Bot, needs you. Open chat</string>
+    <string name="bot_ready_to_talk">Ready to talk</string>
+    <!-- Stands in for the Bot name in "Talk to %1$s" when it has none -->
+    <string name="bot_your_primary">your Primary Bot</string>
+    <string name="bots_title">Bots</string>
+    <string name="bots_pin_hint">Hold a Bot to pin it</string>
+    <!-- %1$s: version, e.g. 0.8.1 -->
+    <string name="bots_update_line">Grok Wear %1$s is out ›</string>
+    <string name="bots_update_description">Grok Wear %1$s is out. Open for the download</string>
+    <string name="bots_choose_to_call">Choose a Bot to call</string>
+    <string name="bots_no_main">No main Bot. Choose one in the Grok Bot app on your phone.</string>
+    <string name="bots_switching">Switching Bot…</string>
+    <!-- Heading of the folded section of Bots hidden on this watch -->
+    <string name="bots_hidden">Hidden</string>
+    <string name="bots_none">No Bots found</string>
+    <string name="bots_loading">Loading Bots…</string>
+    <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
+    <string name="bots_loading_time">Loading Bots… %1$d s · %2$s</string>
+    <string name="bots_loading_slow">A slow connection can take up to a minute.</string>
+    <!-- %1$s: how long ago, e.g. "5 min ago" -->
+    <string name="bots_updated">Updated %1$s</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_refreshing">Refreshing…</string>
+    <string name="action_details">Details</string>
+    <string name="time_just_now">just now</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%d min ago</item>
+        <item quantity="other">%d min ago</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%d h ago</item>
+        <item quantity="other">%d h ago</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+
+    <!-- Pinned Bots -->
+    <!-- Under the "+N" tile that opens the rest of the pinned Bots -->
+    <string name="pins_more">More</string>
+    <plurals name="pins_more_description">
+        <item quantity="one">Show %d more pinned Bot</item>
+        <item quantity="other">Show %d more pinned Bots</item>
+    </plurals>
+    <string name="pin_save_failed">Couldn’t save. Try again</string>
+    <!-- Shown together as one line, the first part in amber -->
+    <string name="pins_full">Pins are full.</string>
+    <string name="pins_full_hint">Unpin one first.</string>
+    <string name="pin_offline">Connect to pin</string>
+    <string name="pin_pinned">Pinned</string>
+    <string name="pin_pin">Pin</string>
+    <string name="pin_unpin">Unpin</string>
+    <string name="pin_pinning">Pinning…</string>
+    <string name="pin_unpinning">Unpinning…</string>
+    <!-- %1$s: Bot name -->
+    <string name="pin_pin_description">Pin %1$s</string>
+    <string name="pin_unpin_description">Unpin %1$s</string>
+    <string name="pin_pinning_description">Pinning %1$s</string>
+    <string name="pin_unpinning_description">Unpinning %1$s</string>
+
+    <!-- A Bot's chat -->
+    <string name="action_message">Message</string>
+    <!-- %1$s: Bot name -->
+    <string name="message_description">Send a text message to %1$s</string>
+    <string name="recent_title">Chats</string>
+    <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
 </resources>
