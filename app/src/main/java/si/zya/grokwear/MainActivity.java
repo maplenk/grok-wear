@@ -927,22 +927,22 @@ public final class MainActivity extends Activity {
         JSONObject pinBot=currentPinBot();View[] pin=pinBot==null?null:pinViews(pinBot,false);boolean caption=pin!=null&&pin[0]!=null;
         FrameLayout hero=new FrameLayout(this);hero.setTag("hero");hero.setMinimumHeight(dp(side-67));body.addView(hero,new LinearLayout.LayoutParams(-1,pin==null?dp(side-67):-2));
         BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state(screen.equals("done")?"done":"ready",accent(),0);face.running(visible);avatars.add(face);int faceSize=pin!=null?(caption?40:47):compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(pin!=null?(caption?32:31)-HERO_LIFT:compactHero()?30:side*.34f-32-HERO_LIFT);hero.addView(face,fp);
-        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setContentDescription("Current Bot: "+botName);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
+        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setContentDescription(getString(R.string.ready_current_bot,botName));FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
         if(pin!=null){LinearLayout stack=new LinearLayout(this);stack.setOrientation(LinearLayout.VERTICAL);stack.setGravity(Gravity.CENTER_HORIZONTAL);
             if(caption){pin[0].setLayoutParams(new LinearLayout.LayoutParams(-2,-2));stack.addView(pin[0]);}
             stack.addView(pin[1],new LinearLayout.LayoutParams(-2,dp(48)));
             FrameLayout.LayoutParams sp2=new FrameLayout.LayoutParams(dp(side*.76f),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);sp2.topMargin=np.topMargin+dp(22);hero.addView(stack,sp2);}
         else{String last="";if(historyEntries.length()>0){JSONObject entry=historyEntries.optJSONObject(historyEntries.length()-1);if(entry!=null)last=entry.optString("text");}if(last.isEmpty())last=selectedMetadata.optString("lastMessagePreview","");
-            TextView excerpt=text(last.isEmpty()?(preview?"Ready when you are":"Ready to talk"):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");excerpt.setSingleLine(true);excerpt.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
+            TextView excerpt=text(last.isEmpty()?getString(preview?R.string.ready_preview_excerpt:R.string.bot_ready_to_talk):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");excerpt.setSingleLine(true);excerpt.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
         LinearLayout chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);chat.setPadding(dp(side*.12f),dp(10),dp(side*.12f),0);body.addView(chat,new LinearLayout.LayoutParams(-1,-2));body=chat;
         // Swipe goes back too; these small buttons are for anyone who doesn't know the gesture. Above the chat, so
         // "scroll to the newest message" still ends on a message.
         LinearLayout nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);
-        nav.addView(compact("Bots",R.drawable.ic_m_list,()->openBotPicker()),new LinearLayout.LayoutParams(-2,dp(36)));
-        LinearLayout.LayoutParams gear=new LinearLayout.LayoutParams(dp(36),dp(36));gear.leftMargin=dp(6);Button settingsButton=compact("",R.drawable.ic_m_settings,()->openSettings());settingsButton.setContentDescription("Settings");nav.addView(settingsButton,gear);
+        nav.addView(compact(getString(R.string.bots_title),R.drawable.ic_m_list,()->openBotPicker()),new LinearLayout.LayoutParams(-2,dp(36)));
+        LinearLayout.LayoutParams gear=new LinearLayout.LayoutParams(dp(36),dp(36));gear.leftMargin=dp(6);Button settingsButton=compact("",R.drawable.ic_m_settings,()->openSettings());settingsButton.setContentDescription(getString(R.string.settings_title));nav.addView(settingsButton,gear);
         body.addView(nav,new LinearLayout.LayoutParams(-1,-2));
-        listHeader("Chat");messageButton();if(historyLoading&&historyEntries.length()==0)label("Loading history…",12,SECONDARY);if(historyStale)label("Showing last loaded messages",12,SECONDARY);if(!historyError.isEmpty())label(historyError,12,SECONDARY);
-        if(historyEntries.length()==0&&!historyLoading)label("No messages loaded",12,SECONDARY);
+        listHeader(getString(R.string.ready_chat));messageButton();if(historyLoading&&historyEntries.length()==0)label(getString(R.string.history_loading),12,SECONDARY);if(historyStale)label(getString(R.string.history_stale),12,SECONDARY);if(!historyError.isEmpty())label(historyError,12,SECONDARY);
+        if(historyEntries.length()==0&&!historyLoading)label(getString(R.string.ready_no_messages),12,SECONDARY);
         chat.setTag("chat");boolean newest=newestFirst();int count=historyEntries.length();
         // Grok's usage-limit notice takes the delivery line of the message it answers, else sits at the chat's newest end.
         JSONObject usage=usageTray();int newestEnd=body.getChildCount();
@@ -952,10 +952,10 @@ public final class MainActivity extends Activity {
             else if(e.has("widget"))widgetCard(e,Widgets.movedOn(historyEntries,newest?count-1-k:k));else if(e.has("phoneTool"))phoneToolCard();else chatBubble(e);}
         if(!newest)noticed=outgoingBubbles(usage);
         if(usage!=null&&!noticed)usageNotice(usage,newest?newestEnd:body.getChildCount(),false);
-        if(historyHasMore&&historyPages<5){Button older=action("Load older messages",()->loadHistory(true));older.setEnabled(!historyLoading);}
-        if(screen.equals("done")||(!preview&&hasCurrentReceipt()&&receiptElapsed>0)){long ms=preview?102000:receiptElapsed;label("Voice chat · "+duration(ms),12,SECONDARY);}
+        if(historyHasMore&&historyPages<5){Button older=action(getString(R.string.ready_load_older),()->loadHistory(true));older.setEnabled(!historyLoading);}
+        if(screen.equals("done")||(!preview&&hasCurrentReceipt()&&receiptElapsed>0)){long ms=preview?102000:receiptElapsed;label(getString(R.string.ready_voice_chat,duration(ms)),12,SECONDARY);}
         if(CallTranscript.hasWords(lastCallHere()))action(getString(R.string.action_last_call),R.drawable.ic_m_history,()->openTranscript());
-        String sync=preview?(previewSaving?"Saving shared history":""):hasCurrentReceipt()?receiptSync:"";if(!sync.isEmpty())label(sync.equals("Saving shared history")?"Saving shared history…":sync.equals("synced")?"Shared history saved":sync.equals("pending")||sync.equals("uncertain")?"Voice sync pending":sync.equals("rejected")?"History could not be saved":sync,12,SECONDARY);
+        String sync=preview?(previewSaving?"Saving shared history":""):hasCurrentReceipt()?receiptSync:"";if(!sync.isEmpty())label(syncText(sync),12,SECONDARY);
         if(!safeError.isEmpty())label(safeError,12,SECONDARY);edgeTalk();
     }
     private void chatBubble(JSONObject entry){
@@ -1544,7 +1544,7 @@ public final class MainActivity extends Activity {
     }
     /** The transcript under either call layout, then the first status and the crown's volume arc. */
     private void callExtras(){
-        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text("Voice chat transcript",15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text("Voice call settings",15,WHITE));extra.addView(text("Voice settings are managed on your phone or Mac.",12,SECONDARY));extra.addView(text("Hang up to switch Bots.",12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
+        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_settings),15,WHITE));extra.addView(text(getString(R.string.call_extras_settings_note),12,SECONDARY));extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
         // On the screen, not the padded stage, so the arc follows the bezel beside the crown.
         volumeArc=new CallVolumeArc(this);volumeArc.setAccent(accent());root.addView(volumeArc,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -1747,6 +1747,16 @@ public final class MainActivity extends Activity {
         if(!preview&&selectedMetadata.optString("id","").isEmpty()){finish();return;}
         screen="ready";render();
     }
+    /** A call's shared-history state as shown; "Saving shared history" is the preview's own marker. */
+    private String syncText(String sync){
+        switch(sync){
+            case "Saving shared history":return getString(R.string.sync_saving);
+            case "synced":return getString(R.string.sync_saved);
+            case "pending":case "uncertain":return getString(R.string.sync_pending);
+            case "rejected":return getString(R.string.sync_failed);
+            default:return sync;
+        }
+    }
     private void legacyDone(){
         LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER);
         BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);avatars.add(face);face.state("done",BLUE,0);face.running(visible);heading.addView(face,new LinearLayout.LayoutParams(dp(28),dp(28)));
@@ -1775,36 +1785,36 @@ public final class MainActivity extends Activity {
         ((LinearLayout.LayoutParams)who.getLayoutParams()).topMargin=-dp(6);gap(8);
     }
     private void history(){
-        historyHeader("History",()->goHome());
-        if(historyLoading)label("Loading history…",12,SECONDARY);
-        if(pendingHistory>0)label("Voice sync pending · "+pendingHistory,12,SECONDARY);
-        if(historyStale)label("Showing last loaded messages",12,SECONDARY);
+        historyHeader(getString(R.string.history_title),()->goHome());
+        if(historyLoading)label(getString(R.string.history_loading),12,SECONDARY);
+        if(pendingHistory>0)label(getString(R.string.history_pending,pendingHistory),12,SECONDARY);
+        if(historyStale)label(getString(R.string.history_stale),12,SECONDARY);
         if(!historyError.isEmpty())label(historyError,12,SECONDARY);
-        if(!historyLoading&&historyEntries.length()==0&&historyError.isEmpty())label("No messages yet",14,SECONDARY);
+        if(!historyLoading&&historyEntries.length()==0&&historyError.isEmpty())label(getString(R.string.history_empty),14,SECONDARY);
         for(int i=historyEntries.length()-1;i>=0;i--){JSONObject entry=historyEntries.optJSONObject(i);if(entry==null)continue;
-            String role=entry.optString("role"),who=role.equals("user")?"You":role.equals("assistant")?botName:"Conversation";
+            String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
             String full=MessageText.plain(entry.optString("text",""));if(full.isEmpty())continue;
             // A Material card: who and when on top in the quiet colour, then the message.
             Button row=action(who+": "+full,()->{navigation++;historyRequest++;historyLoading=false;historyDetail=entry;screen="history_detail";render();});
-            boolean mine=role.equals("user");row.setContentDescription("Message from "+who+": "+full);row.setTextColor(mine?Look.onPrimaryContainer:WHITE);row.setBackground(ripple(shape(mine?Look.primaryContainer:CARD,22)));row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(10),dp(14),dp(10));
+            boolean mine=role.equals("user");row.setContentDescription(getString(R.string.history_message_description,who,full));row.setTextColor(mine?Look.onPrimaryContainer:WHITE);row.setBackground(ripple(shape(mine?Look.primaryContainer:CARD,22)));row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(10),dp(14),dp(10));
             String head=(role.equals("assistant")?botName:who)+historyTime(entry);android.text.SpannableString card=new android.text.SpannableString(head+"\n"+full);
             card.setSpan(new android.text.style.ForegroundColorSpan(mine?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY),0,head.length(),0);card.setSpan(new android.text.style.AbsoluteSizeSpan(12,true),0,head.length(),0);
             row.setText(card);row.setTypeface(font(400));row.setTextSize(Look.BODY_M);row.setMaxLines(4);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams rp=(LinearLayout.LayoutParams)row.getLayoutParams();rp.height=-2;row.setLayoutParams(rp);
         }
-        label(historyBinding!=null&&!historyBinding.optString("sessionId").isEmpty()?"Selected conversation":"Main conversation",12,SECONDARY);
-        Button refresh=action("Refresh",R.drawable.ic_m_refresh,()->loadHistory(false));refresh.setEnabled(!historyLoading);
-        if(historyHasMore&&historyPages<5){Button older=action("Load older",()->loadHistory(true));older.setEnabled(!historyLoading);}
-        else if(historyHasMore)label("Showing the latest 100 messages",12,SECONDARY);
-        action("Back",R.drawable.ic_m_back,()->goHome());
+        label(getString(historyBinding!=null&&!historyBinding.optString("sessionId").isEmpty()?R.string.history_selected:R.string.history_main),12,SECONDARY);
+        Button refresh=action(getString(R.string.action_refresh),R.drawable.ic_m_refresh,()->loadHistory(false));refresh.setEnabled(!historyLoading);
+        if(historyHasMore&&historyPages<5){Button older=action(getString(R.string.history_load_older),()->loadHistory(true));older.setEnabled(!historyLoading);}
+        else if(historyHasMore)label(getString(R.string.history_latest),12,SECONDARY);
+        action(getString(R.string.action_back),R.drawable.ic_m_back,()->goHome());
     }
     private String historyTime(JSONObject entry){long at=entry.optLong("atMs",0);return at>0?" · "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(at)):"";}
     private void historyDetail(){
-        historyHeader("Message",()->{screen="history";render();});
-        JSONObject entry=historyDetail==null?new JSONObject():historyDetail;String role=entry.optString("role"),who=role.equals("user")?"You":role.equals("assistant")?botName:"Conversation";
-        label((role.equals("user")?"You · ":"")+botName+historyTime(entry),12,SECONDARY);TextView message=label(MessageText.plain(entry.optString("text","Message unavailable")),16,WHITE);message.setText(rich(entry.optString("text","Message unavailable")));
-        message.setGravity(Gravity.START);message.setTextIsSelectable(true);message.setContentDescription("Full message from "+who+": "+entry.optString("text"));
-        gap(8);action("Back",R.drawable.ic_m_back,()->{screen="history";render();});
+        historyHeader(getString(R.string.history_message_title),()->{screen="history";render();});
+        JSONObject entry=historyDetail==null?new JSONObject():historyDetail;String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
+        String byline=botName+historyTime(entry);label(role.equals("user")?getString(R.string.history_you_byline,byline):byline,12,SECONDARY);String unavailable=getString(R.string.history_message_unavailable);TextView message=label(MessageText.plain(entry.optString("text",unavailable)),16,WHITE);message.setText(rich(entry.optString("text",unavailable)));
+        message.setGravity(Gravity.START);message.setTextIsSelectable(true);message.setContentDescription(getString(R.string.history_full_message_description,who,entry.optString("text")));
+        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="history";render();});
     }
     private boolean historyCurrent(int request,int mine,int route,String id,String binding){
         if(!visible||request!=historyRequest||mine!=epoch||route!=navigation||!(screen.equals("history")||screen.equals("ready")))return false;
@@ -1990,26 +2000,26 @@ public final class MainActivity extends Activity {
      */
     private void report(){
         android.util.DisplayMetrics screenSize=getResources().getDisplayMetrics();int tall=screenSize.heightPixels;
-        TextView scan=label("Scan with your phone",12,WHITE);scan.measure(0,0);
-        ImageView code=new ImageView(this);code.setContentDescription("QR code for a new GitHub issue");
+        TextView scan=label(getString(R.string.qr_scan),12,WHITE);scan.measure(0,0);
+        ImageView code=new ImageView(this);code.setContentDescription(getString(R.string.report_qr_description));
         int size=drawDenseQr(code,ProblemReport.url(this,reportWhere,reportState(),reportByEmail,logId),(int)(Math.min(tall,screenSize.widthPixels)*.70f));
         // The scroll view starts 23 dp down and the body adds 3 dp.
         LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(size,size);at.topMargin=Math.max(0,(tall-size)/2-dp(26)-scan.getMeasuredHeight());at.bottomMargin=Math.max(dp(8),(tall-size)/2-dp(23));
         body.addView(code,at);
-        title("Report a problem");
-        label(reportByEmail?"Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.":"Your phone opens a new GitHub issue with the details filled in. Say what happened, then submit it. GitHub issues are public.",12,SECONDARY);
-        label("It includes your watch model, the app version and a short log of recent loads and calls: times, networks and errors. Nothing from your chats or account.",12,SECONDARY);
-        if(!logId.isEmpty())label("Log ID "+logId+" is in the message, so the developer can find the logs you sent.",12,WHITE);
+        title(getString(R.string.action_report_problem));
+        label(getString(reportByEmail?R.string.report_text_email:R.string.report_text_issue),12,SECONDARY);
+        label(getString(R.string.report_contents),12,SECONDARY);
+        if(!logId.isEmpty())label(getString(R.string.report_log_id,logId),12,WHITE);
         if(LogUpload.available()&&!preview){
-            gap(6);label("Send logs to the developer (Sentry)",13,WHITE);
-            label("Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account or sign-in. Kept up to 30 days.",12,SECONDARY);
-            Button toggle=action("Send logs: "+(sendLogs?"On":"Off"),()->{sendLogs=!sendLogs;logUploadNote="";render();});
-            toggle.setContentDescription("Send logs to the developer through Sentry, "+(sendLogs?"on":"off")+". Off by default. Double-tap to turn "+(sendLogs?"off":"on"));
-            if(sendLogs&&logId.isEmpty()){Button send=action(logUploading?"Sending logs…":"Send logs now",()->sendReportLogs());send.setEnabled(!logUploading);}
+            gap(6);label(getString(R.string.report_send_logs_title),13,WHITE);
+            label(getString(R.string.report_send_logs_text),12,SECONDARY);
+            Button toggle=action(getString(R.string.report_send_logs_toggle,getString(sendLogs?R.string.state_on:R.string.state_off)),()->{sendLogs=!sendLogs;logUploadNote="";render();});
+            toggle.setContentDescription(getString(sendLogs?R.string.report_send_logs_on_description:R.string.report_send_logs_off_description));
+            if(sendLogs&&logId.isEmpty()){Button send=action(getString(logUploading?R.string.report_sending_logs:R.string.report_send_logs_now),()->sendReportLogs());send.setEnabled(!logUploading);}
             if(!logUploadNote.isEmpty())label(logUploadNote,12,0xffff7a72);
         }
-        action(reportByEmail?"Use a GitHub issue instead":"Use email instead",()->{reportByEmail=!reportByEmail;render();});
-        action("Back",()->{screen=reportReturnScreen;render();});
+        action(getString(reportByEmail?R.string.report_use_issue:R.string.report_use_email),()->{reportByEmail=!reportByEmail;render();});
+        action(getString(R.string.action_back),()->{screen=reportReturnScreen;render();});
     }
     /**
      * A long link's code, drawn one pixel per module and scaled by a whole number without smoothing, so
