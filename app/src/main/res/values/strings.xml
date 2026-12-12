@@ -57,6 +57,60 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
 
+    <!-- Words used on several cards and buttons -->
+    <string name="action_send">Send</string>
+    <string name="state_sending">Sending…</string>
+    <string name="state_sent">Sent</string>
+
+    <!-- Review before sending a message -->
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_to">Send to %1$s?</string>
+    <!-- %1$s: who asked, e.g. a caller's name -->
+    <string name="compose_answer">Answer %1$s?</string>
+    <string name="compose_answer_call">Answer the call?</string>
+    <!-- %1$s: the message -->
+    <string name="compose_message_description">Message: %1$s. Edit</string>
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_description">Send to %1$s</string>
+    <string name="compose_send_answer_description">Send your answer</string>
+    <string name="outgoing_resend">Not sent · Tap to send again</string>
+    <string name="outgoing_not_sent">Not sent</string>
+    <string name="outgoing_unconfirmed">Not confirmed · Tap to try again</string>
+    <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
+    <string name="outgoing_description">You: %1$s. %2$s</string>
+    <string name="usage_owner_out">This Bot\'s owner is out of usage.</string>
+
+    <!-- A phone call the Bot is on -->
+    <string name="phone_call_take_over">Take over</string>
+    <!-- %1$s: who the call is with -->
+    <string name="phone_call_take_over_description">Take over the call to %1$s</string>
+    <string name="phone_call_end">End call</string>
+    <string name="phone_call_end_confirm">Tap again to end</string>
+
+    <!-- Questions from a Bot or from a call -->
+    <string name="question_title">Question</string>
+    <string name="question_phone_call">Phone call</string>
+    <string name="question_your_answer">Your answer</string>
+    <string name="question_answer_needed">Answer needed</string>
+    <string name="question_answer_on_phone">Answer on your phone</string>
+    <!-- %1$s: the question -->
+    <string name="question_answer_description">Answer: %1$s</string>
+    <string name="question_skip">Skip</string>
+    <!-- %1$s: the question -->
+    <string name="question_skip_description">Skip: %1$s</string>
+    <string name="question_dismissed">Dismissed</string>
+    <string name="question_dismiss_description">Dismiss question</string>
+    <string name="question_choose_all">Choose all that apply</string>
+    <string name="question_answer_in_chat">Or answer in the chat below</string>
+
+    <!-- Approvals and tasks, not yet supported on the watch -->
+    <string name="approval_title">Needs your approval</string>
+    <string name="approval_unavailable">Approvals aren’t available on this watch yet. Approve them on your phone or desktop.</string>
+    <string name="approval_approve">Approve</string>
+    <string name="approval_deny">Deny</string>
+    <string name="task_title">Needs attention</string>
+    <string name="task_unavailable">Tasks aren’t available on this watch yet.</string>
+
     <!-- Sign-out confirmation -->
     <string name="signout_title">Sign out?</string>
     <string name="signout_text">Remove this watch’s Grok sign-in and local Grok data? Your Bots and chats stay in your Grok account.</string>

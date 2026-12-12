@@ -1010,14 +1010,14 @@ public final class MainActivity extends Activity {
         // Inset further than the card so a long Bot name wraps inside the round edge.
         // An answer to a question from the Bot's phone call goes to whoever asks it, through the Bot.
         String asked=answering==null?"":answering.optString("askedBy");
-        TextView title=label(answering==null?"Send to "+botName+"?":"Answer "+(asked.isEmpty()?"the call":asked)+"?",14,WHITE);title.setTypeface(font(500));title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(side*.06f),0,dp(side*.06f),0);gap(4);
-        TextView card=label(draftMessage,14,Look.onPrimaryContainer);card.setGravity(Gravity.START);card.setPadding(dp(14),dp(10),dp(14),dp(10));card.setBackground(bubbleShape(Look.primaryContainer,true));card.setMaxLines(8);card.setEllipsize(android.text.TextUtils.TruncateAt.END);card.setContentDescription("Message: "+draftMessage+". Edit");
+        TextView title=label(answering==null?getString(R.string.compose_send_to,botName):asked.isEmpty()?getString(R.string.compose_answer_call):getString(R.string.compose_answer,asked),14,WHITE);title.setTypeface(font(500));title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(side*.06f),0,dp(side*.06f),0);gap(4);
+        TextView card=label(draftMessage,14,Look.onPrimaryContainer);card.setGravity(Gravity.START);card.setPadding(dp(14),dp(10),dp(14),dp(10));card.setBackground(bubbleShape(Look.primaryContainer,true));card.setMaxLines(8);card.setEllipsize(android.text.TextUtils.TruncateAt.END);card.setContentDescription(getString(R.string.compose_message_description,draftMessage));
         // Tap the message to edit it: a separate Edit button would sit behind Send on a round screen.
         android.graphics.drawable.Drawable pencil=getDrawable(R.drawable.ic_m_edit).mutate();pencil.setTint(Look.alpha(Look.onPrimaryContainer,.8f));pencil.setBounds(0,0,dp(16),dp(16));
         card.setCompoundDrawablesRelative(null,null,pencil,null);card.setCompoundDrawablePadding(dp(8));card.setPadding(dp(14),dp(10),dp(12),dp(10));
         card.setForeground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Look.alpha(Look.onSurface,.16f)),null,bubbleShape(0xffffffff,true)));card.setClickable(true);card.setEnabled(!messageSending);
         card.setOnClickListener(v->{navigation++;editDraft=draftMessage;screen="compose_edit";render();});
-        Button send=pinnedAction(messageSending?"Sending…":"Send",new SendGlyph(),()->sendDraft());send.setEnabled(!messageSending&&!draftMessage.isEmpty());send.setContentDescription(answering==null?"Send to "+botName:"Send your answer");
+        Button send=pinnedAction(getString(messageSending?R.string.state_sending:R.string.action_send),new SendGlyph(),()->sendDraft());send.setEnabled(!messageSending&&!draftMessage.isEmpty());send.setContentDescription(answering==null?getString(R.string.compose_send_description,botName):getString(R.string.compose_send_answer_description));
         if(!safeError.isEmpty()){gap(6);label(safeError,12,0xffff7a72);}
     }
     /** A big white button pinned above the bottom edge, like Talk, so it can never scroll off the round screen. */
@@ -1096,12 +1096,12 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams bp=(LinearLayout.LayoutParams)bubble.getLayoutParams();bp.topMargin=dp(6);bubble.setLayoutParams(bp);
             boolean out=job.optString("id").equals(answered),resend=state.equals("failed")&&job.optBoolean("resend"),again=state.equals("unknown")||resend;
             // Grok said it never got it: not sent, and only a tap sends it again.
-            String status=out?BotEvents.Waits.USAGE_TITLE:state.equals("sent")?"Sent":resend?"Not sent · Tap to send again":state.equals("failed")?job.optString("notice","Not sent"):state.equals("unknown")?"Not confirmed · Tap to try again":"Sending…";
+            String status=out?BotEvents.Waits.USAGE_TITLE:state.equals("sent")?getString(R.string.state_sent):resend?getString(R.string.outgoing_resend):state.equals("failed")?job.optString("notice",getString(R.string.outgoing_not_sent)):state.equals("unknown")?getString(R.string.outgoing_unconfirmed):getString(R.string.state_sending);
             if(out)usageNotice(usage,body.getChildCount(),true);
             else{TextView line=label(status,11,state.equals("failed")?0xffff7a72:SECONDARY);line.setGravity(Gravity.END);
                 if(again){final String id=job.optString("id");line.setClickable(true);line.setOnClickListener(v->retryMessage(id));}}
             if(again){final String id=job.optString("id");bubble.setOnClickListener(v->retryMessage(id));}
-            bubble.setContentDescription("You: "+text+". "+status);
+            bubble.setContentDescription(getString(R.string.outgoing_description,text,status));
         }
         return !answered.isEmpty();
     }
@@ -1134,7 +1134,7 @@ public final class MainActivity extends Activity {
      */
     private void usageNotice(JSONObject tray,int at,boolean attached){
         boolean teammate=selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true);
-        String detail=teammate?"This Bot's owner is out of usage.":BotEvents.Waits.USAGE_TEXT;
+        String detail=teammate?getString(R.string.usage_owner_out):BotEvents.Waits.USAGE_TEXT;
         if(!teammate){String id=tray.optString("id");long reset=UsageTrays.ALL.resetAt(id);
             if(reset<=0)askReset(id);
             else{String line=UsageTrays.resetLine(reset,System.currentTimeMillis(),java.time.ZoneId.systemDefault(),java.util.Locale.getDefault(),android.text.format.DateFormat.is24HourFormat(this));if(!line.isEmpty())detail+=" "+line+".";}}
@@ -1311,11 +1311,11 @@ public final class MainActivity extends Activity {
             if(line==null){callTimers.put(status,call.optLong("connectedAtMs"));tick();}
             if(ended||!pending.isEmpty())return;
             boolean sending=callsSending.contains(callId);
-            if(PhoneCalls.canTakeOver(call,own)){Button take=action("Take over",()->controlCall(call,true));take.setTextColor(Look.onPrimary);take.setBackground(shape(Look.primary,26));take.setEnabled(!sending&&!preview);
-                take.setContentDescription("Take over the call to "+call.optString("label"));}
+            if(PhoneCalls.canTakeOver(call,own)){Button take=action(getString(R.string.phone_call_take_over),()->controlCall(call,true));take.setTextColor(Look.onPrimary);take.setBackground(shape(Look.primary,26));take.setEnabled(!sending&&!preview);
+                take.setContentDescription(getString(R.string.phone_call_take_over_description,call.optString("label")));}
             // Ending a call can't be undone, and a wrist brushes buttons: the first tap asks for a second (FEATURES-SPEC §3.5).
             if(PhoneCalls.canEnd(call,own)){boolean armed=callId.equals(callArmed);
-                Button end=action(armed?"Tap again to end":"End call",()->endCall(call));end.setTextColor(RED);end.setEnabled(!sending&&!preview);}
+                Button end=action(getString(armed?R.string.phone_call_end_confirm:R.string.phone_call_end),()->endCall(call));end.setTextColor(RED);end.setEnabled(!sending&&!preview);}
             String error=callErrors.containsKey(callId)?callErrors.get(callId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1360,21 +1360,21 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{
-            TextView source=label(open?CallQuestions.asking(question):"Phone call",11,SECONDARY);source.setGravity(Gravity.START);
+            TextView source=label(open?CallQuestions.asking(question):getString(R.string.question_phone_call),11,SECONDARY);source.setGravity(Gravity.START);
             if(!open){
-                TextView done=label((here&&state.equals("sent")?"Sent":CallQuestions.settled(state))+(prompt.isEmpty()?"":" · "+prompt),12,SECONDARY);done.setGravity(Gravity.START);done.setMaxLines(3);done.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                TextView done=label((here&&state.equals("sent")?getString(R.string.state_sent):CallQuestions.settled(state))+(prompt.isEmpty()?"":" · "+prompt),12,SECONDARY);done.setGravity(Gravity.START);done.setMaxLines(3);done.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 String said=question.optString("answer");if(said.isEmpty()&&local!=null)said=local;
-                if(state.equals("sent")&&!said.isEmpty()){gap(4);TextView yours=label("Your answer",11,SECONDARY);yours.setGravity(Gravity.START);
+                if(state.equals("sent")&&!said.isEmpty()){gap(4);TextView yours=label(getString(R.string.question_your_answer),11,SECONDARY);yours.setGravity(Gravity.START);
                     TextView answer=label(said,13,WHITE);answer.setGravity(Gravity.START);answer.setMaxLines(4);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);}
                 return;
             }
-            gap(3);TextView head=label(prompt.isEmpty()?"Answer needed":prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(5);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            gap(3);TextView head=label(prompt.isEmpty()?getString(R.string.question_answer_needed):prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(5);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
             long deadline=question.optLong("deadlineAtMs");
             if(deadline>0){gap(3);TextView left=label(CallQuestions.remaining(deadline,now),12,ORANGE);left.setGravity(Gravity.START);questionTimers.put(left,deadline);tick();}
-            if(!own){gap(4);TextView elsewhere=label("Answer on your phone",11,SECONDARY);elsewhere.setGravity(Gravity.START);}
+            if(!own){gap(4);TextView elsewhere=label(getString(R.string.question_answer_on_phone),11,SECONDARY);elsewhere.setGravity(Gravity.START);}
             else{boolean sending=questionsSending.contains(entryId);
-                Button send=action(sending?"Sending…":"Send",()->writeAnswer(question));send.setTextColor(Look.onPrimary);send.setBackground(shape(Look.primary,26));send.setEnabled(!sending&&!preview);send.setContentDescription("Answer: "+prompt);
-                Button skip=action("Skip",()->answerQuestion(question,null));skip.setEnabled(!sending&&!preview);skip.setContentDescription("Skip: "+prompt);}
+                Button send=action(getString(sending?R.string.state_sending:R.string.action_send),()->writeAnswer(question));send.setTextColor(Look.onPrimary);send.setBackground(shape(Look.primary,26));send.setEnabled(!sending&&!preview);send.setContentDescription(getString(R.string.question_answer_description,prompt));
+                Button skip=action(getString(R.string.question_skip),()->answerQuestion(question,null));skip.setEnabled(!sending&&!preview);skip.setContentDescription(getString(R.string.question_skip_description,prompt));}
             String error=questionErrors.containsKey(entryId)?questionErrors.get(entryId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1425,7 +1425,7 @@ public final class MainActivity extends Activity {
         if(state.equals("open")&&mine!=null)state="answered";else if(state.equals("open")&&widgetsDismissed.contains(entryId))state="dismissed";
         // Answered with the answer as your own chat message: the question is the Bot's bubble, as in the official chat.
         if(state.equals("echoed")){chatBubble(row);return;}
-        if(prompt.isEmpty())prompt="Question";
+        if(prompt.isEmpty())prompt=getString(R.string.question_title);
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(state.equals("open")?10:8));card.setBackground(shape(CARD,14));card.setTag("widget");
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
@@ -1434,21 +1434,21 @@ public final class MainActivity extends Activity {
             if(!state.equals("open")){
                 TextView asked=label(prompt,12,SECONDARY);asked.setGravity(Gravity.START);asked.setMaxLines(3);asked.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 if(state.equals("answered")){TextView answer=label(Widgets.answerText(widget,widget.has("answer")?widget.optString("answer"):mine),13,WHITE);answer.setGravity(Gravity.START);answer.setMaxLines(4);answer.setEllipsize(android.text.TextUtils.TruncateAt.END);}
-                else{TextView gone=label("Dismissed",11,SECONDARY);gone.setGravity(Gravity.START);}
-                if(sending){TextView wait=label("Sending…",11,SECONDARY);wait.setGravity(Gravity.START);}
+                else{TextView gone=label(getString(R.string.question_dismissed),11,SECONDARY);gone.setGravity(Gravity.START);}
+                if(sending){TextView wait=label(getString(R.string.state_sending),11,SECONDARY);wait.setGravity(Gravity.START);}
                 return;
             }
             boolean own=!(selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true)),answerable=own&&Widgets.answerable(widget);
             LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.TOP);
             TextView head=text(prompt,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);head.setMaxLines(6);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(head,new LinearLayout.LayoutParams(0,-2,1));
-            if(own){Button close=button("✕",()->answerWidget(widget,null));close.setContentDescription("Dismiss question");close.setTextColor(SECONDARY);close.setBackground(shape(Color.TRANSPARENT,0));
+            if(own){Button close=button("✕",()->answerWidget(widget,null));close.setContentDescription(getString(R.string.question_dismiss_description));close.setTextColor(SECONDARY);close.setBackground(shape(Color.TRANSPARENT,0));
                 close.setPadding(0,0,0,0);close.setEnabled(!sending&&!preview);top.addView(close,new LinearLayout.LayoutParams(dp(32),dp(32)));}
             body.addView(top,new LinearLayout.LayoutParams(-1,-2));
             String help=widget.optString("helpText");if(!help.isEmpty()){gap(2);TextView helping=label(help,11,SECONDARY);helping.setGravity(Gravity.START);helping.setMaxLines(3);helping.setEllipsize(android.text.TextUtils.TruncateAt.END);}
-            if(!answerable){if(!widget.optBoolean("allowCustom")||!own||widget.optBoolean("special")){gap(4);TextView elsewhere=label("Answer on your phone",11,SECONDARY);elsewhere.setGravity(Gravity.START);}}
+            if(!answerable){if(!widget.optBoolean("allowCustom")||!own||widget.optBoolean("special")){gap(4);TextView elsewhere=label(getString(R.string.question_answer_on_phone),11,SECONDARY);elsewhere.setGravity(Gravity.START);}}
             else{boolean multi=widget.optBoolean("multiSelect");java.util.Set<Integer> picks=widgetPicks.containsKey(entryId)?widgetPicks.get(entryId):new java.util.HashSet<>();
-                if(multi){gap(2);TextView all=label("Choose all that apply",11,SECONDARY);all.setGravity(Gravity.START);}
+                if(multi){gap(2);TextView all=label(getString(R.string.question_choose_all),11,SECONDARY);all.setGravity(Gravity.START);}
                 JSONArray options=widget.optJSONArray("options");
                 for(int i=0;i<options.length();i++){JSONObject option=options.optJSONObject(i);final int index=i;boolean picked=multi&&picks.contains(i);String label=option.optString("label"),caption=option.optString("description");
                     Button choice=action((picked?"✓ ":"")+label,()->{if(multi)togglePick(entryId,index);else answerWidget(widget,option.optString("value"));});
@@ -1458,9 +1458,9 @@ public final class MainActivity extends Activity {
                     choice.setEnabled(!sending&&!preview);choice.setContentDescription(label+(caption.isEmpty()?"":", "+caption)+(multi?(picked?", selected":", not selected"):""));
                     if(!caption.isEmpty()){gap(2);TextView under=label(caption,11,SECONDARY);under.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
                 }
-                if(multi){Button done=action(sending?"Sending…":"Done",()->answerWidget(widget,Widgets.joinPicked(widget,picks)));done.setTextColor(Look.onPrimary);done.setBackground(shape(Look.primary,26));done.setEnabled(!picks.isEmpty()&&!sending&&!preview);}
+                if(multi){Button done=action(getString(sending?R.string.state_sending:R.string.action_done),()->answerWidget(widget,Widgets.joinPicked(widget,picks)));done.setTextColor(Look.onPrimary);done.setBackground(shape(Look.primary,26));done.setEnabled(!picks.isEmpty()&&!sending&&!preview);}
             }
-            if(widget.optBoolean("allowCustom")){gap(4);TextView custom=label("Or answer in the chat below",11,SECONDARY);custom.setGravity(Gravity.START);}
+            if(widget.optBoolean("allowCustom")){gap(4);TextView custom=label(getString(R.string.question_answer_in_chat),11,SECONDARY);custom.setGravity(Gravity.START);}
             String error=widgetErrors.containsKey(entryId)?widgetErrors.get(entryId):"";
             if(!error.isEmpty()){gap(4);TextView problem=label(error,11,0xffff7a72);problem.setGravity(Gravity.START);}
         }finally{body=outer;}
@@ -1493,7 +1493,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{TextView head=label(botName+" wants to use your phone",13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
-            gap(3);TextView where=label("Answer on your phone",11,SECONDARY);where.setGravity(Gravity.START);}
+            gap(3);TextView where=label(getString(R.string.question_answer_on_phone),11,SECONDARY);where.setGravity(Gravity.START);}
         finally{body=outer;}
     }
     /** Marks the Bot's chat read on open (and when a reply arrives), as the official apps do. */
@@ -2116,11 +2116,11 @@ public final class MainActivity extends Activity {
         if(signOutFailed){safeError=getString(R.string.signout_failed);screen="account_error";render();}
         else{screen="welcome";render();loadAccount();}
     }
-    private void approval(){title("Needs your approval");label(preview?"Demo request · calendar change":"Approvals aren’t available on this watch yet. Approve them on your phone or desktop.",14,SECONDARY);
-        if(preview){action("Approve",()->{goHome();feedback("Demo only · no action sent");});action("Deny",()->{goHome();feedback("Demo dismissed");});}
-        else action("Back",()->goHome());}
-    private void task(){label("Async tasks · Subagent",12,SECONDARY);title("Needs attention");label(preview?"Demo task · a calendar change needs review":"Tasks aren’t available on this watch yet.",14,SECONDARY);
-        if(preview)action("Review request",()->setPreviewScreen("approval"));action("Chats",()->{screen="recent";render();});action("Back",()->goHome());}
+    private void approval(){title(getString(R.string.approval_title));label(preview?"Demo request · calendar change":getString(R.string.approval_unavailable),14,SECONDARY);
+        if(preview){action(getString(R.string.approval_approve),()->{goHome();feedback("Demo only · no action sent");});action(getString(R.string.approval_deny),()->{goHome();feedback("Demo dismissed");});}
+        else action(getString(R.string.action_back),()->goHome());}
+    private void task(){label("Async tasks · Subagent",12,SECONDARY);title(getString(R.string.task_title));label(preview?"Demo task · a calendar change needs review":getString(R.string.task_unavailable),14,SECONDARY);
+        if(preview)action("Review request",()->setPreviewScreen("approval"));action(getString(R.string.recent_title),()->{screen="recent";render();});action(getString(R.string.action_back),()->goHome());}
     private void talk(){if(botSelectionPending)return;if(historyStaging()){render();return;}if(!preview&&VoiceService.snapshot().active){renderVoice();return;}transcript.clear();transcriptLast="";micTicked=false;if(preview){demo();return;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             clearPendingTalk();pendingTalkIdentity=currentConversationIdentity();pendingTalkAt=android.os.SystemClock.elapsedRealtime();pendingTalkNavigation=navigation;awaitingMicrophonePermission=true;
