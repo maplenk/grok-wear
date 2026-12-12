@@ -20,8 +20,8 @@ android {
         applicationId 'si.zya.grokwear'
         minSdk 30
         targetSdk 36
-        versionCode 47
-        versionName '0.8.0'
+        versionCode 48
+        versionName '0.8.1'
         buildConfigField 'String', 'SENTRY_DSN', "\"${sentryDsn}\""
         // On-device tests run on an emulator only (ANDROID_SERIAL), never a personal watch.
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
