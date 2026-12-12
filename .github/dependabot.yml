@@ -1,5 +1,5 @@
-# Keeps the CI's pinned actions current, security fixes included. Dependabot updates the commit SHA
-# and the version comment together, and groups everything into one pull request a month.
+# Keeps the CI's pinned actions and the app's Gradle dependencies current, security fixes included.
+# For actions, Dependabot updates the commit SHA and the version comment together, in one pull request a month.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,3 +9,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The app's libraries and the Android Gradle plugin. Minor and patch updates share one pull request
+  # a month; a major update (OkHttp 5, AGP 9) gets its own, since it can need code changes.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      gradle-minor-and-patch:
+        update-types: [minor, patch]
