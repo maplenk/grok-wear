@@ -38,7 +38,7 @@ public final class GrokTileService extends TileService {
     private static final String MIC="mic",RESOURCES="1";
     // Pinned Bots past this are left to the app: a round tile fits two chips beside the Talk one.
     static final int MAX_PINNED=2;static final int NAME_MAX=40,PINNED_SHORT=11;
-    private static final int BLUE=0xff006ceb,CHIP=0xff2c2c2e,WHITE=0xffffffff,SECONDARY=0xff8d8d93;
+    private static final int INK=0xff101012,CHIP=0xff202022,WHITE=0xffffffff,SECONDARY=0xff8d8d93;
     private static final ExecutorService READ=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-tile");t.setDaemon(true);return t;});
 
     /** The app's roster or pins changed: redraw the Tile if it's on the watch. */
@@ -90,7 +90,7 @@ public final class GrokTileService extends TileService {
     }
 
     static LayoutElementBuilders.LayoutElement layout(Context context,DeviceParameters device,JSONObject picked)throws Exception{
-        Colors colors=new Colors(BLUE,WHITE,CHIP,WHITE);
+        Colors colors=new Colors(WHITE,INK,CHIP,WHITE);
         ChipColors primary=ChipColors.primaryChipColors(colors),secondary=ChipColors.secondaryChipColors(colors);
         JSONObject main=picked.optJSONObject("primary");JSONArray pinned=picked.getJSONArray("pinned");
         LayoutElementBuilders.Column.Builder column=new LayoutElementBuilders.Column.Builder().setWidth(DimensionBuilders.expand());

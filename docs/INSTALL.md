@@ -1,6 +1,6 @@
 # Install Grok Wear on your watch
 
-## TL;DR
+## Quick install
 
 1. On the watch, turn on **ADB debugging** and **Wireless debugging** (in Developer options).
 2. From a computer on the same Wi-Fi: `adb pair <ip>:<pairing-port>`, then `adb connect <ip>:<port>`.
@@ -45,9 +45,13 @@ adb install -r --no-streaming app-release.apk
 
 ## 5. Start using it
 
+<img src="media/screenshot-welcome.png" width="220" alt="Grok Wear sign-in screen">
+
 1. Open **Grok Wear** on the watch and tap **Sign in**.
 2. Scan the QR code with your phone and approve the sign-in in your browser.
 3. Choose a Bot and tap **Talk**. Allow microphone access the first time.
+
+See the [user guide](GUIDE.md) for pinned Bots, reply alerts and watch shortcuts.
 
 When you're done, turn **Wireless debugging** off again. It drains the battery.
 
