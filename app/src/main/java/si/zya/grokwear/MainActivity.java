@@ -29,7 +29,7 @@ public final class MainActivity extends Activity {
     // Material 3 roles, refreshed from Look at each draw (the watch's palette can change): text, quiet text, containers, accent.
     private static int WHITE=0xffffffff,SECONDARY=0xff8d8d93,SURFACE=0xff1e1e1e,BLUE=0xff006ceb,GLASS=0xff2c2c2e,CARD=0xff202020,RED=0xffe5484d,CARD_ROW=0xff1c1c1e;
     private static final int GREEN=0xff6dd58c,ORANGE=0xffffb340,END=0xffe46962,END_ICON=0xff410e0b;
-    private void palette(){Look.load(this,preview);WHITE=Look.onSurface;SECONDARY=Look.onSurfaceVariant;SURFACE=Look.surfaceLow;BLUE=Look.primaryDim;GLASS=Look.surface;CARD=Look.surface;CARD_ROW=Look.surface;RED=Look.error;}
+    private void palette(){Look.load(this,preview);WHITE=Look.onSurface;SECONDARY=Look.onSurfaceVariant;SURFACE=Look.surfaceLow;BLUE=Look.primaryDim;GLASS=Look.surface;CARD=Look.surface;CARD_ROW=Look.dynamic?Look.surface:Look.BACKGROUND;RED=Look.error;}
     private final Handler main=new Handler(Looper.getMainLooper());
     // Debug preview only: a demo reply alert outlives the activity, as ReplyAlertService does for real sends.
     private static final Handler PREVIEW_ALERT=new Handler(Looper.getMainLooper());
@@ -553,10 +553,24 @@ public final class MainActivity extends Activity {
         return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Look.alpha(Look.onSurface,.16f)),shape,null);
     }
     private void welcome(){boolean large=getResources().getConfiguration().fontScale>1.2f;
-        BotAvatarView face=new BotAvatarView(this);face.setPreview(true);face.setBotName("Grok Wear");face.state("ready",Look.primary,0);face.running(visible);avatars.add(face);face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);body.addView(face,new LinearLayout.LayoutParams(dp(52),dp(52)));gap(2);
+        LinearLayout group=new LinearLayout(this);
+        group.setGravity(Gravity.CENTER);
+        for(String name:new String[]{"Inbox Bot","Grok Wear","Notes Bot"}){
+            BotAvatarView face=new BotAvatarView(this);
+            face.setPreview(true);
+            face.setBotName(name);
+            face.state("ready",Look.primary,0);
+            face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            boolean centre=name.equals("Grok Wear");
+            if(centre){face.running(visible);avatars.add(face);}
+            int size=dp(centre?52:32);
+            group.addView(face,new LinearLayout.LayoutParams(size,size));
+        }
+        body.addView(group,new LinearLayout.LayoutParams(-1,dp(52)));
+        gap(2);
         TextView welcomeTitle=label("Grok Wear",large?18:Look.DISPLAY_S,WHITE);welcomeTitle.setTypeface(font(600),Typeface.NORMAL);welcomeTitle.setAccessibilityHeading(true);gap(2);
         label(getString(R.string.welcome_tagline),Look.BODY_M,SECONDARY);gap(12);
-        gap(30);label(getString(preview?R.string.welcome_preview:R.string.welcome_own_account),Look.BODY_S,SECONDARY);gap(4);label(getString(R.string.welcome_unofficial),Look.BODY_S,SECONDARY);
+        gap(66);label(getString(preview?R.string.welcome_preview:R.string.welcome_own_account),Look.BODY_S,SECONDARY);gap(4);label(getString(R.string.welcome_unofficial),Look.BODY_S,SECONDARY);
         String signIn=getString(R.string.action_sign_in);Button connect=pinnedAction(signIn,null,()->beginLogin());iconize(connect,R.drawable.ic_m_login,Look.onPrimary);centreIcon(connect,signIn);
         body.setPadding(body.getPaddingLeft(),dp(34),body.getPaddingRight(),body.getPaddingBottom());
     }
@@ -674,7 +688,7 @@ public final class MainActivity extends Activity {
         // Avatar with a green dot while the Bot is working, like the live status in Grok Bot's watch views.
         FrameLayout avatar=new FrameLayout(this);BotAvatarView face=new BotAvatarView(this);applyAvatar(face,name,metadata);face.state("ready",BLUE,0);face.running(visible);avatars.add(face);avatar.addView(face,new FrameLayout.LayoutParams(dp(34),dp(34)));
         if(working)avatar.addView(statusDot(GREEN,CARD_ROW),dotAt(10,24,24));row.addView(avatar,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView nameLabel=text(name,Look.LABEL_M,WHITE);nameLabel.setTypeface(font(500));nameLabel.setTag("bot_name");nameLabel.setSingleLine(true);nameLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);nameLabel.setGravity(Gravity.START);names.addView(nameLabel,new LinearLayout.LayoutParams(-1,-2));
+        TextView nameLabel=text(name,Look.LABEL_M,WHITE);nameLabel.setTypeface(font(hasUnread?700:500));nameLabel.setTag("bot_name");nameLabel.setSingleLine(true);nameLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);nameLabel.setGravity(Gravity.START);names.addView(nameLabel,new LinearLayout.LayoutParams(-1,-2));
         // Second line: "Needs you" while the Bot waits for you, "Working…" while busy, else the latest message, else the Bot's role.
         String previewText=metadata==null?"":metadata.optString("lastMessagePreview",""),role=metadata==null?"":metadata.optString("title","");
         String second=working?"Working…":!previewText.isEmpty()?MessageText.plain(previewText):role;
@@ -910,8 +924,8 @@ public final class MainActivity extends Activity {
             long now=System.currentTimeMillis();historyEntries.put(new JSONObject().put("id","demo-user").put("role","user").put("text",chat[0]).put("atMs",now-3600_000L));
             historyEntries.put(new JSONObject().put("id","demo-bot").put("role","assistant").put("text",chat[1]).put("atMs",now-3540_000L));}catch(Exception ignored){}
         screen="ready";render();}
-    private static String previewDraft(String bot){return bot.equals("Travel Bot")?"Find the cheapest flight to Tokyo next week":"Use three sentences to introduce yourself";}
-    private static String previewReply(String bot){return bot.equals("Travel Bot")?"Cheapest next week: **Thu Oct 29, NT$3,430**, the lowest this month. Want me to hold a seat?":"Hi! I'm your Bot. Ask me anything from your watch and I'll take care of it.";}
+    private static String previewDraft(String bot){if(bot.equals("Notes Bot"))return "Next meeting?";return bot.equals("Travel Bot")?"Find the cheapest flight to Tokyo next week":"Use three sentences to introduce yourself";}
+    private static String previewReply(String bot){if(bot.equals("Notes Bot"))return "Design review at **10 AM**.";return bot.equals("Travel Bot")?"Cheapest next week: **Thu Oct 29, NT$3,430**, the lowest this month. Want me to hold a seat?":"Hi! I'm your Bot. Ask me anything from your watch and I'll take care of it.";}
     private int accent(){try{if(avatarTheme==null){try(java.io.InputStream input=getAssets().open("bot-avatar.json")){java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] block=new byte[4096];int count;while((count=input.read(block))!=-1){bytes.write(block,0,count);}avatarTheme=new JSONObject(bytes.toString("UTF-8")).getJSONObject("themeColors");}}String token=preview?BotAvatarView.previewLook(botName)[1]:selectedMetadata.optString("avatarColor","");JSONObject theme=avatarTheme.optJSONObject(token);return theme==null?WHITE:Color.parseColor(theme.getString("dark"));}catch(Exception ignored){return WHITE;}}
     private String currentConversationIdentity(){String id=selectedMetadata.optString("id","");if(id.isEmpty()||botsAccountBinding.isEmpty())return "";return new JSONArray().put(botsAccountBinding).put(id).put(selectedMetadata.optBoolean("viewerIsOwner",true)?"":selectedMetadata.optString("viewerSessionId","")).toString();}
     private boolean hasCurrentReceipt(){return !receiptIdentity.isEmpty()&&receiptIdentity.equals(currentConversationIdentity());}
@@ -969,7 +983,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.gravity=mine?Gravity.END:Gravity.START;bp.topMargin=dp(6);bubble.setLayoutParams(bp);
     }
     /** A chat bubble: round corners, with the one nearest its sender tighter, like a speech bubble's tail. */
-    private GradientDrawable bubbleShape(int color,boolean mine){GradientDrawable d=new GradientDrawable();d.setColor(color);float r=dp(18),t=dp(6);
+    private GradientDrawable bubbleShape(int color,boolean mine){GradientDrawable d=new GradientDrawable();d.setColor(color);float r=dp(13),t=dp(5);
         d.setCornerRadii(mine?new float[]{r,r,r,r,t,t,r,r}:new float[]{r,r,r,r,r,r,t,t});return d;}
     /** A list's header, as Wear's ListHeader: centred, title-small, quieter than the screen title. */
     private void listHeader(String name){TextView h=label(name,Look.TITLE_S,SECONDARY);h.setTypeface(font(500));h.setAccessibilityHeading(true);h.setSingleLine(true);h.setEllipsize(android.text.TextUtils.TruncateAt.END);h.setPadding(0,dp(10),0,dp(4));}
@@ -1092,7 +1106,7 @@ public final class MainActivity extends Activity {
         long now=System.currentTimeMillis();String answered=usage==null?"":answeredBy(usage,now);
         for(int i=0;i<botMessages.length();i++){JSONObject job=botMessages.optJSONObject(i);if(job==null||!outgoing(job,now))continue;
             String state=job.optString("state"),text=job.optString("text");
-            TextView bubble=label(text,14,WHITE);bubble.setGravity(Gravity.START);bubble.setPadding(dp(10),dp(8),dp(10),dp(8));bubble.setBackground(shape(userBubble(),14));
+            TextView bubble=label(text,14,Look.onPrimaryContainer);bubble.setGravity(Gravity.START);bubble.setPadding(dp(10),dp(8),dp(10),dp(8));bubble.setBackground(shape(userBubble(),14));
             LinearLayout.LayoutParams bp=(LinearLayout.LayoutParams)bubble.getLayoutParams();bp.topMargin=dp(6);bubble.setLayoutParams(bp);
             boolean out=job.optString("id").equals(answered),resend=state.equals("failed")&&job.optBoolean("resend"),again=state.equals("unknown")||resend;
             // Grok said it never got it: not sent, and only a tap sends it again.

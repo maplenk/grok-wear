@@ -40,7 +40,7 @@
     <string name="settings_assistant_button_off">Off. Turn on to hold the assistant button (the crown on Pixel Watch) to call %1$s</string>
     <string name="settings_watch_colors">Watch colors</string>
     <string name="settings_watch_colors_on">Matches your watch face</string>
-    <string name="settings_watch_colors_off">Grok Wear’s own blue</string>
+    <string name="settings_watch_colors_off">Black and white</string>
 
     <!-- Choosing the Bot a watch-face complication calls, in the watch face editor -->
     <string name="complication_setup_title">Call which Bot?</string>

@@ -4,8 +4,8 @@ import android.content.Context;
 import android.os.Build;
 
 /**
- * The app's Material 3 colours for Wear OS: the watch's own dynamic palette where Wear OS gives one (Wear OS 6, API 36+,
- * from the watch face), else Wear's baseline dark scheme. Read once per screen draw, so a palette change or the
+ * The app's Material 3 colours for Wear OS: the watch's own dynamic palette when enabled (Wear OS 6, API 36+,
+ * from the watch face), else Grok Wear's dark scheme. Read once per screen draw, so a palette change or the
  * Settings switch shows on the next screen.
  */
 final class Look {
@@ -18,17 +18,17 @@ final class Look {
     static boolean dynamic;
     static{baseline();}
 
-    /** Wear OS's baseline dark scheme (Material 3 for Wear). */
+    /** Neutral controls leave colour to Bot identities and live status. */
     static void baseline(){
         dynamic=false;
-        primary=0xffd3e3fd;primaryDim=0xffa8c7fa;onPrimary=0xff041e49;primaryContainer=0xff0842a0;onPrimaryContainer=0xffd3e3fd;
-        secondary=0xffc2e7ff;secondaryContainer=0xff004a77;onSecondaryContainer=0xffc2e7ff;
+        primary=0xfffafafa;primaryDim=0xffdedee2;onPrimary=0xff101012;primaryContainer=0xff414146;onPrimaryContainer=0xfffafafa;
+        secondary=0xffe8e8ea;secondaryContainer=0xff323236;onSecondaryContainer=0xffe8e8ea;
         tertiary=0xffc4eed0;tertiaryContainer=0xff0f5223;onTertiaryContainer=0xffc4eed0;
-        surfaceLow=0xff1b1b1b;surface=0xff252626;surfaceHigh=0xff303232;onSurface=0xffe3e3e3;onSurfaceVariant=0xffc4c7c5;outline=0xff8e918f;outlineVariant=0xff444746;
+        surfaceLow=0xff111113;surface=0xff202022;surfaceHigh=0xff303033;onSurface=0xfffafafa;onSurfaceVariant=0xffb4b4ba;outline=0xff919197;outlineVariant=0xff414144;
         error=0xfff2b8b5;onError=0xff601410;errorContainer=0xff8c1d18;onErrorContainer=0xfff9dedc;
     }
 
-    static boolean watchColors(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("watch_colors",true);}catch(RuntimeException unavailable){return true;}}
+    static boolean watchColors(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("watch_colors",false);}catch(RuntimeException unavailable){return false;}}
     static void setWatchColors(Context context,boolean on){try{context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).edit().putBoolean("watch_colors",on).apply();}catch(RuntimeException ignored){}}
     /** Dynamic colour exists on phones from API 31, but Wear OS only fills it from the watch face from Wear OS 6. */
     static boolean dynamicAvailable(){return Build.VERSION.SDK_INT>=36;}
