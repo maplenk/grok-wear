@@ -20,9 +20,15 @@ The biggest risks are about policy, not code, and they fall on the developer acc
    - **The alternative:** let Google generate a new key. Then a Play install and a GitHub install can't update each other.
    - The key choice can only be changed before the first open-testing or Production release.
    - Either way, Play builds are uploaded with a separate upload key. It's kept with the release key, never in GitHub or CI.
-5. **How Play's reviewers get in.** The app does nothing without a Grok sign-in, and Play asks for a way in for apps like this. The options:
-   - give the reviewers a Grok account to use;
-   - add a demo to release builds. Debug builds already have one (`ui_preview`), with synthetic Bots and a demo call.
+5. **How Google's reviewers get in.** Before Play publishes an app, Google's reviewers install it and check it. Grok Wear does nothing without a Grok sign-in, so Play requires us to give them sign-in details in Play Console. Play's rules for those details:
+   - They must work at all times, be reusable, and work from any country.
+   - If sign-in normally needs a one-time code or 2-step verification, we give reviewers credentials that skip it.
+   - For apps that sign in through another service, we still supply the account, with step-by-step instructions.
+   - Play's page doesn't offer reviewers signing up themselves, a demo mode, or a video as a substitute. It does accept a ready-made demo account.
+
+   So we need **a Grok account made only for Google's reviewers**: nothing private in it, and a sign-in that needs no code. The instructions would be: install Grok on a phone, sign in with this account, open Grok Wear on the watch, and scan its QR code. Play asks for a static URL when the sign-in details themselves are a QR code; ours is made fresh on the watch each time, so written steps fit instead.
+
+   Demo mode (`ui_preview`, debug builds only) stays useful for store screenshots, but it isn't a way in for reviewers.
 6. **The package name** stays `si.zya.grokwear`. It can't change on Play once published, and keeping it lets GitHub installs update to Play builds, and back, when the key is shared.
 
 ## 2. What Play asks of a Wear OS app
@@ -39,7 +45,7 @@ The biggest risks are about policy, not code, and they fall on the developer acc
 - A privacy policy URL. [PRIVACY.md](../PRIVACY.md) is a starting point.
 
 **App content forms**
-- Data safety, app access (see decision 5), ads (none), content rating and target audience.
+- Data safety, sign-in details for reviewers (see decision 5), ads (none), content rating and target audience.
 - **Foreground service declarations,** each with a short video of a person starting the feature:
   - `microphone|mediaPlayback` (`VoiceService`): a call, started by the user.
   - `dataSync` (`ReplyAlertService`): waits up to ten minutes for a Bot's reply after you send a message. It's started by the user, but whether it fits one of Play's accepted `dataSync` uses needs checking. If not, it may need another type or a user-initiated data transfer job.
@@ -55,10 +61,9 @@ The biggest risks are about policy, not code, and they fall on the developer acc
 2. **Build changes,** each its own PR:
    - **An app bundle.** `bundleRelease`, signed with the upload key, from a new `release.sh play` step. The GitHub APK flow stays as it is.
    - **No GitHub update check on Play installs**, and its Settings switch hidden there.
-   - **A reviewers' way in,** if decision 5 picks a release demo.
    - **The new name,** if decision 1 changes it: `app_name`, the Tile, the complication, and the README.
 3. **Listing assets** in `docs/play/`: the listing text, screenshots from demo mode, the feature graphic, and draft answers for data safety and the foreground-service forms, all reviewed in a PR before they go into Play Console.
-4. **Play Console setup,** done by the maintainer: create the app, set up Play App Signing, fill in the forms, and upload the AAB to internal testing first.
+4. **Play Console setup,** done by the maintainer: create the app, set up Play App Signing, fill in the forms (including the reviewer account's sign-in details), and upload the AAB to internal testing first.
 5. **Closed test** (personal account only): 12 or more testers with Wear OS watches and Grok accounts, opted in for 14 days in a row, then the request for Production.
 6. **Production.** After that, each release goes to GitHub and Play with the same version code, built from the same commit.
 
@@ -69,6 +74,8 @@ The biggest risks are about policy, not code, and they fall on the developer acc
 - Where do 12 closed testers come from? Each needs a Wear OS watch and a Grok account.
 - Should the store listing be translated, now that most of the app's text is in `strings.xml` (#3)?
 - Does `ReplyAlertService` fit a Play `dataSync` use case, or does it need another approach?
+- Can a Grok account sign in with just an email and password, with no emailed code? If not, how would reviewers get past the code?
+- Does Grok Bot need a paid Grok plan? If so, the reviewer account needs one too.
 
 ## Sources
 
@@ -78,6 +85,8 @@ The biggest risks are about policy, not code, and they fall on the developer acc
 - [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality)
 - [Add preview assets to showcase your app](https://support.google.com/googleplay/android-developer/answer/9866151)
 - [Use Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+- [Prepare your app for review](https://support.google.com/googleplay/android-developer/answer/9859455)
+- [Requirements for providing sign in details for review](https://support.google.com/googleplay/android-developer/answer/15748846)
 - [Impersonation](https://support.google.com/googleplay/android-developer/answer/9888374)
 - [Developer Program Policy](https://support.google.com/googleplay/android-developer/answer/14906471)
 - [Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646)
