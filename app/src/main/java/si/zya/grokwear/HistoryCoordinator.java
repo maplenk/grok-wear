@@ -196,6 +196,8 @@ final class HistoryCoordinator {
     }
     private static JSONObject row(String id,JSONObject original,String role,String text,long at,String source,String call)throws Exception {
         JSONObject row=new JSONObject().put("id",id).put("role",role).put("text",text.length()>MAX_TEXT?text.substring(0,MAX_TEXT):text).put("atMs",Math.max(0,at)).put("source",source);
+        String nonce=original.optString("clientNonce","");
+        if("user".equals(role)&&!nonce.isEmpty()&&nonce.length()<=256)row.put("clientNonce",nonce);
         Long seq=cursor(original.opt("seq"));if(seq!=null)row.put("seq",seq);if(!call.isEmpty())row.put("callId",call);return row;
     }
     JSONObject stage(Context context,JSONObject input)throws Exception {

@@ -41,7 +41,7 @@ final class UpdateCheck {
         try{return Integer.parseInt(parts[i].replaceAll("[^0-9].*$",""));}catch(NumberFormatException unreadable){return -1;}
     }
     /** The release version if it is newer than current, else "". */
-    static String newer(String latest,String current){String v=versionOf(latest);return !v.isEmpty()&&compare(v,current)>0?v:"";}
+    static String newer(String latest,String current){String v=versionOf(latest);return !v.isEmpty()&&compare(v,current==null?null:current.replaceFirst("-pw$",""))>0?v:"";}
     /** Whether a day has passed since the last answer (or the clock went back). */
     static boolean due(long last,long now){return last<=0||now<last||now-last>=DAY_MS;}
     /** The release page for a version, where its download and notes are. */

@@ -131,11 +131,18 @@ public final class VoiceService extends Service {
         PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);KeyguardManager keyguard=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
         if(!power.isInteractive()||keyguard.isKeyguardLocked()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){finish("Ready","Tap Voice chat again while the watch is unlocked.");return START_NOT_STICKY;}
         running=true;callHistoryEpoch=historyEpoch;long mine=++generation;talkElapsed=SystemClock.elapsedRealtime();lineDown=false;leaseMs=-1;planMs=-1;mintMs=-1;dialMs=-1;listeningMs=-1;state="Connecting";caption="";speaker="";error="";muted=false;responseIdle=true;drained=true;ending=false;endReady=false;
-        liveStartedAt=0;finishedElapsed=0;callDeadlineElapsed=SystemClock.elapsedRealtime()+300000;syncStatus="Connecting voice";callAccount=null;callContext=null;
+        android.util.Log.i(MicSource.TAG,"keep_screen_on="+MicSource.keepScreenOn(this));liveStartedAt=0;finishedElapsed=0;callDeadlineElapsed=SystemClock.elapsedRealtime()+300000;syncStatus="Connecting voice";callAccount=null;callContext=null;
         try{Notification notification=notification();startForeground(NOTIFICATION,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE|ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"grokwear:voice");wake.setReferenceCounted(false);wake.acquire(310000);
+            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"grokwear:voice");wake.setReferenceCounted(false);wake.acquire(370000);
         }catch(RuntimeException refused){finish("Ready","Watch could not keep this voice call in the foreground.");return START_NOT_STICKY;}
-        emit();main.postDelayed(()->{if(valid(mine))finish("Call ended","Voice call reached its five-minute limit.");},Math.max(0,callDeadlineElapsed-SystemClock.elapsedRealtime()));
+        emit();main.postDelayed(()->{
+            if(!valid(mine))return;
+            if(session==null||drained&&responseIdle){finish("Call ended","Voice call reached its five-minute limit.");return;}
+            // The microphone stops at the deadline even if the final reply is still playing.
+            muted=true;ending=true;if(audio!=null)audio.mute(true);
+            session.finishAtLimit();
+            main.postDelayed(()->{if(valid(mine))finish("Call ended","Voice call reached its five-minute limit.");},60_000);
+        },Math.max(0,callDeadlineElapsed-SystemClock.elapsedRealtime()));
         watchNetwork(mine);replyText="";replyStartFrame=0;
         NativeVoiceSession.prewarm();
         VoiceStartup pipeline=new VoiceStartup();startup=pipeline;
@@ -182,6 +189,12 @@ public final class VoiceService extends Service {
                     public void onCaption(String who,String text){post(mine,()->{speaker=who;caption=text;
                         // A new question retires the previous answer; the Bot's text is mapped to playback below.
                         replyText="You".equals(who)?"":text;lastSpoken="";if("You".equals(who))paceFirst="";emit();});}
+                    public double heardFraction(){
+                        NativeAudio current=audio;
+                        if(current==null||drained)return 0;
+                        long start=replyStartFrame,total=current.queuedFrames()-start;
+                        return total<=0?0:Math.min(1.0,Math.max(0,current.playedFrames()-start)/(double)total);
+                    }
                     public boolean hasUnheardReplyAudio(){return valid(mine)&&!drained;}
                     public void onPlaybackInterrupted(){onSpeechStarted();}
                     public void onSpeechStarted(){

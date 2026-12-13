@@ -13,14 +13,11 @@ import okhttp3.Response;
 
 /** Fixed vendor destinations only. Calls must run on GrokClient's background worker. */
 final class GrokAuthClient {
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
-            .readTimeout(20,TimeUnit.SECONDS).writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS)
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+    private static final OkHttpClient HTTP=HttpClients.BASE;
     // EnsureSandBox answers once the Bot's sandbox is running, which can take a while when it was asleep.
     private static final OkHttpClient SANDBOX=HTTP.newBuilder().readTimeout(45,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build();
     // The official clients give the access check 10 s.
     private static final OkHttpClient ACCESS=HTTP.newBuilder().callTimeout(10,TimeUnit.SECONDS).build();
-    static void networkChanged(){try{HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}}
     final GrokAuthCore core;
     // A newer client version learned from Grok's update feed, kept across restarts. Not account data, so
     // signing out keeps it; an app update with a newer built-in version replaces it.

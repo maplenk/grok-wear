@@ -1,4 +1,6 @@
-<h1 align="center">Grok Wear</h1>
+<h1 align="center">Grok Wear 0.8.2-pw</h1>
+
+This branch includes [PW changes for the OPPO Watch X](docs/PW.md). Build this branch for the custom APK. The download below is the upstream release.
 
 <p align="center">Talk to your Grok Bots from your wrist. Pick up the same chat on your phone.</p>
 
@@ -9,7 +11,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/maplenk/grok-wear/releases/latest">Download APK</a></strong> ·
+  <strong><a href="https://github.com/maplenk/grok-wear/releases/latest">Download upstream APK</a></strong> ·
   <a href="docs/INSTALL.md">Install on your watch</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="PRIVACY.md">Privacy</a>

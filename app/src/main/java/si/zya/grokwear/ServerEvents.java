@@ -96,7 +96,7 @@ final class ServerEvents {
             // A clean end reconnects in 0.5 to 3 s; errors back off from 1 s to a minute, with jitter.
             long wait;
             if(ended.equals("clean")){attempts=0;wait=500+Math.round(Math.random()*2500);}
-            else{attempts++;wait=Math.round(Math.min(1000L<<Math.min(attempts-1,10),60_000L)*(0.5+0.5*Math.random()));}
+            else{attempts++;wait=NetBackoff.delay(attempts-1,1000,60000,2,Math.random());}
             pause(wait);
         }
     }

@@ -108,7 +108,7 @@ public final class MainActivity extends Activity {
     // Pinned Bots: one write at a time, and Home always shows the list the account stored.
     private String pinSavingId="",pinErrorId="",justPinnedId="",pinFadeId="";private boolean pinSavingTarget,pinGridExpanded;private int pinRequest,pinsFullAt=-1,homeScrollY;private long lastPinsReadElapsed;private JSONObject actionsBot,readerEntry;private int readerReturnY;
     // Text messages: the draft under review, this Bot's messages from the watch, and the reply watch after sending.
-    private String draftMessage="",editDraft="",markedReadId="";private JSONArray botMessages=new JSONArray();private boolean messageSending;private int replyChecks;private long replyWatchSince;private String replyWatchText="";private Runnable replyWatch;
+    private String draftMessage="",editDraft="",markedReadId="";private JSONArray botMessages=new JSONArray();private boolean messageSending;private int replyChecks;private long replyWatchSince;private String replyWatchText="",replyWatchNonce="";private Runnable replyWatch;
     private static final int MESSAGE_INPUT=31;
     // Live updates: the gateway's event stream while the app is open. openChat is the Bot whose chat is on
     // screen, so a reply alert stays quiet for it; a reply notification brings its Bot's chat back.
@@ -148,13 +148,23 @@ public final class MainActivity extends Activity {
     private String transcriptReturnScreen="ready",readerReturnScreen="ready";private boolean previewCalled;private boolean receiptRefreshPending;private JSONObject avatarTheme;
     private JSONObject selectedMetadata=new JSONObject();private JSONObject botPreferences=new JSONObject();private LinearLayout transcriptBody;private boolean micTicked;
     private final Runnable voiceListener=()->{
-        if(!visible||preview)return;VoiceService.Snapshot status=VoiceService.snapshot();
+        if(!visible||preview)return;VoiceService.Snapshot status=VoiceService.snapshot();updateKeepScreen();
         if(!status.active&&!receiptIdentity.isEmpty()){receiptElapsed=status.elapsedMs;receiptSync=status.syncStatus;}
         if(status.active||isCall()||screen.equals("done")||screen.equals("error")||screen.equals("dropped"))renderVoice();
         else if(screen.equals("ready")||screen.equals("ended"))render(); // A save completion must not navigate History, Settings or the picker.
         if(takeOwnHistoryRefresh(status.active,historyStaging()))loadBotChat();
     };
     private final Runnable pollTick=()->pollLogin();
+    private int restoreY;
+    private String restorePage="";
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        // Only navigation and position. Never replay a pending action or save chat contents.
+        if(!preview&&java.util.Set.of("ready","bots","settings").contains(screen)){
+            state.putString("pw_page",screen);
+            state.putInt("pw_scroll",currentScroll==null?0:currentScroll.getScrollY());
+        }
+    }
     @Override public void onCreate(Bundle state){super.onCreate(state);ProblemReport.watchCrashes(this);
         preview=BuildConfig.DEBUG&&getIntent().getBooleanExtra("ui_preview",false);
         // Launch-media captures: no preview label, a short demo chat per Bot. Synthetic data only.
@@ -162,6 +172,10 @@ public final class MainActivity extends Activity {
         if(BuildConfig.DEBUG&&getIntent().hasExtra("assist_dry_run"))getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("assist_dry_run",getIntent().getBooleanExtra("assist_dry_run",false)).apply();
         // Real launches show a blank frame until the saved sign-in is read, never a flash of "Sign in".
         if(!preview){botName="Your Bot";screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
+            if(state!=null){
+                restorePage=state.getString("pw_page","");
+                restoreY=state.getInt("pw_scroll",0);
+            }
             // A notification tap opens its Bot once; reopening from recents or after a restart doesn't replay it.
             if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteReply(getIntent());noteAssist(getIntent());}
             // Debug builds: emulator tests open Settings without touching Home, whose Talk button starts a real call.
@@ -275,7 +289,7 @@ public final class MainActivity extends Activity {
         assistUntil=0;talk();
     }
     private static String openBotExtra(Intent intent){String id=intent==null?null:intent.getStringExtra(ReplyAlertService.OPEN_BOT);return id==null||id.length()>512?"":id;}
-    @Override protected void onResume(){super.onResume();visible=true;if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars)face.running(true);if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
+    @Override protected void onResume(){super.onResume();visible=true;updateKeepScreen();if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars)face.running(true);if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
         if(!preview&&NativeAudio.matchWatchSound(this)){soundLayout=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(()->matchCallLayout());}};
             android.content.IntentFilter ringer=new android.content.IntentFilter(android.media.AudioManager.RINGER_MODE_CHANGED_ACTION);
             if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(soundLayout,ringer,android.content.Context.RECEIVER_NOT_EXPORTED);else registerReceiver(soundLayout,ringer);}
@@ -292,7 +306,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){cancelRosterRetry();main.removeCallbacks(loadingTick);if(pendingTalkGranted)clearPendingTalk();visible=false;epoch++;historyRequest++;historyLoading=false;polling=false;main.removeCallbacks(pollTick);for(BotAvatarView face:avatars)face.running(false);if(waveform!=null)waveform.running(false);main.removeCallbacks(callClock);if(soundLayout!=null){try{unregisterReceiver(soundLayout);}catch(RuntimeException ignored){}soundLayout=null;}
         if(!preview){VoiceService.removeListener(voiceListener);EventStream.remove(live);}openChat="";main.removeCallbacks(liveChat);main.removeCallbacks(liveRender);super.onPause();}
     @Override protected void onStop(){if(!awaitingMicrophonePermission)clearPendingTalk();super.onStop();}
-    @Override protected void onDestroy(){if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){if(transcriptDialog!=null)transcriptDialog.dismiss();if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
     // API30–32 fallback; API33+ uses the platform gesture dispatcher above.
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("GestureBackNavigation")
@@ -387,10 +401,23 @@ public final class MainActivity extends Activity {
         if(view instanceof TextView){TextView t=(TextView)view;if(t.canScrollHorizontally(1)||t.canScrollHorizontally(-1))t.setHorizontallyScrolling(false);return;}
         if(view instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)view;for(int i=0;i<g.getChildCount();i++)noSideScroll(g.getChildAt(i));}
     }
-    private void render(){
+    /**
+     * FLAG_KEEP_SCREEN_ON while a call is active and the setting is On; cleared otherwise. Applies only while
+     * Grok Wear is in front (the app has no ambient mode, so nothing overrides it).
+     */
+    private boolean keepingScreen;
+    private void updateKeepScreen(){
+        if(preview)return;
+        boolean want=false;try{want=MicSource.keepScreenOn(this)&&(VoiceService.snapshot().active||isCall());}catch(RuntimeException ignored){}
+        if(want==keepingScreen)return;keepingScreen=want;
+        try{if(want)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}catch(RuntimeException ignored){}
+        android.util.Log.i(MicSource.TAG,"keep_screen_flag="+want);
+    }
+    private void render(){updateKeepScreen();if(!isCall()&&transcriptDialog!=null)transcriptDialog.dismiss();
         syncCallVolume();
         // Re-rendering the same screen (history refresh, sync status) keeps the reader's place.
-        final int keepY=currentScroll!=null&&screen.equals(renderedScreen)&&!isCall()?currentScroll.getScrollY():0;renderedScreen=screen;bottomAction=false;
+        boolean restoring=screen.equals(restorePage)&&(!screen.equals("ready")||historyEntries.length()>0);
+        final int keepY=restoring?restoreY:currentScroll!=null&&screen.equals(renderedScreen)&&!isCall()?currentScroll.getScrollY():0;renderedScreen=screen;bottomAction=false;if(restoring)restorePage="";
         if(!screen.equals("bots"))pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
@@ -1093,7 +1120,7 @@ public final class MainActivity extends Activity {
             main.post(()->{messageSending=false;
                 if(!problem.isEmpty()){safeError=problem;if(screen.equals("compose_review"))render();return;}
                 draftMessage="";safeError="";if(sent!=null&&"sent".equals(sent.optString("state")))root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
-                screen="ready";scrollToEnd=true;refreshMessages(botId);watchForReply(text,sent==null?System.currentTimeMillis():sent.optLong("created",System.currentTimeMillis()));render();
+                screen="ready";scrollToEnd=true;refreshMessages(botId);watchForReply(sent==null?"":sent.optString("nonce"),text,sent==null?System.currentTimeMillis():sent.optLong("created",System.currentTimeMillis()));render();
                 // Only a message that went out (or may have) can be answered.
                 if(sent!=null&&("sent".equals(sent.optString("state"))||"unknown".equals(sent.optString("state"))))alertReply(botId,sent.optString("id"));});
         });
@@ -1122,7 +1149,7 @@ public final class MainActivity extends Activity {
     /** A watch message still shown as its own bubble: not in the chat yet, and a sent one for ten minutes at most. */
     private boolean outgoing(JSONObject job,long now){
         long created=job.optLong("created");
-        return !inHistory(job.optString("text"),created)&&!(job.optString("state").equals("sent")&&now-created>10*60_000L);
+        return !ChatSync.found(historyEntries,job.optString("nonce"),job.optString("text"),created,false)&&!(job.optString("state").equals("sent")&&now-created>10*60_000L);
     }
     /** The newest shown message that went out (or may have) before Grok's usage notice, with two minutes' grace for clocks; "" if none. */
     private String answeredBy(JSONObject usage,long now){
@@ -1165,15 +1192,10 @@ public final class MainActivity extends Activity {
             UsageTrays.ALL.reset(trayId,reset);
             if(reset>0)main.post(()->{if(visible&&screen.equals("ready")&&botId.equals(selectedMetadata.optString("id")))render();});});
     }
-    private boolean inHistory(String text,long created){
-        for(int i=historyEntries.length()-1;i>=0;i--){JSONObject e=historyEntries.optJSONObject(i);
-            if(e!=null&&"user".equals(e.optString("role"))&&text.equals(e.optString("text").trim())&&e.optLong("atMs")>=created-120_000L)return true;}
-        return false;
-    }
     private void retryMessage(String id){
         if(preview||messageSending)return;messageSending=true;render();final String botId=selectedMetadata.optString("id","");
         JSONObject job=new JSONObject();for(int i=0;i<botMessages.length();i++){JSONObject j=botMessages.optJSONObject(i);if(j!=null&&id.equals(j.optString("id")))job=j;}final JSONObject retried=job;
-        worker.execute(()->{JSONObject[] after={null};try{after[0]=account.retryMessage(id);}catch(Exception ignored){}main.post(()->{messageSending=false;refreshMessages(botId);watchForReply(retried.optString("text"),retried.optLong("created",System.currentTimeMillis()));
+        worker.execute(()->{JSONObject[] after={null};try{after[0]=account.retryMessage(id);}catch(Exception ignored){}main.post(()->{messageSending=false;refreshMessages(botId);watchForReply(retried.optString("nonce"),retried.optString("text"),retried.optLong("created",System.currentTimeMillis()));
             if(after[0]!=null&&("sent".equals(after[0].optString("state"))||"unknown".equals(after[0].optString("state"))))alertReply(botId,id);});});
     }
     private void refreshMessages(String botId){
@@ -1189,7 +1211,8 @@ public final class MainActivity extends Activity {
     }
     private final Runnable sendCheck=()->{if(visible&&screen.equals("ready"))refreshMessages(selectedMetadata.optString("id",""));};
     /** After sending, refresh the chat with backoff until the Bot replies (about 3 minutes at most). */
-    private void watchForReply(String text,long created){
+    private void watchForReply(String nonce,String text,long created){
+        replyWatchNonce=nonce;
         if(replyWatch!=null)main.removeCallbacks(replyWatch);replyChecks=0;replyWatchText=text;replyWatchSince=created;final String botId=selectedMetadata.optString("id","");
         replyWatch=new Runnable(){public void run(){
             if(!visible||!screen.equals("ready")||!botId.equals(selectedMetadata.optString("id"))||replyChecks>=12||replyWatchText.isEmpty())return;
@@ -1201,11 +1224,7 @@ public final class MainActivity extends Activity {
         main.postDelayed(replyWatch,3000);
     }
     /** A Bot reply follows the watch's message in the chat. Order, not clocks: the reply can land before the send's own answer. */
-    private boolean replyArrived(){boolean reply=false;
-        for(int i=historyEntries.length()-1;i>=0;i--){JSONObject e=historyEntries.optJSONObject(i);if(e==null)continue;
-            if("assistant".equals(e.optString("role")))reply=true;
-            else if("user".equals(e.optString("role"))&&replyWatchText.equals(e.optString("text").trim())&&e.optLong("atMs")>=replyWatchSince-120_000L)return reply;}
-        return false;}
+    private boolean replyArrived(){return ChatSync.found(historyEntries,replyWatchNonce,replyWatchText,replyWatchSince,true);}
     /** A live refresh showed the reply: end the watch now instead of at its next poll. */
     private void checkReply(){
         if(replyWatch==null||replyWatchText.isEmpty()||!screen.equals("ready")||!replyArrived())return;
@@ -1232,7 +1251,6 @@ public final class MainActivity extends Activity {
             if(liveCurrent(identity)&&screen.equals("ready")&&(pushed==null||pushed.optString("agentId").equals(selectedMetadata.optString("id"))))render();}
     };
     private boolean liveCurrent(String identity){return visible&&!preview&&!identity.isEmpty()&&identity.equals(botsAccountBinding)&&!VoiceService.snapshot().active&&!isCall();}
-    private static final String[] LIVE_KEYS={"name","title","avatarShape","avatarColor","hasUnread","unreadCount","isRunning","isRunningTurn","isComposingMessage","lastMessagePreview","lastActivityAt","lastViewedAt","awaiting"};
     private void liveBot(JSONObject row){
         String id=row.optString("id");boolean found=false,changed=false;
         try{for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b==null||!id.equals(b.optString("id")))continue;found=true;changed|=merge(b,row);}
@@ -1246,12 +1264,7 @@ public final class MainActivity extends Activity {
         if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
     }
     /** Copies a live row's fields; returns whether a Bot row would look different. */
-    private boolean merge(JSONObject into,JSONObject row)throws Exception {
-        String before=rowLook(into);
-        for(String key:LIVE_KEYS){Object value=row.opt(key);if(value==null)into.remove(key);else into.put(key,value);}
-        return !before.equals(rowLook(into));
-    }
-    private String rowLook(JSONObject b){return b.optString("name")+"|"+b.optString("title")+"|"+b.optString("avatarShape")+"|"+b.optString("avatarColor")+"|"+b.optLong("unreadCount")+"|"+b.optBoolean("hasUnread")+"|"+working(b)+"|"+b.optBoolean("awaiting")+"|"+b.optString("lastMessagePreview");}
+    private boolean merge(JSONObject into,JSONObject row)throws Exception {return ChatSync.mergeBotRow(into,row);}
     private final Runnable liveRender=()->{if(visible&&screen.equals("bots"))renderBotListPreservingScroll();};
     /** A new entry in the open chat: refresh it once the current read (if any) finishes. */
     private void liveEntry(String botId){
@@ -1558,7 +1571,7 @@ public final class MainActivity extends Activity {
     }
     /** The transcript under either call layout, then the first status and the crown's volume arc. */
     private void callExtras(){
-        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_settings),15,WHITE));extra.addView(text(getString(R.string.call_extras_settings_note),12,SECONDARY));extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
+        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);heading.setOnClickListener(v->showCaption());extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_settings),15,WHITE));extra.addView(text(getString(R.string.call_extras_settings_note),12,SECONDARY));extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
         // On the screen, not the padded stage, so the arc follows the bezel beside the crown.
         volumeArc=new CallVolumeArc(this);volumeArc.setAccent(accent());root.addView(volumeArc,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -1602,7 +1615,7 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.Drawable d=getDrawable(resume?R.drawable.ic_m_play:muted?R.drawable.ic_m_mic_off:R.drawable.ic_m_mic).mutate();
         d.setTint(muted&&!resume?Look.onSecondaryContainer:resume?Look.onPrimaryContainer:WHITE);return new android.graphics.drawable.InsetDrawable(d,dp(14));
     }
-    private void renderTranscript(){if(transcriptBody==null)return;transcriptBody.removeAllViews();if(transcript.isEmpty())transcriptBody.addView(text("No speech transcribed yet",12,SECONDARY));for(String line:transcript){TextView t=text(MessageText.plain(line),14,line.startsWith("You: ")?SECONDARY:WHITE);t.setGravity(Gravity.START);t.setPadding(0,dp(6),0,dp(6));transcriptBody.addView(t);}}
+    private void renderTranscript(){refreshTranscriptDialog();if(transcriptBody==null)return;transcriptBody.removeAllViews();if(transcript.isEmpty())transcriptBody.addView(text("No speech transcribed yet",12,SECONDARY));for(String line:transcript){TextView t=text(MessageText.plain(line),14,line.startsWith("You: ")?SECONDARY:WHITE);t.setGravity(Gravity.START);t.setPadding(0,dp(6),0,dp(6));transcriptBody.addView(t);}}
     private String callLimitNotice(long elapsedMs){if(elapsedMs<240000)return "";long seconds=Math.max(0,(300000-elapsedMs+999)/1000);return seconds>=60?"1 min left":seconds+"s left";}
     private void updateCallText(){
         if(callBot!=null&&!android.text.TextUtils.equals(callBot.getText(),botName))callBot.setText(botName);
@@ -1677,7 +1690,25 @@ public final class MainActivity extends Activity {
         if(onCall!=callStream){callStream=onCall;if(!onCall)crownSteps.reset();}
         if(stream!=volumeControlStream){volumeControlStream=stream;setVolumeControlStream(stream);}
     }
-    private void showCaption(){String full=caption;if(full.isEmpty())return;ScrollView scroll=new ScrollView(this);TextView t=text(MessageText.plain(full),14,"You".equalsIgnoreCase(speaker)?SECONDARY:WHITE);t.setPadding(dp(18),dp(12),dp(18),dp(12));scroll.addView(t);new android.app.AlertDialog.Builder(this).setTitle(speaker.isEmpty()?"Caption":speaker).setView(scroll).setPositiveButton("Close",(d,w)->{}).show();}
+    private android.app.AlertDialog transcriptDialog;
+    private TextView liveTranscript;
+    private void showCaption(){
+        if(transcriptDialog!=null)return;
+        ScrollView scroll=new ScrollView(this);
+        liveTranscript=text("",14,WHITE);
+        liveTranscript.setPadding(dp(22),dp(18),dp(22),dp(18));
+        scroll.addView(liveTranscript);
+        refreshTranscriptDialog();
+        transcriptDialog=new android.app.AlertDialog.Builder(this).setTitle(R.string.call_extras_transcript)
+            .setView(scroll).setPositiveButton(android.R.string.ok,null).create();
+        transcriptDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        transcriptDialog.setOnDismissListener(d->{liveTranscript=null;transcriptDialog=null;});
+        transcriptDialog.show();
+        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void refreshTranscriptDialog(){
+        if(liveTranscript!=null)liveTranscript.setText(transcript.isEmpty()?"No speech transcribed yet":MessageText.plain(String.join("\n\n",transcript)));
+    }
     private void message(String heading,String detail,String action,Runnable run){
         if(java.util.Set.of("error","dropped","offline").contains(screen)){BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state(screen.equals("error")?"error":"dropped",BLUE,0);face.running(visible);avatars.add(face);body.addView(face,new LinearLayout.LayoutParams(dp(32),dp(32)));}
         title(heading);label(detail,14,SECONDARY);gap(9);
@@ -2061,6 +2092,19 @@ public final class MainActivity extends Activity {
         switchRow(getString(R.string.settings_newest_first),getString(newest?R.string.settings_newest_first_on:R.string.settings_newest_first_off),newest,R.drawable.ic_m_sort,()->{setNewestFirst(!newest);render();});
         boolean silent=NativeAudio.silentAlways(this),match=NativeAudio.matchWatchSound(this),soundOff=!preview&&NativeAudio.watchSoundOff(this);
         switchRow(getString(R.string.settings_silent_replies),getString(silent?R.string.settings_silent_replies_on:match&&soundOff?R.string.settings_silent_replies_vibrate:R.string.settings_silent_replies_off),silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
+        int mic=MicSource.get(this);
+        Button micButton=action("Microphone: "+MicSource.label(mic),()->{MicSource.set(this,MicSource.next(mic));render();});micButton.setContentDescription("Microphone source, "+MicSource.label(mic)+". Double-tap to change");
+        label(mic==MicSource.AUTO?"Calls use the voice recognition mic, then the plain mic, then the call mic if those fail.":mic==MicSource.CALL?"Calls always use the call mic with echo cancelling.":mic==MicSource.RECOGNITION?"Calls use the voice recognition mic, like dictation.":"Calls use the plain mic.",12,SECONDARY);gap(8);
+        boolean keepOn=MicSource.keepScreenOn(this);
+        switchRow(getString(R.string.pw_keep),getString(R.string.pw_keep_hint),keepOn,R.drawable.ic_m_face,()->{MicSource.setKeepScreenOn(this,!keepOn);render();});
+        boolean interrupt=MicSource.voiceInterrupt(this);
+        switchRow(getString(R.string.pw_interrupt),getString(interrupt?R.string.pw_interrupt_on:R.string.pw_interrupt_off),interrupt,R.drawable.ic_m_mic,()->{MicSource.setVoiceInterrupt(this,!interrupt);render();});
+        int voiceBoost=MicSource.voiceBoost(this);
+        Button voiceButton=action("Voice volume: "+MicSource.voiceBoostLabel(voiceBoost),()->{MicSource.setVoiceBoost(this,MicSource.nextVoiceBoost(voiceBoost));render();});voiceButton.setContentDescription("Voice volume, "+MicSource.voiceBoostLabel(voiceBoost)+". Double-tap to change");
+        label(voiceBoost==MicSource.VOICE_NORMAL?"The Bot plays at the watch’s media volume.":voiceBoost==MicSource.VOICE_MAX?"Strongest boost (+15 dB); may sound harsh. Applies from the next call.":"Boosts the watch speaker (+9 dB) from the next call. Headsets stay at normal volume.",12,SECONDARY);gap(8);
+        int boost=MicSource.boost(this);
+        Button boostButton=action("Mic boost: "+MicSource.boostLabel(boost),()->{MicSource.setBoost(this,MicSource.nextBoost(boost));render();});boostButton.setContentDescription("Mic boost, "+MicSource.boostLabel(boost)+". Double-tap to change");
+        label(boost==MicGain.OFF?"Your voice is sent as the mic records it.":boost==MicGain.HIGH?"Strong boost for a very quiet mic; may pick up more background noise.":"Raises a quiet mic so your Bot hears each turn. Not used with the Call mic.",12,SECONDARY);gap(8);
         switchRow(getString(R.string.settings_match_sound),getString(match?R.string.settings_match_sound_on:R.string.settings_match_sound_off),match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
         switchRow(getString(R.string.settings_update_check),!checking?getString(R.string.settings_update_check_off):update.isEmpty()?getString(R.string.settings_update_check_on):getString(R.string.settings_update_available,update),checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
@@ -2247,7 +2291,7 @@ public final class MainActivity extends Activity {
         if(VoiceService.snapshot().active){renderVoice();return false;}
         return true;
     }
-    private void clearBotCache(){cancelRosterRetry();preferencesKnown=false;pickToCall=false;rosterRetries=0;clearPendingTalk();receiptIdentity="";receiptSync="";receiptElapsed=0;receiptRefreshPending=false;clearHistory();botRequest++;botsLoading=false;rosterFetchActive=false;activeRosterRequest=0;bots=new JSONArray();botPreferences=new JSONObject();botsCached=false;botsFetchedAtMs=0;lastBotRefreshAttemptElapsed=0;botsAccountBinding="";selectedMetadata=new JSONObject();botName="Your Bot";GrokTileService.refresh(this);}
+    private void clearBotCache(){if(!botsAccountBinding.isEmpty())restorePage="";cancelRosterRetry();preferencesKnown=false;pickToCall=false;rosterRetries=0;clearPendingTalk();receiptIdentity="";receiptSync="";receiptElapsed=0;receiptRefreshPending=false;clearHistory();botRequest++;botsLoading=false;rosterFetchActive=false;activeRosterRequest=0;bots=new JSONArray();botPreferences=new JSONObject();botsCached=false;botsFetchedAtMs=0;lastBotRefreshAttemptElapsed=0;botsAccountBinding="";selectedMetadata=new JSONObject();botName="Your Bot";GrokTileService.refresh(this);}
     private void acceptAccountBot(JSONObject bot){
         // A resumed detail belongs to its captured account, Bot and viewer conversation.
         String session=bot.optBoolean("viewerIsOwner",true)?"":bot.optString("viewerSessionId","");
@@ -2286,6 +2330,9 @@ public final class MainActivity extends Activity {
                 if(!open.isEmpty()&&!VoiceService.snapshot().active&&!isCall()){
                     if(call){talkTo(bot,open);return;}
                     if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
+                if(screen.equals("launch")&&!restorePage.isEmpty()){
+                    screen=restorePage;settingsReturnScreen="bots";
+                }
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
                 else if(isHistory()){if(screen.equals("history_detail"))render();else loadHistory(false);}else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });

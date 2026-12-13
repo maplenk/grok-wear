@@ -16,9 +16,7 @@ final class BotAccount {
     final HistoryCoordinator continuity;
     private static final java.util.concurrent.atomic.AtomicBoolean RECOVERING=new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.ExecutorService RECOVERY=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-history-recovery");t.setDaemon(true);return t;});
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
-        .readTimeout(20,TimeUnit.SECONDS).writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+    private static final OkHttpClient HTTP=HttpClients.BASE;
     // History reads are small. A transfer that stalls this long on a weak watch link is
     // usually a dead connection, so the single read retry below starts a fresh one.
     private static final OkHttpClient HISTORY=HTTP.newBuilder().readTimeout(8,TimeUnit.SECONDS).build();
@@ -28,7 +26,7 @@ final class BotAccount {
      * The network changed: close idle pooled connections so the next request dials fresh instead of
      * waiting out a read timeout on a connection that died with the old network.
      */
-    static void networkChanged(){try{HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}GrokAuthClient.networkChanged();NativeVoiceSession.networkChanged();}
+    static void networkChanged(){try{HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}}
     BotAccount(Context context) {
         app=context.getApplicationContext();
         auth=new GrokAuthClient(context);

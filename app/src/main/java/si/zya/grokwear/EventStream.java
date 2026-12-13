@@ -30,7 +30,6 @@ final class EventStream {
     static final String CHANNELS="transcript,agent-upserted,tray,voice-call-nudge";
     // Leaving the app for the message picker or a permission dialog shouldn't drop and redial the stream.
     private static final long LINGER_MS=20000;
-    private static final long[] BACKOFF={1000,2000,5000,10000,30000,60000};
     private static final Set<Listener> LISTENERS=new CopyOnWriteArraySet<>();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static final Object WAKE=new Object();
@@ -115,7 +114,7 @@ final class EventStream {
             android.util.Log.i("GrokWearEvents","events_end after_ms="+(SystemClock.elapsedRealtime()-began)+" cause="+(stopping?"stopped":ended));
             if(stopping)return;
             if(SystemClock.elapsedRealtime()-began>60000)failures[0]=0;
-            pause(BACKOFF[Math.min(failures[0]++,BACKOFF.length-1)]);
+            pause(NetBackoff.delay(failures[0]++,1000,60000,2,Math.random()));
         }
     }
     private static final java.util.concurrent.ExecutorService TRAYS=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-trays");t.setDaemon(true);return t;});

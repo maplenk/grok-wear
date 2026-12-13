@@ -41,6 +41,7 @@ public final class NativeVoiceSession {
         void onFailure(String safeError);
         default void onDisconnected(String safeError){onFailure(safeError);}
         void onReady();
+        default double heardFraction(){return 0;}
         default boolean hasUnheardReplyAudio(){return false;}
     }
     private static final long MAX_QUEUE=256L*1024;
@@ -67,13 +68,14 @@ public final class NativeVoiceSession {
     private volatile java.util.concurrent.ScheduledFuture<?> startupDeadline;
     private final java.util.concurrent.ThreadPoolExecutor lookups=new java.util.concurrent.ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,
             new java.util.concurrent.ArrayBlockingQueue<>(8));
+    private final java.util.concurrent.atomic.AtomicLong pendingBytes=new java.util.concurrent.atomic.AtomicLong();
     private final Semaphore pcmSlots=new Semaphore(32), eventSlots=new Semaphore(32);
     private final AtomicBoolean terminal=new AtomicBoolean(), started=new AtomicBoolean();
     private final Set<String> offered=new HashSet<>(), calls=new HashSet<>();
     // Pings detect a silently dead socket (for example a Wi-Fi handover) without a read timeout
     // that would also end quiet listening periods. VoiceService reports outright network loss sooner.
     // One client for every call, so its connection pool can hand a warmed connection to the socket.
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
+    private static final OkHttpClient HTTP=HttpClients.BASE.newBuilder().callTimeout(0,TimeUnit.SECONDS).connectTimeout(15,TimeUnit.SECONDS)
             .readTimeout(0,TimeUnit.SECONDS).writeTimeout(15,TimeUnit.SECONDS).pingInterval(15,TimeUnit.SECONDS)
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
     private final OkHttpClient http=HTTP;
@@ -82,7 +84,6 @@ public final class NativeVoiceSession {
      * can skip DNS, TCP and TLS. OkHttp dials WebSockets over HTTP/1.1 from the same pool, so this
      * HEAD uses HTTP/1.1 too. Only a bare HEAD is sent; any failure just means a cold dial.
      */
-    static void networkChanged(){try{HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}}
     static void prewarm(){
         try{HTTP.newBuilder().protocols(java.util.Collections.singletonList(okhttp3.Protocol.HTTP_1_1)).build()
             .newCall(new Request.Builder().url("https://api.x.ai/").head().build()).enqueue(new okhttp3.Callback(){
@@ -111,8 +112,35 @@ public final class NativeVoiceSession {
     private int transcriptChars;
     private final Set<String> currentReplyItems=new HashSet<>(),finalizedTurns=new HashSet<>();
     private boolean suppressReplyTranscript;
-    /** A conservative omission: generated words not fully heard must not become shared memory. */
-    public void discardUnheardReply(){synchronized(historyGuard){suppressReplyTranscript=true;for(String id:currentReplyItems){finalizedTurns.remove(id);JSONObject old=spokenTurns.remove(id);if(old!=null)transcriptChars-=old.optString("text").length();}currentReplyItems.clear();}}
+    /** Estimate the audible prefix only for a single item with known playback progress. */
+    static String heardPrefix(String text,double fraction){
+        if(text==null||!Double.isFinite(fraction)||fraction<=0.02)return "";
+        String line=text.trim();
+        if(line.isEmpty()||line.endsWith("[interrupted]"))return line;
+        int end=fraction>=0.98?line.length():(int)(line.length()*fraction);
+        while(end>0&&end<line.length()&&!Character.isWhitespace(line.charAt(end)))end--;
+        String prefix=line.substring(0,end).trim();
+        return prefix.isEmpty()?"":prefix+" [interrupted]";
+    }
+    public void discardUnheardReply(){
+        double fraction=listener.heardFraction();
+        synchronized(historyGuard){
+            suppressReplyTranscript=true;
+            for(String id:currentReplyItems){
+                JSONObject turn=spokenTurns.get(id);
+                if(turn==null)continue;
+                String old=turn.optString("text");
+                String heard=currentReplyItems.size()==1?heardPrefix(old,fraction):"";
+                transcriptChars-=old.length();
+                if(!heard.isEmpty()&&heard.length()<=8000&&transcriptChars+heard.length()<=64000){
+                    try{turn.put("text",heard);transcriptChars+=heard.length();finalizedTurns.add(id);continue;}
+                    catch(org.json.JSONException ignored){}
+                }
+                spokenTurns.remove(id);finalizedTurns.remove(id);
+            }
+            currentReplyItems.clear();
+        }
+    }
     private volatile boolean didConnect;
     /** Recent shared turns are context only; never execute/re-record them as new turns. */
     public NativeVoiceSession(BotAccount account,JSONObject selectedBot,JSONArray history,Listener listener){
@@ -188,6 +216,8 @@ public final class NativeVoiceSession {
                 .put("type",role.equals("user")?"input_text":"output_text").put("text",text)))));
         }return frames;
     }
+    private String lastCaptionId="";
+    private long lastCaptionNanos;
     private void captureTurn(JSONObject event,String who,boolean delta)throws Exception {
         String id=event.optString("item_id","");
         if(id.isEmpty()){
@@ -206,6 +236,12 @@ public final class NativeVoiceSession {
             if(event.optString("type").endsWith(".done")||event.optString("type").endsWith(".completed"))finalizedTurns.add(id);
             spokenTurns.put(id,new JSONObject().put("id",id).put("speaker",who).put("text",text)
                 .put("atMs",old==null?System.currentTimeMillis():old.getLong("atMs")));
+        }
+        // Coalesce streaming captions on the watch. Final transcripts always pass through.
+        long now=System.nanoTime();
+        if(delta&&(!id.equals(lastCaptionId)||now-lastCaptionNanos>=150_000_000L)){
+            lastCaptionId=id;lastCaptionNanos=now;
+            caption(botName,text);
         }
     }
     private volatile long received,protocolErrors;
@@ -348,7 +384,7 @@ public final class NativeVoiceSession {
     public void start() {
         if(!started.compareAndSet(false,true)||terminal.get())return;startedNanos=System.nanoTime();
         startupDeadline=startupWatchdog.schedule(()->fail("Grok voice did not become ready in time."),startupTimeoutMillis,TimeUnit.MILLISECONDS);
-        worker.schedule(()->finish("Call preview reached its five-minute limit.",false),5,TimeUnit.MINUTES);
+        worker.schedule(this::limitReached,5,TimeUnit.MINUTES);
         execute(()->{
             if(botId.isEmpty()||botName.isEmpty()){fail("Choose a Grok Bot before starting voice.");return;}
             emit(()->listener.onState("Connecting · read-only voice preview"));
@@ -415,7 +451,7 @@ public final class NativeVoiceSession {
             public void opened(){if(!current())return;synchronized(historyGuard){if(terminal.get())return;
                 // The call started at its first connection; a redial must not move it, or the saved record's timing no longer adds up.
                 if(!didConnect){didConnect=true;connectedAtMs=System.currentTimeMillis();}if(openMs<0)openMs=sinceStart();}enqueueEvent(()->{if(current())NativeVoiceSession.this.opened();});}
-            public void message(String text){if(!current())return;if(text.length()>MAX_EVENT){fail("Voice returned an oversized event.");return;}enqueueEvent(()->{if(current())event(text);});}
+            public void message(String text){if(!current())return;if(text.length()>MAX_EVENT){fail("Voice returned an oversized event.");return;}enqueueEvent(()->{if(current())event(text);},text.length()*2L);}
             public void failed(Integer status){if(!current())return;
                 if(ending&&status==null){execute(()->{replyInFlight=false;announceEndingIfReady();});}
                 else if(reconnecting)execute(()->{if(current())redialLater();});
@@ -491,7 +527,7 @@ public final class NativeVoiceSession {
         if(reconnectAttempt>=reconnectAttempts){listener.onDiagnostic("call_reconnect gave_up attempts="+reconnectAttempt);disconnect(lostReason);return;}
         // An attempt that opened but died before confirmation must not leave audio admitted for the next socket.
         if(ready){ready=false;emit(()->listener.onState("Reconnecting"));}settingsSent=false;settingsAccepted=false;
-        long delay=reconnectAttempt==0||redialNow?0:Math.min(10000,(long)(reconnectBaseMs*Math.pow(1.2,reconnectAttempt-1)));redialNow=false;
+        long delay=NetBackoff.voice(reconnectAttempt,reconnectBaseMs,redialNow,Math.random());redialNow=false;
         reconnectAttempt++;long generation=++socketGeneration;listener.onDiagnostic("call_reconnect attempt="+reconnectAttempt+" delay_ms="+delay);
         Wire old=socket;if(old!=null)old.cancel();
         try{worker.schedule(()->{
@@ -552,7 +588,7 @@ public final class NativeVoiceSession {
     }
     public void sendPcm(byte[] pcm) {
         if(pcm==null||pcm.length==0||pcm.length>16384||pcm.length%2!=0||terminal.get()||muted||ending)return;
-        if(!pcmSlots.tryAcquire()){fail("Microphone could not keep up with this voice connection.");return;}
+        if(!pcmSlots.tryAcquire())return; // Discard a late frame instead of losing the call.
         int peak=0;for(int i=0;i+1<pcm.length;i+=2){int sample=Math.abs((short)((pcm[i]&0xff)|(pcm[i+1]<<8)));if(sample>peak)peak=sample;}
         micFrames++;if(peak>micPeak)micPeak=peak;if(peak>=2000)loudFrames++;if(peak==0)zeroFrames++;
         byte[] copy=Arrays.copyOf(pcm,pcm.length);
@@ -581,11 +617,20 @@ public final class NativeVoiceSession {
     public void end(){finish("Call ended.",false);}
     /** Service acknowledges that the final native speech has actually left AudioTrack. */
     public void completeAfterPlayback(){execute(()->{if(ending&&!replyInFlight)finish("Grok ended the call.",false);});}
+    void finishAtLimit(){execute(this::limitReached);}
+    private boolean limitApplied;
+    private void limitReached(){
+        if(limitApplied||terminal.get())return;
+        limitApplied=true;
+        if(!replyInFlight&&!listener.hasUnheardReplyAudio()){finish("Call preview reached its five-minute limit.",false);return;}
+        requestGracefulEnd();
+        worker.schedule(()->finish("Call preview reached its five-minute limit.",false),60,TimeUnit.SECONDS);
+    }
     private void requestGracefulEnd(){
         if(ending)return;ending=true;muted=true;emit(()->listener.onState("finishing"));
         // Synthesis may deliver tens of seconds ahead of real-time playback. Do not cut
         // accepted PCM at an arbitrary wall-clock delay; the service acknowledges drain.
-        // The absolute five-minute call cap and explicit user hang-up still apply.
+        // At the call limit, playback has at most one extra minute.
         announceEndingIfReady();
     }
     private void announceEndingIfReady(){
@@ -779,10 +824,17 @@ public final class NativeVoiceSession {
         try {worker.execute(()->{if(terminal.get())return;try{work.run();}catch(Exception ignored){fail("Grok voice could not process this call safely.");}});return true;}
         catch(java.util.concurrent.RejectedExecutionException ignored){return false;}
     }
-    private void enqueueEvent(Work work) {
+    private void enqueueEvent(Work work){enqueueEvent(work,0);}
+    private void enqueueEvent(Work work,long bytes) {
         if(terminal.get())return;
         if(!eventSlots.tryAcquire()){fail("Grok voice returned events faster than this watch could process.");return;}
-        if(!execute(()->{try{work.run();}finally{eventSlots.release();}}))eventSlots.release();
+        if(pendingBytes.addAndGet(bytes)>4L*1024*1024){
+            pendingBytes.addAndGet(-bytes);eventSlots.release();
+            fail("Voice event buffer is full.");return;
+        }
+        if(!execute(()->{try{work.run();}finally{pendingBytes.addAndGet(-bytes);eventSlots.release();}})){
+            pendingBytes.addAndGet(-bytes);eventSlots.release();
+        }
     }
     private void emit(Runnable callback){synchronized(callbackGuard){if(!terminal.get())callback.run();}}
     private void cancelStartupDeadline(){

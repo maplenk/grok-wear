@@ -345,4 +345,9 @@
     <string name="message_description">Send a text message to %1$s</string>
     <string name="recent_title">Chats</string>
     <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
+    <string name="pw_keep">Keep screen on</string>
+    <string name="pw_keep_hint">Keep the display awake during calls while Grok Wear is open.</string>
+    <string name="pw_interrupt">Interrupt by voice</string>
+    <string name="pw_interrupt_on">Speak over the Bot to interrupt. Speaker echo may cut replies short.</string>
+    <string name="pw_interrupt_off">Reduce speaker echo while the Bot talks. Tap its face to interrupt.</string>
 </resources>
