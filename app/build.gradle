@@ -10,6 +10,10 @@ def signingValue = { String key -> signingProps.getProperty(key) ?: System.geten
 // Report a problem's optional "Send logs" (off by default) goes to this Sentry project. Without it the option is hidden.
 def sentryDsn = ((project.findProperty('GROKWEAR_SENTRY_DSN') ?: System.getenv('GROKWEAR_SENTRY_DSN')) ?: '').toString().trim()
 if (!(sentryDsn ==~ /[A-Za-z0-9:\/@._-]*/)) throw new GradleException('GROKWEAR_SENTRY_DSN has unexpected characters.')
+// Settings → About thanks everyone in .all-contributorsrc (the README's table), by GitHub username.
+def contributors = new groovy.json.JsonSlurper().parseText(
+        providers.fileContents(rootProject.layout.projectDirectory.file('.all-contributorsrc')).asText.get()).contributors*.login
+if (!contributors || contributors.any { !(it ==~ /[A-Za-z0-9-]+/) }) throw new GradleException('.all-contributorsrc needs contributors with plain GitHub usernames.')
 
 android {
     namespace = 'si.zya.grokwear'
@@ -23,6 +27,7 @@ android {
         versionCode = 49
         versionName = '0.8.2'
         buildConfigField 'String', 'SENTRY_DSN', "\"${sentryDsn}\""
+        buildConfigField 'String[]', 'CONTRIBUTORS', "new String[]{" + contributors.collect { "\"${it}\"" }.join(',') + "}"
         // On-device tests run on an emulator only (ANDROID_SERIAL), never a personal watch.
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }

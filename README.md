@@ -80,7 +80,31 @@ adb shell am start -n si.zya.grokwear/.MainActivity --ez ui_preview true --es pr
 [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 
-Thanks to everyone who has contributed code, including [@luinbytes](https://github.com/luinbytes) (crown volume, muted calls), [@PWBotes](https://github.com/PWBotes) (the microphone choice for watches that record calls too quietly) and [@hypernova256](https://github.com/hypernova256) (the Material 3 redesign, the full-screen Bot face in calls, desktop sidebar sections with folding and hiding, Reply and Talk on reply alerts, Match watch sound, the Tile and Talk complication, quick replies, silent replies and their reading pace, swipe back over text and buttons, CI, and memory and speed fixes).
+## Thanks
+
+Grok Wear is better for everyone who wrote code, tested it on their watch, reported a bug or suggested an idea. Each release's notes thank the people who helped with it, and the app lists everyone in Settings → About.
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/hypernova256"><img src="https://avatars.githubusercontent.com/u/82194984?v=4?s=64" width="64px;" alt="Nova"/><br /><sub><b>Nova</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/commits?author=hypernova256" title="Code">💻</a> <a href="#design-hypernova256" title="Design">🎨</a> <a href="https://github.com/maplenk/grok-wear/commits?author=hypernova256" title="Documentation">📖</a> <a href="https://github.com/maplenk/grok-wear/commits?author=hypernova256" title="Tests">⚠️</a> <a href="#infra-hypernova256" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="https://github.com/maplenk/grok-wear/issues?q=author%3Ahypernova256" title="Bug reports">🐛</a> <a href="#ideas-hypernova256" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/luinbytes"><img src="https://avatars.githubusercontent.com/u/42706009?v=4?s=64" width="64px;" alt="luinbytes"/><br /><sub><b>luinbytes</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/commits?author=luinbytes" title="Code">💻</a> <a href="#ideas-luinbytes" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/AnushreeKasturi"><img src="https://avatars.githubusercontent.com/u/219416439?v=4?s=64" width="64px;" alt="anux"/><br /><sub><b>anux</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/commits?author=AnushreeKasturi" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/PWBotes"><img src="https://avatars.githubusercontent.com/u/6039925?v=4?s=64" width="64px;" alt="PWBotes"/><br /><sub><b>PWBotes</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/commits?author=PWBotes" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/dotgva"><img src="https://avatars.githubusercontent.com/u/113857591?v=4?s=64" width="64px;" alt="DG⚡️𝕏"/><br /><sub><b>DG⚡️𝕏</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/issues?q=author%3Adotgva" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/hyung73-cloud"><img src="https://avatars.githubusercontent.com/u/272755926?v=4?s=64" width="64px;" alt="hyung73-cloud"/><br /><sub><b>hyung73-cloud</b></sub></a><br /><a href="#ideas-hyung73-cloud" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/BBollhalder"><img src="https://avatars.githubusercontent.com/u/368594513?v=4?s=64" width="64px;" alt="BBollhalder"/><br /><sub><b>BBollhalder</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/issues?q=author%3ABBollhalder" title="Bug reports">🐛</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+
+<!-- ALL-CONTRIBUTORS-LIST:END -->
 
 ## License
 

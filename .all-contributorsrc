@@ -1,0 +1,63 @@
+{
+  "projectName": "grok-wear",
+  "projectOwner": "maplenk",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": ["README.md"],
+  "imageSize": 64,
+  "commit": false,
+  "commitConvention": "none",
+  "contributorsPerLine": 7,
+  "linkToUsage": false,
+  "contributors": [
+    {
+      "login": "hypernova256",
+      "name": "Nova",
+      "avatar_url": "https://avatars.githubusercontent.com/u/82194984?v=4",
+      "profile": "https://github.com/hypernova256",
+      "contributions": ["code", "design", "doc", "test", "infra", "bug", "ideas"]
+    },
+    {
+      "login": "luinbytes",
+      "name": "luinbytes",
+      "avatar_url": "https://avatars.githubusercontent.com/u/42706009?v=4",
+      "profile": "https://github.com/luinbytes",
+      "contributions": ["code", "ideas"]
+    },
+    {
+      "login": "AnushreeKasturi",
+      "name": "anux",
+      "avatar_url": "https://avatars.githubusercontent.com/u/219416439?v=4",
+      "profile": "https://github.com/AnushreeKasturi",
+      "contributions": ["code"]
+    },
+    {
+      "login": "PWBotes",
+      "name": "PWBotes",
+      "avatar_url": "https://avatars.githubusercontent.com/u/6039925?v=4",
+      "profile": "https://github.com/PWBotes",
+      "contributions": ["code"]
+    },
+    {
+      "login": "dotgva",
+      "name": "DG⚡️𝕏",
+      "avatar_url": "https://avatars.githubusercontent.com/u/113857591?v=4",
+      "profile": "https://github.com/dotgva",
+      "contributions": ["bug"]
+    },
+    {
+      "login": "hyung73-cloud",
+      "name": "hyung73-cloud",
+      "avatar_url": "https://avatars.githubusercontent.com/u/272755926?v=4",
+      "profile": "https://github.com/hyung73-cloud",
+      "contributions": ["ideas"]
+    },
+    {
+      "login": "BBollhalder",
+      "name": "BBollhalder",
+      "avatar_url": "https://avatars.githubusercontent.com/u/368594513?v=4",
+      "profile": "https://github.com/BBollhalder",
+      "contributions": ["bug"]
+    }
+  ]
+}

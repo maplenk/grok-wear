@@ -14,6 +14,14 @@ Issues and pull requests are welcome.
 3. Check a release build still compiles: `./gradlew :app:assembleRelease`.
 4. For UI changes, check the screen in the debug preview on a round 438 × 438 emulator, and say what you checked.
 
+## Credit
+
+Everyone who helps is credited, not only people who write code:
+
+- **Release notes** thank the authors and co-authors of every pull request in the release, and the people who reported the issues those pull requests fix (`For #97`, `Fixes #97`).
+- **The README and the app** list everyone in [`.all-contributorsrc`](.all-contributorsrc): the README shows it as a table, and Settings → About on the watch reads it at build time. To add someone, comment `@all-contributors please add @username for code, bug` (or `ideas`, `test`, `doc`, `design`; see the [emoji key](https://allcontributors.org/docs/en/emoji-key)) on an issue or pull request, and the All Contributors bot opens a pull request.
+- **When a change builds on someone else's work** (a closed pull request, a fork, a patch in an issue), its commit names them with a `Co-authored-by: Name <email>` line, so it counts on their GitHub profile too.
+
 ## Ground rules
 
 - **No personal data.** Never commit sign-in tokens, account or Bot identifiers, chat content, audio, logs from a real account, device serials or network addresses. Use synthetic data in tests.
