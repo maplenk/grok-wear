@@ -3,6 +3,7 @@
 # si.zya.grokwear frames, and logs name exception classes. Renaming would make every report unreadable without
 # this build's mapping file. Obfuscating adds nothing for an open-source app.
 -dontobfuscate
-# proguard-android.txt already turns optimization off (-dontoptimize), so methods aren't inlined away from the
-# frames a report names.
+# Optimization stays off, so methods aren't inlined away from the frames a report names. AGP 9 only accepts
+# proguard-android-optimize.txt as the default file, so this is now said here rather than inherited.
+-dontoptimize
 -keepattributes SourceFile,LineNumberTable

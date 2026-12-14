@@ -18,7 +18,6 @@ if (!contributors || contributors.any { !(it ==~ /[A-Za-z0-9-]+/) }) throw new G
 android {
     namespace = 'si.zya.grokwear'
     compileSdk = 36
-    buildToolsVersion = '35.0.0'
     buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId = 'si.zya.grokwear'
@@ -50,10 +49,12 @@ android {
             // line numbers, which problem reports and logs name.
             minifyEnabled = true
             shrinkResources = true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    // The app is Java only: no Kotlin compile task and no automatic kotlin-stdlib dependency from AGP 9's built-in Kotlin.
+    enableKotlin = false
 }
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
@@ -78,7 +79,7 @@ dependencies {
 // They run only on one named emulator that doesn't have Grok Wear: ANDROID_SERIAL=emulator-NNNN.
 tasks.register('checkTestDevice') {
     // Found while configuring: with the configuration cache, the task can't reach the android extension when it runs.
-    def adb = new File(android.sdkDirectory, 'platform-tools/adb').path
+    def adb = androidComponents.sdkComponents.adb.get().asFile.path
     doLast {
         def serial = System.getenv('ANDROID_SERIAL') ?: ''
         if (!serial.startsWith('emulator-'))
