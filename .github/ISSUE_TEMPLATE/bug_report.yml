@@ -25,8 +25,8 @@ body:
     id: version
     attributes:
       label: App version
-      description: The release you installed.
-      placeholder: e.g. v0.1.0
+      description: Settings → About shows it.
+      placeholder: e.g. 0.8.2
     validations:
       required: true
   - type: textarea
@@ -45,3 +45,8 @@ body:
         - LTE
         - Through the phone (Bluetooth)
         - Not sure
+  - type: input
+    id: logid
+    attributes:
+      label: Log ID (optional)
+      description: If you used Report a problem with Send logs on, the Log ID it showed, so the report can be matched.

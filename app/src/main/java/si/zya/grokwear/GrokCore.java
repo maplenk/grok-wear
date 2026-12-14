@@ -638,7 +638,7 @@ final class GrokCore {
         root.put("jobs",keep);store.write(root);
     }
     private JSONObject linked() throws Exception {
-        JSONObject r=store.read();if(!r.has("config"))throw new Failure("Link Grok in More → Grok first.",true);return r;
+        JSONObject r=store.read();if(!r.has("config"))throw new Failure("Sign in to Grok on the watch first.",true);return r;
     }
     private static JSONObject find(JSONObject r,String id) throws Exception {
         JSONArray jobs=r.getJSONArray("jobs");for(int i=0;i<jobs.length();i++)if(id.equals(jobs.getJSONObject(i).getString("id")))return jobs.getJSONObject(i);

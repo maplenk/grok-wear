@@ -10,8 +10,9 @@ Issues and pull requests are welcome.
 
 1. Run the unit tests: `./gradlew :app:testDebugUnitTest`.
    On-device tests run on one emulator without Grok Wear installed, since the run uninstalls the app afterwards: `ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest`. The build refuses any other device.
-2. Check a release build still compiles: `./gradlew :app:assembleRelease`.
-3. For UI changes, check the screen in the debug preview on a round 438 × 438 emulator, and say what you checked.
+2. Run lint, which CI also runs and fails on errors: `./gradlew :app:lintDebug`.
+3. Check a release build still compiles: `./gradlew :app:assembleRelease`.
+4. For UI changes, check the screen in the debug preview on a round 438 × 438 emulator, and say what you checked.
 
 ## Ground rules
 
@@ -19,4 +20,5 @@ Issues and pull requests are welcome.
 - **Match the official clients' tools.** Calls offer the voice model what the official apps offer: lookups, `stay_silent`, `end_the_call` and `send_task`, all served by the Bot's harness. Don't add other actions (approvals, writes) without a design that shows the user exactly what will happen and needs an explicit confirmation. Outside calls the watch writes only what the official apps do: the end-of-call handoff (`CallHandoff`), pin or unpin, and text messages you review before sending.
 - **The microphone opens only after an explicit Talk.** Don't add background listening, wake words or automatic call starts.
 - **Trademarks.** Don't add xAI logos or other brand assets. See [NOTICE.md](NOTICE.md).
+- **Text people read goes in `strings.xml`,** so it can be translated (#3).
 - Keep changes small and match the surrounding code style.
