@@ -12,43 +12,43 @@ def sentryDsn = ((project.findProperty('GROKWEAR_SENTRY_DSN') ?: System.getenv('
 if (!(sentryDsn ==~ /[A-Za-z0-9:\/@._-]*/)) throw new GradleException('GROKWEAR_SENTRY_DSN has unexpected characters.')
 
 android {
-    namespace 'si.zya.grokwear'
-    compileSdk 36
-    buildToolsVersion '35.0.0'
-    buildFeatures { buildConfig true }
+    namespace = 'si.zya.grokwear'
+    compileSdk = 36
+    buildToolsVersion = '35.0.0'
+    buildFeatures { buildConfig = true }
     defaultConfig {
-        applicationId 'si.zya.grokwear'
-        minSdk 30
-        targetSdk 36
-        versionCode 49
-        versionName '0.8.2'
+        applicationId = 'si.zya.grokwear'
+        minSdk = 30
+        targetSdk = 36
+        versionCode = 49
+        versionName = '0.8.2'
         buildConfigField 'String', 'SENTRY_DSN', "\"${sentryDsn}\""
         // On-device tests run on an emulator only (ANDROID_SERIAL), never a personal watch.
-        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     signingConfigs {
         if (signingValue('storeFile')) {
             release {
-                storeFile file(signingValue('storeFile'))
-                storePassword signingValue('storePassword')
-                keyAlias signingValue('keyAlias')
-                keyPassword signingValue('keyPassword')
+                storeFile = file(signingValue('storeFile'))
+                storePassword = signingValue('storePassword')
+                keyAlias = signingValue('keyAlias')
+                keyPassword = signingValue('keyPassword')
             }
         }
     }
     buildTypes {
         release {
-            debuggable false
-            jniDebuggable false
-            signingConfig signingValue('storeFile') ? signingConfigs.release : signingConfigs.debug
+            debuggable = false
+            jniDebuggable = false
+            signingConfig = signingValue('storeFile') ? signingConfigs.release : signingConfigs.debug
             // Removes the unused parts of the libraries (most of the APK). proguard-rules.pro keeps names and
             // line numbers, which problem reports and logs name.
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
