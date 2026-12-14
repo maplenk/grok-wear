@@ -10,11 +10,15 @@ updates:
       actions:
         patterns: ["*"]
   # The app's libraries and the Android Gradle plugin. Minor and patch updates share one pull request
-  # a month; a major update (OkHttp 5, AGP 9) gets its own, since it can need code changes.
+  # a month; a major update (OkHttp 5) gets its own, since it can need code changes.
+  # The Android Gradle plugin and the Gradle wrapper always come together: each new AGP needs a recent
+  # Gradle, and new Gradle versions drop what older AGP relies on (#99, #100). A group listed first wins.
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: monthly
     groups:
+      android-build:
+        patterns: ["com.android.application", "gradle-wrapper"]
       gradle-minor-and-patch:
         update-types: [minor, patch]
