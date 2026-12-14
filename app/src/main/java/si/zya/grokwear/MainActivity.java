@@ -2022,12 +2022,15 @@ public final class MainActivity extends Activity {
         listHeader(getString(R.string.settings_about));
         label(getString(R.string.settings_version,BuildConfig.VERSION_NAME),Look.BODY_S,SECONDARY);
         TextView about=label(getString(R.string.settings_about_text),Look.BODY_S,SECONDARY);about.setPadding(dp(8),0,dp(8),0);
+        TextView thanks=label(getString(R.string.settings_thanks,thanks()),Look.BODY_S,SECONDARY);thanks.setPadding(dp(8),dp(4),dp(8),0);
         gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->leaveSettings());
     }
     /**
      * A Material 3 switch button: icon, label and a line under it, with the switch at the end. On, the row takes the
      * accent container, as Wear OS's switch buttons do. Talkback reads it as a switch with its state.
      */
+    /** Everyone in .all-contributorsrc, as a list in the watch's language ("a, b and c"). */
+    static String thanks(){return android.icu.text.ListFormatter.getInstance().format((Object[])BuildConfig.CONTRIBUTORS);}
     /** Lists of buttons run nearly edge to edge, as on Wear OS; rows near the top and bottom shrink to fit the circle. */
     private void wideList(){body.setPadding(dp(side*.055f),body.getPaddingTop(),dp(side*.055f),body.getPaddingBottom());}
     /** Settings → Microphone (MicSource): call audio, the default, or a raw microphone for watches where it's too quiet. */
