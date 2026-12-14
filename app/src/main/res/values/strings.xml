@@ -9,6 +9,9 @@
     <!-- Read by TalkBack for a switch row -->
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
+    <!-- TalkBack: one option of several, picked or not -->
+    <string name="state_selected">Selected</string>
+    <string name="state_not_selected">Not selected</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -25,6 +28,17 @@
     <string name="settings_match_sound">Match watch sound</string>
     <string name="settings_match_sound_on">Text only while on vibrate</string>
     <string name="settings_match_sound_off">Ignores the watch’s sound</string>
+    <!-- Settings row that opens the Microphone screen; the line under it is the microphone chosen -->
+    <string name="settings_microphone">Microphone</string>
+
+    <!-- Microphone: which microphone calls use -->
+    <string name="mic_title">Microphone</string>
+    <string name="mic_intro">If Grok doesn’t hear you through the watch, try another microphone. It applies from the next call.</string>
+    <string name="mic_call">Call audio</string>
+    <string name="mic_recognition">Voice recognition</string>
+    <string name="mic_plain">Plain mic</string>
+    <string name="mic_call_detail">Cancels echo, so you can talk over the Bot. Best on most watches.</string>
+    <string name="mic_raw_detail">Louder on some watches. Off while the Bot speaks: tap its face to interrupt.</string>
     <string name="settings_update_check">Update check</string>
     <string name="settings_update_check_off">Won’t look for new versions</string>
     <string name="settings_update_check_on">Asks GitHub once a day. Nothing about you is sent.</string>

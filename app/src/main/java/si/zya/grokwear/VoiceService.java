@@ -321,7 +321,7 @@ public final class VoiceService extends Service {
         // A call that never started is already logged by its setup failure.
         boolean broke=finalState.equals("Call stopped")||finalState.equals("Call dropped");
         if(wentLive||broke)ProblemReport.event(this,"Call: "+stopCategory(finalState,safe)+" · "+ProblemReport.seconds(finishedElapsed)+" · "+ProblemReport.network(this)
-            +(audio==null?"":audio.voiceAsMedia()?" · media voice":" · call voice")+(broke&&!safe.isEmpty()?" · "+safe:""));
+            +(audio==null?"":(audio.voiceAsMedia()?" · media voice":" · call voice")+audio.micNote())+(broke&&!safe.isEmpty()?" · "+safe:""));
         android.util.Log.i("GrokWearVoice","call_stop cause="+stopCategory(finalState,safe)+" duration_ms="+finishedElapsed
                 +" lease_ms="+leaseMs+",plan_ms="+planMs+",mint_ms="+mintMs+",dial_ms="+dialMs+",listening_ms="+listeningMs
                 +(session==null?"":" "+session.protocolDiagnostics()));
