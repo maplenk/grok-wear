@@ -57,7 +57,7 @@ android {
     enableKotlin = false
 }
 dependencies {
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'androidx.core:core:1.16.0'
     implementation 'androidx.wear:wear-ongoing:1.1.1'
