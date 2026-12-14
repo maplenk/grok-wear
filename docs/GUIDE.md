@@ -18,6 +18,8 @@
 
 - **Crown volume.** During a call, turning the crown (or pressing the side keys) changes the Bot's voice volume (media volume on the watch speaker, call volume with a headset), with an arc on the edge of the screen. Outside a call it scrolls as before. Muting a call keeps its timer running and the Bot's face moving. *(Thanks, [@luinbytes](https://github.com/luinbytes).)*
 
+- **Microphone.** If the Bot doesn't hear you through the watch (some OnePlus and OPPO watches record calls very quietly), pick Voice recognition or Plain mic in Settings → Microphone. Grok Wear boosts them when you speak quietly. They can't cancel echo, so the microphone is off while the Bot speaks on the watch speaker: tap the Bot's face to interrupt. With a headset you can still speak over it. If the microphone you picked hears nothing at all, the call switches back to Call audio by itself. *(Thanks, [@PWBotes](https://github.com/PWBotes).)*
+
 - **The Bot's own voice.** Calls use the voice, speed and language you chose for each Bot in the official apps.
 
 - **Shared conversation.** Each Bot's page shows its recent chat. During a call the Bot can look up your chats, as in the official apps, and the call's transcript is saved back to the Bot's history.

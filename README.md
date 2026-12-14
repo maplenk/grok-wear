@@ -80,7 +80,7 @@ adb shell am start -n si.zya.grokwear/.MainActivity --ez ui_preview true --es pr
 [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 
-Thanks to everyone who has contributed code, including [@luinbytes](https://github.com/luinbytes) (crown volume, muted calls) and [@hypernova256](https://github.com/hypernova256) (the Material 3 redesign, the full-screen Bot face in calls, desktop sidebar sections with folding and hiding, Reply and Talk on reply alerts, Match watch sound, the Tile and Talk complication, quick replies, silent replies and their reading pace, swipe back over text and buttons, CI, and memory and speed fixes).
+Thanks to everyone who has contributed code, including [@luinbytes](https://github.com/luinbytes) (crown volume, muted calls), [@PWBotes](https://github.com/PWBotes) (the microphone choice for watches that record calls too quietly) and [@hypernova256](https://github.com/hypernova256) (the Material 3 redesign, the full-screen Bot face in calls, desktop sidebar sections with folding and hiding, Reply and Talk on reply alerts, Match watch sound, the Tile and Talk complication, quick replies, silent replies and their reading pace, swipe back over text and buttons, CI, and memory and speed fixes).
 
 ## License
 

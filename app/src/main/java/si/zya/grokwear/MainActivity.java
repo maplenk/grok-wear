@@ -303,6 +303,7 @@ public final class MainActivity extends Activity {
         if(!preview&&SIGN_OUT_ACTIVE.get())return;
         navigation++;clearPendingTalk();
         if(screen.equals("signout_confirm")){screen="settings";render();return;}
+        if(screen.equals("microphone")){screen="settings";render();return;}
         if(screen.equals("alerts_setup")){finishAlertsSetup(false);return;}
         if(screen.equals("button_setup")){finishButtonSetup(false);return;}
         if(screen.equals("report")){screen=reportReturnScreen;render();return;}
@@ -323,7 +324,7 @@ public final class MainActivity extends Activity {
     }
     public void setPreviewScreen(String value){if(!preview||!BuildConfig.DEBUG)return;
         previewEpoch++;simulated=false;previewSaving=false;caption="";speaker="";safeError="";
-        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}previewCalled=screen.equals("ended")||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
+        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}previewCalled=screen.equals("ended")||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
@@ -438,6 +439,7 @@ public final class MainActivity extends Activity {
             case "report":report();break;
             case "bot_details":botDetails();break;
             case "signout_confirm":confirmSignOut();break;
+            case "microphone":microphone();break;
             case "approval":approval();break;
             case "task":task();break;
             case "expired":message(getString(R.string.expired_title),getString(R.string.expired_text),getString(R.string.action_new_code),()->beginLogin());break;
@@ -2004,6 +2006,7 @@ public final class MainActivity extends Activity {
         boolean silent=NativeAudio.silentAlways(this),match=NativeAudio.matchWatchSound(this),soundOff=!preview&&NativeAudio.watchSoundOff(this);
         switchRow(getString(R.string.settings_silent_replies),getString(silent?R.string.settings_silent_replies_on:match&&soundOff?R.string.settings_silent_replies_vibrate:R.string.settings_silent_replies_off),silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
         switchRow(getString(R.string.settings_match_sound),getString(match?R.string.settings_match_sound_on:R.string.settings_match_sound_off),match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
+        choiceRow(getString(R.string.settings_microphone),getString(micName(MicSource.get(this))),R.drawable.ic_m_mic,null,()->{screen="microphone";render();});
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
         switchRow(getString(R.string.settings_update_check),!checking?getString(R.string.settings_update_check_off):update.isEmpty()?getString(R.string.settings_update_check_on):getString(R.string.settings_update_available,update),checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
         if(!update.isEmpty())action(getString(R.string.settings_update_get,update),()->openUpdate("settings"));
@@ -2027,6 +2030,46 @@ public final class MainActivity extends Activity {
      */
     /** Lists of buttons run nearly edge to edge, as on Wear OS; rows near the top and bottom shrink to fit the circle. */
     private void wideList(){body.setPadding(dp(side*.055f),body.getPaddingTop(),dp(side*.055f),body.getPaddingBottom());}
+    /** Settings → Microphone (MicSource): call audio, the default, or a raw microphone for watches where it's too quiet. */
+    private void microphone(){wideList();title(getString(R.string.mic_title));
+        TextView intro=label(getString(R.string.mic_intro),Look.BODY_S,SECONDARY);intro.setPadding(dp(8),0,dp(8),0);gap(4);
+        int chosen=MicSource.get(this);
+        for(int value:new int[]{MicSource.CALL,MicSource.RECOGNITION,MicSource.PLAIN})
+            choiceRow(getString(micName(value)),getString(value==MicSource.CALL?R.string.mic_call_detail:R.string.mic_raw_detail),0,chosen==value,()->{MicSource.set(this,value);render();});
+        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="settings";render();});
+    }
+    private static int micName(int value){return value==MicSource.RECOGNITION?R.string.mic_recognition:value==MicSource.PLAIN?R.string.mic_plain:R.string.mic_call;}
+    /**
+     * A row like switchRow for a choice. With picked null it opens one, and TalkBack reads it as a button; otherwise it is
+     * one option of several, with a radio mark, read as a radio button with its state.
+     */
+    private void choiceRow(String name,String detail,int icon,Boolean picked,Runnable choose){
+        boolean on=picked!=null&&picked;
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(8),dp(12),dp(8));row.setMinimumHeight(dp(52));
+        int content=on?Look.onPrimaryContainer:WHITE,quiet=on?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY;
+        row.setBackground(ripple(shape(on?Look.primaryContainer:GLASS,26)));row.setClickable(true);row.setFocusable(true);
+        if(icon!=0){ImageView glyph=new ImageView(this);android.graphics.drawable.Drawable d=getDrawable(icon).mutate();d.setTint(Look.primary);glyph.setImageDrawable(d);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));}
+        LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
+        TextView label=text(name,Look.LABEL_M,content);label.setTypeface(font(500));label.setGravity(Gravity.START);words.addView(label,new LinearLayout.LayoutParams(-1,-2));
+        TextView under=text(detail,Look.BODY_S,quiet);under.setGravity(Gravity.START);under.setMaxLines(4);under.setPadding(0,dp(2),0,0);words.addView(under,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=icon!=0?dp(8):0;wp.rightMargin=dp(6);row.addView(words,wp);
+        if(picked!=null){View mark=new View(this);mark.setBackground(new RadioGlyph(on));mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(mark,new LinearLayout.LayoutParams(dp(20),dp(20)));}
+        row.setContentDescription(name+". "+detail);
+        if(picked!=null)row.setStateDescription(getString(on?R.string.state_selected:R.string.state_not_selected));
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);
+            if(picked==null)info.setClassName(Button.class.getName());else{info.setClassName(android.widget.RadioButton.class.getName());info.setCheckable(true);info.setChecked(on);}}});
+        row.setOnClickListener(v->{navigation++;v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);choose.run();});
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(4);body.addView(row,rp);
+    }
+    /** Material 3's radio button: an outlined ring, with a filled dot inside when picked. */
+    private final class RadioGlyph extends android.graphics.drawable.Drawable {
+        private final boolean on;private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        RadioGlyph(boolean on){this.on=on;}
+        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();float stroke=dp(2),r=Math.min(b.width(),b.height())/2f-stroke/2;
+            p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(stroke);p.setColor(on?Look.onPrimaryContainer:Look.outline);canvas.drawCircle(b.exactCenterX(),b.exactCenterY(),r,p);
+            if(on){p.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(b.exactCenterX(),b.exactCenterY(),r-dp(4),p);}}
+        @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
     private void switchRow(String name,String detail,boolean on,int icon,Runnable toggle){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(8),dp(12),dp(8));row.setMinimumHeight(dp(52));
         int content=on?Look.onPrimaryContainer:WHITE,quiet=on?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY;
@@ -2222,7 +2265,7 @@ public final class MainActivity extends Activity {
                     if(call){talkTo(bot,open);return;}
                     if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
-                else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
+                else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });
         }else if(status.equals("connecting")){task(()->account.pollLogin(),v->{if(accountResultCurrent(route))loadAccount();});}
         else if(status.equals("waiting")){screen="qr";render();schedulePoll();}
