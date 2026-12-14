@@ -65,11 +65,11 @@ public final class MainActivity extends Activity {
     private boolean awaitingMicrophonePermission,pendingTalkGranted;
     private final Runnable finishGrantedTalk=()->resumeGrantedTalk();
     private String botListError="",botsAccountBinding="";
-    private int historyRequest,historyPages,pendingHistory;
+    private int historyRequest,historyPages;
     private boolean historyLoading,historyStale,historyHasMore;
     private String historyError="",historyAgent="",historyAccount="";
     private Long historyBefore;
-    private JSONObject historyBinding,historyDetail;
+    private JSONObject historyBinding;
     private JSONArray historyEntries=new JSONArray();
     // Approval requests answered from this chat: in flight, sent (until the chat says they're settled), refused in words,
     // or ones only the phone can answer. Keyed by entry id; a new chat starts empty.
@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
         if(!visible||preview)return;VoiceService.Snapshot status=VoiceService.snapshot();
         if(!status.active&&!receiptIdentity.isEmpty()){receiptElapsed=status.elapsedMs;receiptSync=status.syncStatus;}
         if(status.active||isCall()||screen.equals("done")||screen.equals("error")||screen.equals("dropped"))renderVoice();
-        else if(screen.equals("ready")||screen.equals("ended"))render(); // A save completion must not navigate History, Settings or the picker.
+        else if(screen.equals("ready")||screen.equals("ended"))render(); // A save completion must not navigate Settings or the picker.
         if(takeOwnHistoryRefresh(status.active,historyStaging()))loadBotChat();
     };
     private final Runnable pollTick=()->pollLogin();
@@ -309,7 +309,6 @@ public final class MainActivity extends Activity {
         if(screen.equals("bot_details")){screen="bots";render();return;}
         if(screen.equals("settings")){leaveSettings();return;}
         if(screen.equals("update")){screen=updateReturnScreen;render();return;}
-        if(screen.equals("history_detail")){screen="history";render();return;}
         if(screen.equals("bot_actions")){closeBotActions();return;}
         if(screen.equals("call_transcript")){leaveTranscript();return;}
         if(screen.equals("reader")){closeReader();return;}
@@ -424,8 +423,6 @@ public final class MainActivity extends Activity {
             case "compose_edit":composeEdit();break;
             case "ready":ready();break;
             case "recent":recent();break;
-            case "history":history();break;
-            case "history_detail":historyDetail();break;
             case "done":ready();break;
             case "ended":afterCall();break;
             case "call_transcript":callTranscript();break;
@@ -1536,7 +1533,7 @@ public final class MainActivity extends Activity {
     }
     private int userBubble(){return Look.primaryContainer;}
     private String duration(long ms){return String.format(java.util.Locale.ROOT,"%d:%02d",Math.max(0,ms)/60000,(Math.max(0,ms)/1000)%60);}
-    private void loadBotChat(){if(preview){previewHistory("history");screen="ready";render();return;}if(historyLoading||VoiceService.snapshot().active)return;historyAgent=selectedMetadata.optString("id");historyAccount=botsAccountBinding;loadHistory(false);
+    private void loadBotChat(){if(preview){previewHistory("history");render();return;}if(historyLoading||VoiceService.snapshot().active)return;historyAgent=selectedMetadata.optString("id");historyAccount=botsAccountBinding;loadHistory(false);
         String id=selectedMetadata.optString("id","");if(replyChecks==0)refreshMessages(id);markRead(id,false);}
     private boolean isCall(){return java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting").contains(screen);}
     private void call(){
@@ -1773,56 +1770,11 @@ public final class MainActivity extends Activity {
         }
     }
     private boolean historyStaging(){return preview?previewSaving:VoiceService.historyStaging();}
-    private boolean isHistory(){return screen.equals("history")||screen.equals("history_detail");}
-    private void clearHistory(){widgetsSending.clear();widgetsDismissed.clear();widgetsAnswered.clear();widgetErrors.clear();widgetPicks.clear();questionsSending.clear();questionsAnswered.clear();questionErrors.clear();approvalsSending.clear();approvalsSent.clear();approvalsElsewhere.clear();approvalErrors.clear();callsSending.clear();callsAsked.clear();callErrors.clear();callArmed="";historyRequest++;historyLoading=false;historyStale=false;historyHasMore=false;historyBefore=null;historyBinding=null;historyDetail=null;
-        historyEntries=new JSONArray();historyError="";historyAgent="";historyAccount="";historyPages=0;pendingHistory=0;}
-    private void openHistory(){
-        if(!preview&&VoiceService.snapshot().active){renderVoice();return;}
-        if(preview){previewHistory("history");render();return;}
-        String id=selectedMetadata.optString("id","");if(id.isEmpty()){openBotPicker();return;}
-        if(!id.equals(historyAgent)||!botsAccountBinding.equals(historyAccount))clearHistory();
-        historyAgent=id;historyAccount=botsAccountBinding;screen="history";loadHistory(false);
-    }
-    /** A history page's title, scrolling with the page under the time, with the Bot's name below it. */
-    private void historyHeader(String heading,Runnable back){
-        title(heading);
-        TextView who=label(botName,Look.BODY_S,SECONDARY);who.setSingleLine(true);who.setEllipsize(android.text.TextUtils.TruncateAt.END);who.setContentDescription("History for Bot: "+botName);
-        ((LinearLayout.LayoutParams)who.getLayoutParams()).topMargin=-dp(6);gap(8);
-    }
-    private void history(){
-        historyHeader(getString(R.string.history_title),()->goHome());
-        if(historyLoading)label(getString(R.string.history_loading),12,SECONDARY);
-        if(pendingHistory>0)label(getString(R.string.history_pending,pendingHistory),12,SECONDARY);
-        if(historyStale)label(getString(R.string.history_stale),12,SECONDARY);
-        if(!historyError.isEmpty())label(historyError,12,SECONDARY);
-        if(!historyLoading&&historyEntries.length()==0&&historyError.isEmpty())label(getString(R.string.history_empty),14,SECONDARY);
-        for(int i=historyEntries.length()-1;i>=0;i--){JSONObject entry=historyEntries.optJSONObject(i);if(entry==null)continue;
-            String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
-            String full=MessageText.plain(entry.optString("text",""));if(full.isEmpty())continue;
-            // A Material card: who and when on top in the quiet colour, then the message.
-            Button row=action(who+": "+full,()->{navigation++;historyRequest++;historyLoading=false;historyDetail=entry;screen="history_detail";render();});
-            boolean mine=role.equals("user");row.setContentDescription(getString(R.string.history_message_description,who,full));row.setTextColor(mine?Look.onPrimaryContainer:WHITE);row.setBackground(ripple(shape(mine?Look.primaryContainer:CARD,22)));row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(10),dp(14),dp(10));
-            String head=(role.equals("assistant")?botName:who)+historyTime(entry);android.text.SpannableString card=new android.text.SpannableString(head+"\n"+full);
-            card.setSpan(new android.text.style.ForegroundColorSpan(mine?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY),0,head.length(),0);card.setSpan(new android.text.style.AbsoluteSizeSpan(12,true),0,head.length(),0);
-            row.setText(card);row.setTypeface(font(400));row.setTextSize(Look.BODY_M);row.setMaxLines(4);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams rp=(LinearLayout.LayoutParams)row.getLayoutParams();rp.height=-2;row.setLayoutParams(rp);
-        }
-        label(getString(historyBinding!=null&&!historyBinding.optString("sessionId").isEmpty()?R.string.history_selected:R.string.history_main),12,SECONDARY);
-        Button refresh=action(getString(R.string.action_refresh),R.drawable.ic_m_refresh,()->loadHistory(false));refresh.setEnabled(!historyLoading);
-        if(historyHasMore&&historyPages<5){Button older=action(getString(R.string.history_load_older),()->loadHistory(true));older.setEnabled(!historyLoading);}
-        else if(historyHasMore)label(getString(R.string.history_latest),12,SECONDARY);
-        action(getString(R.string.action_back),R.drawable.ic_m_back,()->goHome());
-    }
+    private void clearHistory(){widgetsSending.clear();widgetsDismissed.clear();widgetsAnswered.clear();widgetErrors.clear();widgetPicks.clear();questionsSending.clear();questionsAnswered.clear();questionErrors.clear();approvalsSending.clear();approvalsSent.clear();approvalsElsewhere.clear();approvalErrors.clear();callsSending.clear();callsAsked.clear();callErrors.clear();callArmed="";historyRequest++;historyLoading=false;historyStale=false;historyHasMore=false;historyBefore=null;historyBinding=null;
+        historyEntries=new JSONArray();historyError="";historyAgent="";historyAccount="";historyPages=0;}
     private String historyTime(JSONObject entry){long at=entry.optLong("atMs",0);return at>0?" · "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(at)):"";}
-    private void historyDetail(){
-        historyHeader(getString(R.string.history_message_title),()->{screen="history";render();});
-        JSONObject entry=historyDetail==null?new JSONObject():historyDetail;String role=entry.optString("role"),who=role.equals("user")?getString(R.string.history_you):role.equals("assistant")?botName:getString(R.string.history_conversation);
-        String byline=botName+historyTime(entry);label(role.equals("user")?getString(R.string.history_you_byline,byline):byline,12,SECONDARY);String unavailable=getString(R.string.history_message_unavailable);TextView message=label(MessageText.plain(entry.optString("text",unavailable)),16,WHITE);message.setText(rich(entry.optString("text",unavailable)));
-        message.setGravity(Gravity.START);message.setTextIsSelectable(true);message.setContentDescription(getString(R.string.history_full_message_description,who,entry.optString("text")));
-        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="history";render();});
-    }
     private boolean historyCurrent(int request,int mine,int route,String id,String binding){
-        if(!visible||request!=historyRequest||mine!=epoch||route!=navigation||!(screen.equals("history")||screen.equals("ready")))return false;
+        if(!visible||request!=historyRequest||mine!=epoch||route!=navigation||!screen.equals("ready"))return false;
         if(!preview&&VoiceService.snapshot().active){renderVoice();return false;}
         return id.equals(selectedMetadata.optString("id"))&&binding.equals(botsAccountBinding);
     }
@@ -1833,7 +1785,7 @@ public final class MainActivity extends Activity {
         final String id=selectedMetadata.optString("id","");if(id.isEmpty()){openBotPicker();return;}
         final String binding=botsAccountBinding;final JSONObject prior=historyBinding;final Long before=older?historyBefore:null;
         if(older&&(before==null||historyPages>=5))return;
-        final int request=++historyRequest,mine=epoch,route=navigation;historyLoading=true;historyError="";if(!screen.equals("ready"))screen="history";render();
+        final int request=++historyRequest,mine=epoch,route=navigation;historyLoading=true;historyError="";render();
         worker.execute(()->{try{
             JSONObject pinned=older&&prior!=null?prior:account.historyBinding();
             if(!id.equals(pinned.optString("agentId"))||!binding.equals(pinned.optString("accountKey")+"/"+pinned.optString("authGeneration")))throw new IllegalStateException();
@@ -1851,7 +1803,7 @@ public final class MainActivity extends Activity {
                         for(int i=0;i<historyEntries.length();i++){JSONObject row=historyEntries.optJSONObject(i);if(row!=null&&seen.add(row.optString("id")))merged.put(row);}}
                     else merged=fetched;
                     historyEntries=merged;historyBinding=accepted;historyHasMore=page.optBoolean("hasMore");historyBefore=page.isNull("nextBeforeSeq")?null:page.getLong("nextBeforeSeq");
-                    historyPages=older?historyPages+1:1;historyLoading=false;historyStale=page.optBoolean("stale");pendingHistory=Math.max(0,page.optInt("pendingCount"));
+                    historyPages=older?historyPages+1:1;historyLoading=false;historyStale=page.optBoolean("stale");
                     historyError="offline".equals(page.optString("syncStatus"))?"Couldn’t refresh history.":"partial".equals(page.optString("syncStatus"))?"Some voice messages couldn’t load.":"";render();if(!older)checkReply();
                     if(historyError.isEmpty()&&takeOwnHistoryRefresh(VoiceService.snapshot().active,historyStaging()))loadBotChat();
                 }catch(Exception ignored){historyFailure();}});
@@ -1862,13 +1814,12 @@ public final class MainActivity extends Activity {
     }
     private void historyFailure(){historyLoading=false;historyStale=historyEntries.length()>0;historyError="Couldn’t load messages. They’ll refresh when you return.";render();}
     private void previewHistory(String variant){
-        screen=variant.equals("history_detail")?"history_detail":"history";historyLoading=variant.equals("history_loading");historyStale=variant.equals("history_stale");
-        pendingHistory=variant.equals("history_pending")?1:0;historyError=variant.equals("history_error")?"Couldn’t load history. Try Refresh.":historyStale?"Couldn’t refresh history.":"";
+        screen="ready";historyLoading=variant.equals("history_loading");historyStale=variant.equals("history_stale");
+        historyError=variant.equals("history_error")?"Couldn’t load messages. They’ll refresh when you return.":historyStale?"Couldn’t refresh history.":"";
         historyPages=1;historyHasMore=!historyLoading&&!variant.equals("history_empty")&&!variant.equals("history_error");historyBefore=100L;historyEntries=new JSONArray();
         try{if(!historyLoading&&!variant.equals("history_empty")&&!variant.equals("history_error")){
             historyEntries.put(new JSONObject().put("id","demo-user").put("role","user").put("text","What is next on my calendar?").put("atMs",1000));
             historyEntries.put(new JSONObject().put("id","demo-bot").put("role","assistant").put("text","Your next meeting is at ten.").put("atMs",2000));}
-            historyDetail=historyEntries.optJSONObject(1);
         }catch(Exception ignored){}
     }
     private void recent(){title(getString(R.string.recent_title));if(preview){label("Demo chats",12,SECONDARY);action("Voice chat ended · 1:42",()->setPreviewScreen("done"));action("Async tasks · Subagent",()->{screen="task";render();});}
@@ -2240,13 +2191,6 @@ public final class MainActivity extends Activity {
     }
     private void clearBotCache(){cancelRosterRetry();preferencesKnown=false;pickToCall=false;rosterRetries=0;clearPendingTalk();receiptIdentity="";receiptSync="";receiptElapsed=0;receiptRefreshPending=false;clearHistory();botRequest++;botsLoading=false;rosterFetchActive=false;activeRosterRequest=0;bots=new JSONArray();botPreferences=new JSONObject();botsCached=false;botsFetchedAtMs=0;lastBotRefreshAttemptElapsed=0;botsAccountBinding="";selectedMetadata=new JSONObject();botName="Your Bot";GrokTileService.refresh(this);}
     private void acceptAccountBot(JSONObject bot){
-        // A resumed detail belongs to its captured account, Bot and viewer conversation.
-        String session=bot.optBoolean("viewerIsOwner",true)?"":bot.optString("viewerSessionId","");
-        boolean retained=isHistory()&&historyBinding!=null
-            &&botsAccountBinding.equals(historyBinding.optString("accountKey")+"/"+historyBinding.optString("authGeneration"))
-            &&bot.optString("id").equals(historyBinding.optString("agentId"))
-            &&session.equals(historyBinding.optString("sessionId"));
-        if(isHistory()&&!retained){clearHistory();screen="history";}
         selectedMetadata=bot;botName=bot.optString("name","Your Bot");
     }
     private void loadAccount(){int route=navigation;task(()->account.authState(),state->{
@@ -2278,7 +2222,7 @@ public final class MainActivity extends Activity {
                     if(call){talkTo(bot,open);return;}
                     if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
-                else if(isHistory()){if(screen.equals("history_detail"))render();else loadHistory(false);}else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
+                else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });
         }else if(status.equals("connecting")){task(()->account.pollLogin(),v->{if(accountResultCurrent(route))loadAccount();});}
         else if(status.equals("waiting")){screen="qr";render();schedulePoll();}
