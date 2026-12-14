@@ -20,6 +20,8 @@ final class UpdateCheck {
     private static final String PAGE="https://github.com/maplenk/grok-wear/releases/tag/v";
     private static final String PREFS="grokwear_updates";
     static final long DAY_MS=24L*60*60*1000;
+    // After a failed try, as when offline or rate-limited: GitHub allows 60 anonymous requests an hour per address.
+    static final long RETRY_MS=60L*60*1000;
     private static final AtomicBoolean RUNNING=new AtomicBoolean();
     private static OkHttpClient client;
 
@@ -44,6 +46,8 @@ final class UpdateCheck {
     static String newer(String latest,String current){String v=versionOf(latest);return !v.isEmpty()&&compare(v,current)>0?v:"";}
     /** Whether a day has passed since the last answer (or the clock went back). */
     static boolean due(long last,long now){return last<=0||now<last||now-last>=DAY_MS;}
+    /** Also waits an hour after a failed try (or less, if the clock went back), so each wrist raise isn't another request. */
+    static boolean due(long last,long failed,long now){return due(last,now)&&(failed<=0||now<failed||now-failed>=RETRY_MS);}
     /** The release page for a version, where its download and notes are. */
     static String page(String version){return PAGE+version;}
 
@@ -51,7 +55,7 @@ final class UpdateCheck {
     static boolean enabled(Context context){try{return prefs(context).getBoolean("enabled",true);}catch(RuntimeException unavailable){return false;}}
     /** Turning it off also forgets any newer version it had found. */
     static void setEnabled(Context context,boolean on){
-        try{SharedPreferences.Editor edit=prefs(context).edit().putBoolean("enabled",on);if(!on)edit.remove("latest").remove("last_ms");edit.apply();}
+        try{SharedPreferences.Editor edit=prefs(context).edit().putBoolean("enabled",on);if(!on)edit.remove("latest").remove("last_ms").remove("failed_ms");edit.apply();}
         catch(RuntimeException unavailable){}
     }
     /** The newer version found, still newer than this app, or "". */
@@ -62,26 +66,28 @@ final class UpdateCheck {
 
     /**
      * Asks GitHub in the background when a day has passed. changed runs on the main thread when the answer names a
-     * version this watch didn't know about. A failed request is asked again the next time the app opens.
+     * version this watch didn't know about. A failed request is asked again when the app opens an hour later.
      */
     static void maybeCheck(Context context,Runnable changed){
         final Context app=context.getApplicationContext();
         if(!enabled(app))return;
-        long last;try{last=prefs(app).getLong("last_ms",0);}catch(RuntimeException unavailable){return;}
-        if(!due(last,System.currentTimeMillis())||!RUNNING.compareAndSet(false,true))return;
+        long last,failed;try{last=prefs(app).getLong("last_ms",0);failed=prefs(app).getLong("failed_ms",0);}catch(RuntimeException unavailable){return;}
+        if(!due(last,failed,System.currentTimeMillis())||!RUNNING.compareAndSet(false,true))return;
         Thread thread=new Thread(()->{
             try{
                 String before=available(app),latest=fetch();
-                if(latest==null)return;
-                prefs(app).edit().putString("latest",latest).putLong("last_ms",System.currentTimeMillis()).apply();
+                if(latest==null){failed(app);return;}
+                prefs(app).edit().putString("latest",latest).putLong("last_ms",System.currentTimeMillis()).remove("failed_ms").apply();
                 if(BuildConfig.DEBUG)android.util.Log.i("GrokWearUpdate","latest="+latest+" newer="+(available(app).isEmpty()?"none":available(app)));
                 if(!available(app).equals(before)&&changed!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(changed);
             }catch(Exception unavailable){
+                failed(app);
                 if(BuildConfig.DEBUG)android.util.Log.i("GrokWearUpdate","check failed: "+unavailable.getClass().getSimpleName());
             }finally{RUNNING.set(false);}
         },"grok-update-check");
         thread.setDaemon(true);thread.start();
     }
+    private static void failed(Context app){try{prefs(app).edit().putLong("failed_ms",System.currentTimeMillis()).apply();}catch(RuntimeException unavailable){}}
     /** The latest release's version, "" when GitHub has none, or null when it couldn't be read. */
     private static String fetch()throws Exception {
         synchronized(UpdateCheck.class){
