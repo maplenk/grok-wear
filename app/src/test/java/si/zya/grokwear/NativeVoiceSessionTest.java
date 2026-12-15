@@ -770,4 +770,12 @@ public final class NativeVoiceSessionTest {
     @Test public void outgoingQueueThatStopsDrainingIsALostConnection()throws Exception {
         try(Fixture f=new Fixture()){f.ready();quickRedial(f,1);f.failDials=true;f.queued=300*1024;f.session.sendPcm(new byte[]{1,2});f.callback("Reconnecting");f.callback("disconnected");assertEquals(0,f.failures.get());}
     }
+
+    @Test public void outputFormatLogsOnlyTheTypeAndRate()throws Exception{
+        assertEquals("session_output type=audio/pcm rate=24000",NativeVoiceSession.outputFormat(new JSONObject(
+            "{\"session\":{\"audio\":{\"output\":{\"format\":{\"type\":\"audio/pcm\",\"rate\":24000},\"voice\":\"x\"}}}}")));
+        assertEquals("session_output type=none rate=-1",NativeVoiceSession.outputFormat(new JSONObject("{}")));
+        assertEquals("session_output type=other rate=-1",NativeVoiceSession.outputFormat(new JSONObject(
+            "{\"session\":{\"audio\":{\"output\":{\"format\":{\"type\":\"Some Unexpected Value\"}}}}}")));
+    }
 }

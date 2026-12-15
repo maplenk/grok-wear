@@ -30,6 +30,14 @@ final class NativeAudio implements AutoCloseable {
     private int[] sources={MediaRecorder.AudioSource.VOICE_COMMUNICATION}; private volatile int sourceIndex; private boolean probing,fellBack;
     private long probeBytes; private int probePeak,rawPeak; private final MicGain gain=new MicGain();
     private volatile boolean silent,speakerOut; private long voiceAt=Long.MIN_VALUE/2;
+    /**
+     * Grok's voice arrives at an ordinary speech level (peaks near full scale, about -19 dBFS on average), which a
+     * watch speaker plays too quietly to follow (a Galaxy Watch at full volume). Android's loudness enhancer lifts it
+     * by this much and limits the peaks, so it gets louder without clipping. Only on the watch speaker: a headset is
+     * loud enough as it is.
+     */
+    static final int VOICE_BOOST_MB=1000;
+    private android.media.audiofx.LoudnessEnhancer boost;
     private final CaptureGate captureGate=new CaptureGate();
     /** A read belongs to one unmuted interval; never accept a result spanning stop/start. */
     static final class CaptureGate {
@@ -145,6 +153,9 @@ final class NativeAudio implements AutoCloseable {
             AudioAttributes voice=media?new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build():attributes;
             track=new AudioTrack.Builder().setAudioAttributes(voice).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(out).build();
             if(track.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
+            if(speakerOut){try{boost=new android.media.audiofx.LoudnessEnhancer(track.getAudioSessionId());boost.setTargetGain(VOICE_BOOST_MB);boost.setEnabled(true);}
+                catch(RuntimeException unavailable){if(boost!=null)try{boost.release();}catch(RuntimeException ignored){}boost=null;}
+                android.util.Log.i("GrokWearAudio","voice_boost "+(boost!=null?"mb="+VOICE_BOOST_MB:"unavailable"));}
             // Silent replies (Settings, or the watch's sound off with Match watch sound): the Bot's voice still streams
             // and plays, so turn-taking and what Grok thinks you heard stay right, but at zero volume; the call shows
             // its captions instead. Flipping the watch's sound mid-call takes effect at once.
@@ -152,8 +163,12 @@ final class NativeAudio implements AutoCloseable {
             if(matchWatchSound(context)){soundToggle=new android.content.BroadcastReceiver(){@Override public void onReceive(Context c,android.content.Intent i){applySilence();}};
                 android.content.IntentFilter ringer=new android.content.IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION);
                 if(android.os.Build.VERSION.SDK_INT>=33)context.registerReceiver(soundToggle,ringer,Context.RECEIVER_NOT_EXPORTED);else context.registerReceiver(soundToggle,ringer);}
+            // The order 0.8.2 used, which watches depend on: the microphone and its echo cancelling are set up before the
+            // voice starts, and recording starts after (set up after the voice was already playing, in 0.8.3, a Galaxy
+            // Watch played the Bot's voice more quietly).
+            synchronized(this){if(!openMic(0,false))throw new IllegalStateException();}
             track.play();
-            synchronized(this){if(!openMic(0))throw new IllegalStateException();}
+            synchronized(this){if(!startMic())throw new IllegalStateException();}
             capture=new Thread(this::capture,"grok-microphone");playback=new Thread(this::play,"grok-speaker");capture.start();playback.start();
         }catch(SecurityException revoked){close();listener.failure("Microphone access was revoked. Allow microphone access before starting voice again.");}
         catch(Exception ignored){close();listener.failure("Watch audio could not start. Check microphone access and the audio route.");}
@@ -172,10 +187,10 @@ final class NativeAudio implements AutoCloseable {
         byte[] pcm=Arrays.copyOf(buffer,n);try{listener.input(pcm,level(pcm));}finally{Arrays.fill(pcm,(byte)0);}
     }}catch(InterruptedException ignored){Thread.currentThread().interrupt();}catch(Exception ignored){if(!closed.get())listener.failure("Microphone capture failed.");}finally{Arrays.fill(buffer,(byte)0);}}
     /**
-     * Opens the first source from index that initialises and, unless muted, starts recording. Call audio gets echo
-     * cancelling, as before. Caller holds this monitor. False when no source is left.
+     * Opens the first source from index that initialises and, if start and not muted, starts recording. Call audio
+     * gets echo cancelling, as before. Caller holds this monitor. False when no source is left.
      */
-    private boolean openMic(int from){
+    private boolean openMic(int from,boolean start){
         int in=Math.max(FRAME*4,AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT));
         for(int i=from;i<sources.length;i++){
             if(closed.get())return false;
@@ -187,7 +202,7 @@ final class NativeAudio implements AutoCloseable {
                     .setBufferSizeInBytes(in).build();
                 if(candidate.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException();
                 list=effectsFor(source,candidate.getAudioSessionId());
-                if(!captureGate.muted()){
+                if(start&&!captureGate.muted()){
                     candidate.startRecording();
                     if(candidate.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();
                 }
@@ -203,6 +218,21 @@ final class NativeAudio implements AutoCloseable {
             return true;
         }
         return false;
+    }
+    /**
+     * Starts recording on the source openMic set up before the voice played, unless muted (unmuting starts it later).
+     * A raw source that won't start hands over to the next, started at once. Caller holds this monitor.
+     */
+    private boolean startMic(){
+        AudioRecord r=record;if(r==null)return false;if(captureGate.muted())return true;
+        try{r.startRecording();if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();return true;}
+        catch(SecurityException revoked){throw revoked;}
+        catch(Exception failed){
+            android.util.Log.w("GrokWearAudio","mic_source_failed="+MicSource.name(sources[sourceIndex]));
+            AudioEffect[] old=effects;record=null;effects=new AudioEffect[0];
+            try{r.release();}catch(Exception ignored){}release(old);
+            return openMic(sourceIndex+1,true);
+        }
     }
     /**
      * Call audio: echo cancelling on, as before. A raw source records as it is: echo cancelling, noise suppression and
@@ -234,7 +264,7 @@ final class NativeAudio implements AutoCloseable {
             android.util.Log.w("GrokWearAudio","mic_fallback from="+MicSource.name(sources[sourceIndex]));
             AudioEffect[] old=effects;record=null;effects=new AudioEffect[0];fellBack=true;
             try{current.stop();}catch(Exception ignored){}try{current.release();}catch(Exception ignored){}release(old);
-            try{return openMic(sourceIndex+1);}catch(SecurityException revoked){return false;}
+            try{return openMic(sourceIndex+1,true);}catch(SecurityException revoked){return false;}
         }
     }
     /** Watches a raw source's first ~1.5 s of unmuted capture; true when it heard digital silence and was replaced. */
@@ -324,7 +354,8 @@ final class NativeAudio implements AutoCloseable {
         AudioRecord r=record;if(r!=null)try{r.stop();}catch(Exception ignored){}
         if(capture!=null)capture.interrupt();if(playback!=null)playback.interrupt();
         synchronized(lock){queue.close();framesWritten=0;framesQueued=0;hadOutput=false;lock.notifyAll();
-            if(track!=null){try{track.pause();track.flush();track.release();}catch(Exception ignored){}track=null;}}
+            if(track!=null){try{track.pause();track.flush();track.release();}catch(Exception ignored){}track=null;}
+            if(boost!=null){try{boost.release();}catch(Exception ignored){}boost=null;}}
         // The capture read is unblocked by stop before release.
         if(capture!=null&&capture!=Thread.currentThread())try{capture.join(250);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
         if(r!=null)try{r.release();}catch(Exception ignored){}record=null;

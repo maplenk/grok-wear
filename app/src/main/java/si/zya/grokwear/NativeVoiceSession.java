@@ -216,7 +216,11 @@ public final class NativeVoiceSession {
     private final Set<String> interruptedItems=new HashSet<>();
     /** Fixed diagnostic tokens and counters only; never server messages, IDs or transcripts. */
     // Content-free call counters for the call_stop log line: sizes, counts and protocol event names only.
-    private volatile long pcmSent,speechStarts,audioOut,heard,toolCalls,toolsServed,toolsRefused;private volatile int tasksRelayed,relayedCallerLines;
+    private volatile long pcmSent,speechStarts,audioOut,heard,toolCalls,toolsServed,toolsRefused,replyAudioBytes,replyTextChars;
+    private int replyPeak;private double replySumSq;
+    /** Levels only, never the audio: the loudest sample and the energy of the Bot's reply so far. */
+    private void measure(byte[] pcm){for(int i=0;i+1<pcm.length;i+=2){int v=(short)((pcm[i]&0xff)|(pcm[i+1]<<8));int a=Math.abs(v);if(a>replyPeak)replyPeak=a;replySumSq+=(double)v*v;}}
+    private volatile int tasksRelayed,relayedCallerLines;
     /** Caller lines already handed to the Bot as a task; the end-of-call handoff skips them. */
     public int relayedCallerLines(){return relayedCallerLines;}
     /** Who spoke last on this call, as the official clients read it from the call record. */
@@ -529,6 +533,13 @@ public final class NativeVoiceSession {
         for(int i=settled.size()-1;i>=0&&kept.size()<20;i--){String text=settled.get(i).optString("text");if(text.isBlank())continue;if(chars+text.length()>12000)break;chars+=text.length();kept.add(0,new JSONObject().put("speaker",settled.get(i).optString("speaker")).put("text",text));}
         return historyFrames(new JSONArray(kept));
     }
+    /** The output format Grok confirms (type and rate only), to check it matches the 24 kHz the watch plays at. */
+    static String outputFormat(JSONObject e){
+        JSONObject session=e.optJSONObject("session"),audio=session==null?null:session.optJSONObject("audio");
+        JSONObject out=audio==null?null:audio.optJSONObject("output"),format=out==null?null:out.optJSONObject("format");
+        String type=format==null?"none":format.optString("type","none");if(!type.matches("[a-z0-9/._-]{1,30}"))type="other";
+        return "session_output type="+type+" rate="+(format==null?-1:format.optInt("rate",-1));
+    }
     private void opened()throws Exception {
         if(terminal.get())return;
         JSONObject format=new JSONObject().put("type","audio/pcm").put("rate",24000);
@@ -604,6 +615,7 @@ public final class NativeVoiceSession {
                 JSONObject conversation=e.optJSONObject("conversation");if(conversation!=null){String id=conversation.optString("id","");if(!id.isEmpty()&&id.length()<=256)synchronized(historyGuard){realtimeConversationId=id;}}break;
             case "session.created":break; // Created precedes acceptance of our actual settings.
             case "session.updated":if(updatedMs<0)updatedMs=sinceStart();
+                listener.onDiagnostic(outputFormat(e));
                 if(!settingsAccepted){settingsAccepted=true;
                     // Audio already flows; the account and Bot must still be the ones this call started with.
                     if(ready)try{startupGuard.check();}catch(Exception changed){fail(setupFailure(changed));break;}
@@ -624,26 +636,30 @@ public final class NativeVoiceSession {
                 try{worker.schedule(()->{if(terminal.get()||ending||reconnecting||callerSpeaking||replyInFlight||pendingLookups>0||callerTurn!=turn||responsesSeen!=seenBefore)return;
                     emit(()->listener.onState("speechidle"));},thinkingFallbackMs,TimeUnit.MILLISECONDS);}catch(java.util.concurrent.RejectedExecutionException ignored){}
                 break;
-            case "response.created":awaitingCreated=false;
+            case "response.created":awaitingCreated=false;replyAudioBytes=0;replyTextChars=0;replyPeak=0;replySumSq=0;
                 activeResponseId=responseId(e);interruptedReply=callerSpeaking;cancelRequested=false;responsesSeen++;
                 synchronized(historyGuard){assistantItem="";currentReplyItems.clear();suppressReplyTranscript=callerSpeaking;}
                 replyInFlight=true;announcedSpeaking=false;break;
             case "response.done":case "response.cancelled":
                 if(!belongsToCurrentReply(e))break;
+                // Counts and levels only. At the 24 kHz asked for, speech runs about 12 to 18 characters a second (far
+                // fewer would mean Grok sent another rate); the peak and average level show how loud Grok's voice arrives.
+                if(replyAudioBytes>0)listener.onDiagnostic("reply_audio ms_at_24k="+replyAudioBytes*1000/(2*24000)+" chars="+replyTextChars
+                    +" peak="+replyPeak+" rms_dbfs="+Math.round(20*Math.log10(Math.max(1e-9,Math.sqrt(replySumSq/(replyAudioBytes/2))/32768))));
                 replyInFlight=false;announcedSpeaking=false;
                 // A lookup still running will produce the spoken answer; keep showing Thinking.
                 if(ending)announceEndingIfReady();else{emit(()->listener.onState(pendingLookups>0?"Thinking":"speechidle"));payToolReply();}break;
             case "response.audio.delta":case "response.output_audio.delta":
                 if(!callerSpeaking&&!interruptedReply&&belongsToCurrentReply(e)){String encoded=e.optString("delta","");
                     if(!encoded.isEmpty()){byte[] pcm=codec.decode(encoded);
-                        if(pcm.length%2!=0)throw new IllegalArgumentException();alreadySpoke=true;receiptOwed=false;audioOut+=pcm.length;
+                        if(pcm.length%2!=0)throw new IllegalArgumentException();alreadySpoke=true;receiptOwed=false;audioOut+=pcm.length;replyAudioBytes+=pcm.length;measure(pcm);
                         if(speechStoppedNanos!=0){lastTtfaMs=(System.nanoTime()-speechStoppedNanos)/1_000_000;maxTtfaMs=Math.max(maxTtfaMs,lastTtfaMs);speechStoppedNanos=0;}
                         if(!announcedSpeaking){announcedSpeaking=true;emit(()->listener.onState("Speaking"));}emit(()->listener.onAudio(pcm));}}
                 break;
             case "conversation.item.input_audio_transcription.updated":case "conversation.item.input_audio_transcription.completed":
                 if(type.endsWith(".completed"))heard++;captureTurn(e,"user",false);caption("You",e.optString("transcript",""));break;
             case "response.audio_transcript.delta":case "response.output_audio_transcript.delta":
-                if(!interruptedReply&&belongsToCurrentReply(e)&&!interruptedItems.contains(e.optString("item_id","")))captureTurn(e,"assistant",true);break;
+                if(!interruptedReply&&belongsToCurrentReply(e)&&!interruptedItems.contains(e.optString("item_id",""))){replyTextChars+=e.optString("delta","").length();captureTurn(e,"assistant",true);}break;
             case "response.audio_transcript.done":case "response.output_audio_transcript.done":
                 if(!interruptedReply&&belongsToCurrentReply(e)&&!interruptedItems.contains(e.optString("item_id",""))){captureTurn(e,"assistant",false);caption(botName,e.optString("transcript",""));
                     // A new turn since the news came in: the caller has heard it.
