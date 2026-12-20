@@ -1227,11 +1227,22 @@ public final class MainActivity extends Activity {
         public void entry(String identity,String botId,JSONObject entry){if(liveCurrent(identity)&&(entry.optBoolean("reply")||entry.optBoolean("user")||entry.has("approval")||entry.has("call")||entry.has("question")||entry.has("widget")||entry.has("phoneTool")))liveEntry(botId);}
         public void connected(String identity,boolean again){
             // Events from the gap are gone: read once the usual way.
-            if(!again||!liveCurrent(identity))return;if(screen.equals("ready"))liveEntry(selectedMetadata.optString("id",""));else if(screen.equals("bots"))refreshBots(true);}
+            if(!again||!liveCurrent(identity))return;if(screen.equals("ready"))liveEntry(selectedMetadata.optString("id",""));else if(screen.equals("bots"))refreshBotsAfterGap();}
         // Grok's usage-limit notice came or went: the open chat shows or drops it.
         public void usage(String identity,JSONObject pushed){
             if(liveCurrent(identity)&&screen.equals("ready")&&(pushed==null||pushed.optString("agentId").equals(selectedMetadata.optString("id"))))render();}
     };
+    /**
+     * A stream gap on the Bot list. The stream reconnects on every new network, as a watch moves between Wi-Fi and
+     * its phone, and each reconnect used to download the whole roster. One loaded under a minute ago is read again when that minute
+     * is up instead, so what the gap missed shows within a minute and a run of reconnects costs one download.
+     */
+    private void refreshBotsAfterGap(){
+        main.removeCallbacks(gapRefresh);long age=System.currentTimeMillis()-botsFetchedAtMs;
+        if(botsCached&&botsFetchedAtMs>0&&age>=0&&age<BOT_REFRESH_INTERVAL_MS)main.postDelayed(gapRefresh,BOT_REFRESH_INTERVAL_MS-age);
+        else refreshBots(true);
+    }
+    private final Runnable gapRefresh=()->{if(visible&&!preview&&screen.equals("bots"))refreshBots(true);};
     private boolean liveCurrent(String identity){return visible&&!preview&&!identity.isEmpty()&&identity.equals(botsAccountBinding)&&!VoiceService.snapshot().active&&!isCall();}
     private static final String[] LIVE_KEYS={"name","title","avatarShape","avatarColor","hasUnread","unreadCount","isRunning","isRunningTurn","isComposingMessage","lastMessagePreview","lastActivityAt","lastViewedAt","awaiting"};
     private void liveBot(JSONObject row){
@@ -2349,7 +2360,8 @@ public final class MainActivity extends Activity {
             long delay=ROSTER_RETRY_MS[rosterRetries];rosterRetries++;rosterRetry=()->{rosterRetry=null;if(visible&&screen.equals("bots")&&currentBotRefresh(request,expected)&&!botSelectionPending&&!VoiceService.snapshot().active)refreshBots(true);};main.postDelayed(rosterRetry,delay);
         }else if(!botsCached){botListError="Bots aren’t available yet"+why+". Try again later.";renderBotListPreservingScroll();}
     }
-    private void cancelRosterRetry(){if(rosterRetry!=null)main.removeCallbacks(rosterRetry);rosterRetry=null;}
+    // A load that starts also covers any stream gap before it, so a pending gap refresh goes with the retry.
+    private void cancelRosterRetry(){if(rosterRetry!=null)main.removeCallbacks(rosterRetry);rosterRetry=null;main.removeCallbacks(gapRefresh);}
     private void renderBotListPreservingScroll(){
         if(!visible||!screen.equals("bots")||VoiceService.snapshot().active)return;
         int y=currentScroll==null?0:currentScroll.getScrollY();render();final ScrollView restored=currentScroll;

@@ -144,9 +144,23 @@ public final class ReplyAlertService extends Service {
                 try{JSONObject reply=account.replyAfter(wait.getValue());
                     if(reply!=null)main.post(()->{if(expected.equals(identity))handle(()->waits.found(wait.getKey(),wait.getValue(),reply));});}
                 catch(Exception unavailable){}}
-            try{JSONArray rows=account.bots();
+            try{JSONArray rows=catchUpRows(account);
                 main.post(()->{if(!expected.equals(identity))return;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&pending.containsKey(row.optString("id")))handle(()->waits.bot(row,SystemClock.elapsedRealtime()));}});
             }catch(Exception unavailable){}});
+    }
+    /** As the Bot list's refresh gate: a roster loaded this recently isn't downloaded again. */
+    static final long ROSTER_FRESH_MS=60_000L;
+    /**
+     * Each send and each stream gap catches up, and listAgents is the whole roster with photos, re-encoded and saved
+     * each time. A roster saved under a minute ago stands in for it, keeping only what says whether a Bot is working:
+     * its unread count may predate the send, and as the baseline it could make an older message look like the reply.
+     * The first live row sets the baseline then, and replyAfter and live entries still find the reply.
+     */
+    private static JSONArray catchUpRows(BotAccount account)throws Exception {
+        JSONObject saved=account.cachedRoster();JSONArray rows=saved.optJSONArray("bots");
+        long fetched=saved.optLong("fetchedAtMs"),age=System.currentTimeMillis()-fetched;
+        if(!saved.optBoolean("present")||rows==null||fetched<=0||age<0||age>=ROSTER_FRESH_MS)return account.bots();
+        return BotEvents.Waits.activityOnly(rows);
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){ProblemReport.watchCrashes(this);
