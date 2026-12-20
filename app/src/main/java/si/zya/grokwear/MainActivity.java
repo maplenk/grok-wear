@@ -2327,7 +2327,7 @@ public final class MainActivity extends Activity {
     private boolean currentBotRefresh(int request,String expected){return request==botRequest&&!expected.isEmpty()&&expected.equals(botsAccountBinding);}
     private void applyBotRefresh(int request,String expected,JSONArray found){
         if(!currentBotRefresh(request,expected))return;
-        boolean changed=!botsCached||!bots.toString().equals(found.toString())||!botListError.isEmpty();
+        boolean changed=!botsCached||!SameJson.same(bots,found)||!botListError.isEmpty();
         cancelRosterRetry();bots=found;botsCached=true;botsFetchedAtMs=System.currentTimeMillis();botsLoading=false;botListError="";if(changed)GrokTileService.refresh(this);
         if(changed||refreshShown)renderBotListPreservingScroll();refreshShown=false;
     }
