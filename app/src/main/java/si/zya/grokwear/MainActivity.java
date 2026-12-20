@@ -1089,6 +1089,9 @@ public final class MainActivity extends Activity {
             try{String id=account.prepareMessage(text,botId);
                 // Once admitted the request can't be recalled; leaving the screen before that cancels it.
                 result=account.sendMessage(id,()->visible&&mine==epoch);
+                // Cancelled before sending, or refused: it never went out, so the draft stays with the reason and no
+                // bubble is left behind for it.
+                if("failed".equals(result.optString("state"))){error=result.optString("notice",getString(R.string.outgoing_not_sent));result=null;account.deleteMessage(id);}
             }catch(Exception failed){error=failed instanceof GrokCore.Failure&&failed.getMessage()!=null?failed.getMessage():"Couldn’t send. Check your connection.";}
             JSONObject sent=result;String problem=error;
             main.post(()->{messageSending=false;
