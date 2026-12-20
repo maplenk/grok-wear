@@ -131,7 +131,13 @@ public final class MainActivity extends Activity {
     private final java.util.ArrayList<BotAvatarView> avatars=new java.util.ArrayList<>();
     private ScrollView currentScroll;
     private final CrownSteps crownSteps=new CrownSteps(),scrollSteps=new CrownSteps();
-    private android.animation.ValueAnimator crownGlide;private ScrollView crownGlideView;private int crownTarget;
+    private ScrollView crownGlideView;private float crownAt;private int crownTarget;private long crownFrameAt;private boolean crownFramePosted;
+    /** Moves a crown glide one frame toward its target; see CrownGlide. */
+    private final android.view.Choreographer.FrameCallback crownFrame=new android.view.Choreographer.FrameCallback(){public void doFrame(long now){
+        crownFramePosted=false;ScrollView scroll=crownGlideView;if(scroll==null||!scroll.isAttachedToWindow()){crownGlideView=null;return;}
+        crownAt=CrownGlide.step(crownAt,crownTarget,crownFrameAt<0?CrownGlide.FIRST_FRAME_NANOS:now-crownFrameAt);crownFrameAt=now;
+        scroll.scrollTo(0,Math.round(crownAt));
+        if(crownAt!=crownTarget){crownFramePosted=true;android.view.Choreographer.getInstance().postFrameCallback(this);}else crownGlideView=null;}};
     private boolean callStream;private int volumeControlStream=AudioManager.USE_DEFAULT_STREAM_TYPE;
     private TextView callBot,callCaption,callHint;
     private Button callMute,qrCancel;
@@ -1638,25 +1644,27 @@ public final class MainActivity extends Activity {
     }
     // A finger takes over from a crown glide still under way.
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
-        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN&&crownGlide!=null)crownGlide.cancel();
+        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)stopCrownGlide();
         return super.dispatchTouchEvent(event);
     }
+    private void stopCrownGlide(){if(crownFramePosted)android.view.Choreographer.getInstance().removeFrameCallback(crownFrame);crownFramePosted=false;crownGlideView=null;}
     /** A crown turn glides the page as far as it used to jump, with a tick for each detent that moves it. */
     private void crownScroll(ScrollView scroll,float axisScroll){
         View child=scroll.getChildAt(0);if(child==null)return;
         int range=Math.max(0,child.getHeight()-(scroll.getHeight()-scroll.getPaddingTop()-scroll.getPaddingBottom()));
         // A turn during a glide adds to where it is going, so a quick turn goes as far as a slow one.
-        int from=crownGlide!=null&&crownGlide.isRunning()&&crownGlideView==scroll?crownTarget:scroll.getScrollY();
+        boolean gliding=crownGlideView==scroll&&crownFramePosted;
+        int from=gliding?crownTarget:scroll.getScrollY();
         float factor=android.view.ViewConfiguration.get(this).getScaledVerticalScrollFactor();
         int to=Math.max(0,Math.min(range,from-Math.round(axisScroll*factor)));
         // performHapticFeedback leaves it to the watch's touch-vibration setting; no tick against the end of the page.
         if(scrollSteps.consume(axisScroll)!=0&&to!=from)scroll.performHapticFeedback(android.os.Build.VERSION.SDK_INT>=34?android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK:android.view.HapticFeedbackConstants.CLOCK_TICK);
         if(to==from)return;
-        if(crownGlide!=null)crownGlide.cancel();
-        crownGlideView=scroll;crownTarget=to;
-        crownGlide=android.animation.ValueAnimator.ofInt(scroll.getScrollY(),to).setDuration(150);
-        crownGlide.setInterpolator(new android.view.animation.DecelerateInterpolator());
-        crownGlide.addUpdateListener(a->scroll.scrollTo(0,(int)a.getAnimatedValue()));crownGlide.start();
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled()){stopCrownGlide();scroll.scrollTo(0,to);return;}
+        // Restarting an animation on every turn froze the page for the restart's first frame, and a Pixel Watch crown
+        // turns many times a second, so the page stuttered. One glide per frame follows a target that turns move instead.
+        crownTarget=to;
+        if(!gliding){stopCrownGlide();crownGlideView=scroll;crownAt=scroll.getScrollY();crownFrameAt=-1;crownFramePosted=true;android.view.Choreographer.getInstance().postFrameCallback(crownFrame);}
     }
     /** Clockwise raises the call. Scrolling down is scrollBy(0, -AXIS_SCROLL), and that downward turn is clockwise. */
     private void adjustCallVolume(float axisScroll){
