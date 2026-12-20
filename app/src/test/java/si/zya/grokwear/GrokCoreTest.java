@@ -302,6 +302,44 @@ public class GrokCoreTest {
         f.sendError=new java.io.IOException("network");f.c.submit(f.c.prepare("third"));
         try{f.c.prepare("fourth");fail();}catch(GrokCore.Failure expected){}assertEquals(3,f.calls.size());
     }
+    static JSONObject storedJob(Fixture f,String id)throws Exception {
+        JSONArray jobs=f.mem.data.getJSONArray("jobs");
+        for(int i=0;i<jobs.length();i++)if(id.equals(jobs.getJSONObject(i).getString("id")))return jobs.getJSONObject(i);
+        throw new AssertionError(id);
+    }
+    @Test public void aStuckMessageOnlyBlocksItsOwnBot()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("first");f.c.submit(stuck);
+        try{f.c.prepare("same Bot");fail();}catch(GrokCore.Failure expected){assertTrue(expected.getMessage().contains("this Bot"));}
+        storedJob(f,stuck).put("botId","other");
+        f.sendError=null;assertEquals("sent",f.c.submit(f.c.prepare("this Bot is free")).getString("state"));
+        assertEquals("unknown",f.c.job(stuck).getString("state"));
+    }
+    @Test public void anUnconfirmedMessageGivesUpTenMinutesAfterItsLastAttempt()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("hello");f.c.submit(stuck);
+        long old=System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000;
+        storedJob(f,stuck).put("created",old);
+        try{f.c.prepare("a retry moments ago still counts");fail();}catch(GrokCore.Failure expected){}
+        storedJob(f,stuck).put("attempted",old);
+        JSONObject shown=f.c.messages("main").getJSONObject(0);
+        assertEquals("failed",shown.getString("state"));assertTrue(shown.getBoolean("unconfirmed"));assertFalse(shown.has("resend"));
+        assertEquals("hello",shown.getString("text"));assertEquals(GrokCore.COULD_NOT_CONFIRM,shown.getString("notice"));
+        f.c.retry(stuck);f.c.poll(stuck);assertEquals("Never sent again on its own",1,Collections.frequency(f.calls,"sendPrompt"));
+        f.sendError=null;assertEquals("sent",f.c.submit(f.c.prepare("next")).getString("state"));
+    }
+    @Test public void aPollThatStillFindsNothingGivesUpOnceTimeIsUp()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("hello");f.c.submit(stuck);
+        f.tail=transcript();assertEquals("unknown",f.c.poll(stuck).getString("state"));
+        long old=System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000;storedJob(f,stuck).put("created",old).put("attempted",old);
+        assertEquals("failed",f.c.poll(stuck).getString("state"));
+    }
+    @Test public void aMessageLeftPreparedIsNotSentAndOnlyATapSendsIt()throws Exception {
+        Fixture f=new Fixture();String left=f.c.prepare("hello");
+        storedJob(f,left).put("created",System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000);
+        JSONObject shown=f.c.messages("main").getJSONObject(0);
+        assertEquals("failed",shown.getString("state"));assertTrue(shown.getBoolean("resend"));assertTrue(f.calls.isEmpty());
+        f.c.submit(left);assertTrue("submit never sends a settled message",f.calls.isEmpty());
+        assertEquals("sent",f.c.retry(left).getString("state"));assertEquals(1,Collections.frequency(f.calls,"sendPrompt"));
+    }
     @Test public void unknownConfirmsOnlyFromItsOwnNonceAndTextAndNeverResends()throws Exception {
         Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String id=f.c.prepare("hello");f.c.submit(id);String nonce=f.c.job(id).getString("nonce");
         f.tail=transcript(entry("u","message","hello").put("clientNonce","other"));assertEquals("unknown",f.c.poll(id).getString("state"));
