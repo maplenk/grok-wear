@@ -1,5 +1,6 @@
 package si.zya.grokwear;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.LinkedHashMap;
 
@@ -215,6 +216,18 @@ final class BotEvents {
             long created=tray.optLong("createdAt"),sent=wall-(now-wait.since);
             if(created>0&&created<sent-CLOCK_GRACE_MS)return null;
             waits.remove(id);return alert(id,wait,USAGE_TEXT).put("usage",true);
+        }
+        /**
+         * A saved roster's rows cut to their id and working state, for bot(): it can tell a Bot is idle, but its unread
+         * count may be older than the send, and as the baseline it could make an older message look like the reply.
+         */
+        static JSONArray activityOnly(JSONArray rows)throws Exception {
+            JSONArray activity=new JSONArray();
+            for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+                JSONObject kept=new JSONObject().put("id",row.optString("id"));
+                for(String key:new String[]{"isRunning","isRunningTurn","isComposingMessage"})if(row.has(key))kept.put(key,row.opt(key));
+                activity.put(kept);}
+            return activity;
         }
         void expire(long now){waits.values().removeIf(w->now-w.since>LIMIT_MS||(w.idleSince>0&&now-w.idleSince>QUIET_MS));}
         void clear(){waits.clear();}
