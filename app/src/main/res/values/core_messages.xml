@@ -101,6 +101,9 @@
     <string name="core_use_a_message_between_1_and">Use a message between 1 and 4,096 characters.</string>
     <string name="core_keep_the_draft_within_4096_characters">Keep the draft within 4,096 characters.</string>
     <string name="core_wait_until_your_last_message_is">Wait until your last message is confirmed before sending another.</string>
+    <string name="core_wait_until_your_last_message_to">Wait until your last message to this Bot is confirmed before sending another.</string>
+    <string name="core_couldnt_confirm_it_was_sent_check">Couldn’t confirm it was sent. Check the chat before sending it again.</string>
+    <string name="core_not_sent_nothing_was_sent_to">Not sent. Nothing was sent to Grok.</string>
     <string name="core_grok_connection_or_bot_changed_review">Grok connection or Bot changed. Review the message again. Nothing was sent.</string>
     <string name="core_could_not_prepare_the_grok_connection">Could not prepare the Grok connection. Check sign-in; nothing was sent.</string>
     <string name="core_couldnt_send_check_your_connection">Couldn’t send. Check your connection.</string>
@@ -318,6 +321,9 @@
         <item>@string/core_use_a_message_between_1_and</item>
         <item>@string/core_keep_the_draft_within_4096_characters</item>
         <item>@string/core_wait_until_your_last_message_is</item>
+        <item>@string/core_wait_until_your_last_message_to</item>
+        <item>@string/core_couldnt_confirm_it_was_sent_check</item>
+        <item>@string/core_not_sent_nothing_was_sent_to</item>
         <item>@string/core_grok_connection_or_bot_changed_review</item>
         <item>@string/core_could_not_prepare_the_grok_connection</item>
         <item>@string/core_couldnt_send_check_your_connection</item>
