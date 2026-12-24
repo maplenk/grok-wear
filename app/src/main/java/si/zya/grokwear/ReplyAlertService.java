@@ -71,21 +71,21 @@ public final class ReplyAlertService extends Service {
         catch(RuntimeException ignored){}
     }
     /** Posts a Bot's reply; tapping it starts open (MainActivity) for that Bot. Also used by the debug preview. */
-    static void notifyReply(Context context,String botId,String name,String text,Intent open){post(context,botId,name,text,"New reply",open,true);}
+    static void notifyReply(Context context,String botId,String name,String text,Intent open){post(context,botId,name,text,context.getString(R.string.notice_new_reply),open,true);}
     /** Reply and Talk on a Bot's notice, as on a watch's messages app. Each opens the app on that Bot; nothing is sent from here. */
     private static NotificationCompat.Action[] actions(Context context,String botId,String name,Intent open){
-        String who=name==null||name.isEmpty()?"your Bot":name;
+        String who=name==null||name.isEmpty()?context.getString(R.string.bot_your_bot_inline):name;
         // From the tap's intent, so the preview's sample alert keeps its preview extras.
         Intent notice=new Intent(open).setClassName(context,NOTICE_ACTIVITY).putExtra(OPEN_BOT,botId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // Mutable so the watch's input screen can fill in the typed reply; the intent names its activity, so only extras change.
         // Named again on the copy, where lint can see it: a mutable implicit intent would be a real hole.
         PendingIntent reply=PendingIntent.getActivity(context,("reply:"+botId).hashCode(),new Intent(notice).setClassName(context,NOTICE_ACTIVITY).setAction("reply:"+botId),PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        androidx.core.app.RemoteInput input=new androidx.core.app.RemoteInput.Builder(REPLY_INPUT).setLabel("Reply to "+who).setChoices(MainActivity.QUICK_REPLIES).setAllowFreeFormInput(true).build();
+        androidx.core.app.RemoteInput input=new androidx.core.app.RemoteInput.Builder(REPLY_INPUT).setLabel(context.getString(R.string.notice_reply_to,who)).setChoices(MainActivity.quickReplies(context)).setAllowFreeFormInput(true).build();
         PendingIntent talk=PendingIntent.getActivity(context,("talk:"+botId).hashCode(),new Intent(notice).setAction("talk:"+botId).putExtra(TALK_BOT,true),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new NotificationCompat.Action[]{
-            new NotificationCompat.Action.Builder(R.drawable.ic_m_chat,"Reply",reply).addRemoteInput(input).setAllowGeneratedReplies(false)
+            new NotificationCompat.Action.Builder(R.drawable.ic_m_chat,context.getString(R.string.notice_reply),reply).addRemoteInput(input).setAllowGeneratedReplies(false)
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(true).build(),
-            new NotificationCompat.Action.Builder(R.drawable.ic_m_mic,"Talk",talk).setShowsUserInterface(true).build()};
+            new NotificationCompat.Action.Builder(R.drawable.ic_m_mic,context.getString(R.string.action_talk),talk).setShowsUserInterface(true).build()};
     }
     /** The Bot's notice, with name as its title; hidden is all the lock screen shows. */
     private static void post(Context context,String botId,String name,String text,String hidden,Intent open){post(context,botId,name,text,hidden,open,false);}
@@ -93,9 +93,9 @@ public final class ReplyAlertService extends Service {
     private static void post(Context context,String botId,String name,String text,String hidden,Intent open,boolean actions){
         NotificationManager manager=context.getSystemService(NotificationManager.class);if(manager==null)return;
         // A watch buzzes rather than rings, so the channel asks for vibration outright.
-        NotificationChannel channel=new NotificationChannel(REPLIES,"Bot replies",NotificationManager.IMPORTANCE_HIGH);channel.enableVibration(true);
+        NotificationChannel channel=new NotificationChannel(REPLIES,context.getString(R.string.channel_replies),NotificationManager.IMPORTANCE_HIGH);channel.enableVibration(true);
         manager.createNotificationChannel(channel);manager.deleteNotificationChannel(OLD_REPLIES);
-        text=MessageText.plain(text);if(text.isEmpty())text="New message";
+        text=MessageText.plain(text);if(text.isEmpty())text=context.getString(R.string.notice_new_message);
         PendingIntent tap=PendingIntent.getActivity(context,botId.hashCode(),open.setAction("open:"+botId).putExtra(OPEN_BOT,botId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         // The lock screen shows that something came, not what it says.
@@ -158,7 +158,7 @@ public final class ReplyAlertService extends Service {
         if(account==null||account.isEmpty()||botId==null||botId.isEmpty()||message==null||message.isEmpty()){finishIfDone();return START_NOT_STICKY;}
         // Another account signed in since: its waits don't carry over.
         if(!account.equals(identity)){waits.clear();identity=account;}
-        waits.start(botId,name==null||name.isEmpty()?"Your Bot":name,message,SystemClock.elapsedRealtime());
+        waits.start(botId,name==null||name.isEmpty()?getString(R.string.bot_your_bot):name,message,SystemClock.elapsedRealtime());
         if(!listening){listening=true;EventStream.add(this,events);}
         main.removeCallbacks(tick);main.postDelayed(tick,15000);
         // In case it already answered (say, while a permission dialog was up).
@@ -174,26 +174,26 @@ public final class ReplyAlertService extends Service {
     }
     private void waiting(){
         if(waits.isEmpty())return;NotificationManager manager=getSystemService(NotificationManager.class);
-        if(manager!=null)manager.notify(NOTIFICATION,waitingNotification(waits.size()==1?waits.firstName():waits.size()+" Bots"));
+        if(manager!=null)manager.notify(NOTIFICATION,waitingNotification(waits.size()==1?waits.firstName():getResources().getQuantityString(R.plurals.bots_count,waits.size(),waits.size())));
     }
     private void alert(JSONObject alert){
         String botId=alert.optString("bot");
         // That chat is on screen: the app already shows the reply. Alerts turned off since: say nothing.
         if(botId.equals(MainActivity.openChat)||!enabled(this))return;
         // Out of usage: Grok's own words in place of a reply; the lock screen still names nothing.
-        if(alert.optBoolean("usage")){post(this,botId,BotEvents.Waits.USAGE_TITLE,BotEvents.Waits.USAGE_TEXT,"New notice",new Intent(this,MainActivity.class));return;}
+        if(alert.optBoolean("usage")){post(this,botId,CoreText.show(this,BotEvents.Waits.USAGE_TITLE),CoreText.show(this,BotEvents.Waits.USAGE_TEXT),getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
         // The Bot asks for your OK first: tapping opens its chat, where the request can be answered.
-        if(alert.optBoolean("approval")){String line=alert.optString("text");post(this,botId,"Needs your OK",line.isEmpty()?"Approval needed":line,"New notice",new Intent(this,MainActivity.class));return;}
+        if(alert.optBoolean("approval")){String line=alert.optString("text");post(this,botId,getString(R.string.notice_needs_ok),line.isEmpty()?getString(R.string.approval_needed):CoreText.show(this,line),getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
         // A question for you, from someone on the Bot's phone call or the Bot's own with options: who asks, then the question; tapping opens its chat to answer.
-        if(alert.optBoolean("question")){String line=alert.optString("text");post(this,botId,alert.optString("title"),line.isEmpty()?"Answer in the chat":line,"New notice",new Intent(this,MainActivity.class));return;}
+        if(alert.optBoolean("question")){String line=alert.optString("text");post(this,botId,CoreText.show(this,alert.optString("title")),line.isEmpty()?getString(R.string.notice_answer_in_chat):line.equals("Question")?getString(R.string.question_title):line,getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
         notifyReply(this,botId,alert.optString("name"),alert.optString("text"),new Intent(this,MainActivity.class));
     }
     private Notification waitingNotification(String name){
         NotificationManager manager=getSystemService(NotificationManager.class);
-        if(manager!=null)manager.createNotificationChannel(new NotificationChannel(WAITING,"Waiting for replies",NotificationManager.IMPORTANCE_MIN));
+        if(manager!=null)manager.createNotificationChannel(new NotificationChannel(WAITING,getString(R.string.channel_waiting),NotificationManager.IMPORTANCE_MIN));
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        return new NotificationCompat.Builder(this,WAITING).setSmallIcon(R.drawable.ic_reply_status).setContentTitle("Waiting for a reply")
-            .setContentText(name==null||name.isEmpty()?"Your Bot":name).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+        return new NotificationCompat.Builder(this,WAITING).setSmallIcon(R.drawable.ic_reply_status).setContentTitle(getString(R.string.notice_waiting))
+            .setContentText(name==null||name.isEmpty()?getString(R.string.bot_your_bot):name).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).build();
     }
 }
