@@ -1,0 +1,446 @@
+<resources>
+    <!-- What the app's core says: refusals, failed calls, and the words on request, call and question cards. The core
+         writes these in English, because problem reports and saved state keep them that way; CoreText finds each one
+         here by its default (English) text and shows the translation. So the English must match the Java exactly,
+         which CoreTextTest checks. Translate the strings only; never the array at the end. -->
+    <!-- Requests for your OK, on a card in the chat. %1$s is a Bot's name unless noted. -->
+    <!-- %1$s: who the call is to -->
+    <string name="core_place_a_phone_call">Place a phone call?</string>
+    <string name="core_call">Call %1$s?</string>
+    <string name="core_send_this_to_your_call">Send this to your call?</string>
+    <string name="core_wants_to_make_phone_calls_for">%1$s wants to make phone calls for you</string>
+    <string name="core_claim_an_email_address_for_your">Claim an email address for your Bots?</string>
+    <string name="core_allow_to_run_a_command_on">Allow %1$s to run a command on your computer?</string>
+    <string name="core_allow_to_run_a_command">Allow %1$s to run a command?</string>
+    <string name="core_allow_to_use_a_connected_app">Allow %1$s to use a connected app?</string>
+    <string name="core_allow">Allow</string>
+    <string name="core_answer_on_your_computer">Answer on your computer</string>
+    <string name="core_approved_to_send">Approved to send</string>
+    <string name="core_allowed_once">Allowed once</string>
+    <string name="core_always_allowed">Always allowed</string>
+    <string name="core_denied">Denied</string>
+    <string name="core_request_expired">Request expired</string>
+    <string name="core_expired">Expired</string>
+    <string name="core_closed">Closed</string>
+    <!-- What a command does (%1$s) and the folder it runs in (%2$s); "local" is your own computer -->
+    <string name="core_on_your_local_computer_from">%1$s on your local computer from %2$s</string>
+    <string name="core_on_grok_bots_computer_from">%1$s on Grok Bot\'s computer from %2$s</string>
+    <string name="core_on_your_local_computer">%1$s on your local computer</string>
+    <string name="core_on_grok_bots_computer">%1$s on Grok Bot\'s computer</string>
+    <!-- %1$s: the connected app; %2$s: its tool; %3$s: what it acts on -->
+    <string name="core_use_tool_for">Use %1$s tool %2$s for %3$s</string>
+    <string name="core_use_tool">Use %1$s tool %2$s</string>
+
+    <!-- A phone call the Bot places. %1$s is who is called, unless noted. -->
+    <string name="core_phone_call_to">Phone call to %1$s</string>
+    <!-- %1$s: Bot name; %2$s: who it calls -->
+    <string name="core_is_calling">%1$s is calling %2$s</string>
+    <string name="core_no_answer">No answer</string>
+    <string name="core_didnt_go_through">Didn\'t go through</string>
+    <!-- %1$s: how long the call ran, such as 1:42 -->
+    <string name="core_ended">%1$s · Ended</string>
+    <string name="core_ended_plain">Ended</string>
+    <string name="core_ending_call">Ending call…</string>
+    <string name="core_connecting_you">Connecting you…</string>
+    <string name="core_transferred_to_you">Transferred to you</string>
+    <string name="core_transferred_to">Transferred to %1$s</string>
+    <string name="core_couldnt_take_over_the_call">Couldn\'t take over the call</string>
+    <string name="core_couldnt_end_the_call">Couldn\'t end the call</string>
+    <string name="core_this_call_cant_be_changed_from">This call can\'t be changed from the watch.</string>
+
+    <!-- Questions from a call, or from a Bot -->
+    <string name="core_the_person_on_the_call_is">The person on the call is asking</string>
+    <!-- %1$s: who asks -->
+    <string name="core_is_asking">%1$s is asking</string>
+    <!-- %1$s: time left, such as 0:42 -->
+    <string name="core_respond_in">Respond in %1$s</string>
+    <!-- %1$s: Bot name. The hint in an empty answer -->
+    <string name="core_type_what_should_say">Type what %1$s should say</string>
+    <string name="core_submitted">Submitted</string>
+    <string name="core_skipped">Skipped</string>
+    <string name="core_no_reply_in_time">No reply in time</string>
+    <string name="core_couldnt_send_your_answer">Couldn\'t send your answer</string>
+    <string name="core_couldnt_send_open_on_phone">Couldn\'t send. Open on phone.</string>
+    <string name="core_use_an_answer_between_1_and">Use an answer between 1 and 4,096 characters.</string>
+
+    <!-- Out of usage -->
+    <string name="core_out_of_usage">Out of usage</string>
+    <string name="core_this_bot_is_out_of_usage">This Bot is out of usage until it resets.</string>
+    <!-- %1$s: a time, such as 9:00 AM -->
+    <string name="core_resets_today_at">Resets today at %1$s</string>
+    <!-- %1$s: a day, such as Tue or Nov 20; %2$s: a time -->
+    <string name="core_resets_at">Resets %1$s at %2$s</string>
+
+    <!-- The Bot list's own problems. %1$s: an error code or type, such as HTTP 503 -->
+    <string name="core_showing_saved_bots">Showing saved Bots</string>
+    <string name="core_showing_saved_bots_detail">Showing saved Bots (%1$s)</string>
+    <string name="core_bots_arent_available_yet_trying_again">Bots aren’t available yet. Trying again shortly.</string>
+    <string name="core_bots_arent_available_yet_trying_again_shortly">Bots aren’t available yet (%1$s). Trying again shortly.</string>
+    <string name="core_bots_arent_available_yet_try_again">Bots aren’t available yet. Try again later.</string>
+    <string name="core_bots_arent_available_yet_try_again_later">Bots aren’t available yet (%1$s). Try again later.</string>
+    <string name="core_couldnt_switch_bots_try_again">Couldn’t switch Bots. Try again.</string>
+
+    <!-- Answers Grok didn't take -->
+    <string name="core_this_request_cant_be_answered_from">This request can\'t be answered from the watch.</string>
+    <string name="core_couldnt_confirm_your_answer_check_the">Couldn\'t confirm your answer. Check the chat before answering again.</string>
+    <string name="core_already_answered_or_expired">Already answered or expired.</string>
+    <string name="core_this_bot_cant_take_answers_from">This Bot can\'t take answers from the watch. Answer on your phone.</string>
+    <string name="core_couldnt_answer_open_on_phone">Couldn\'t answer. Open on phone.</string>
+    <string name="core_answer_this_on_your_phone">Answer this on your phone.</string>
+    <string name="core_only_this_bots_owner_can_change">Only this Bot\'s owner can change its call.</string>
+
+    <!-- Messages that weren't sent -->
+    <string name="core_grok_never_got_this_message_nothing">Grok never got this message. Nothing was sent.</string>
+    <string name="core_grok_bot_changed_nothing_was_sent">Grok Bot changed. Nothing was sent.</string>
+    <string name="core_this_message_is_too_long_for">This message is too long for Grok. Nothing was sent.</string>
+    <string name="core_this_bot_cant_take_messages_right">This Bot can\'t take messages right now. Nothing was sent.</string>
+    <string name="core_you_cant_message_this_bot_nothing">You can\'t message this Bot. Nothing was sent.</string>
+    <string name="core_grok_already_has_a_different_message">Grok already has a different message with this id. Nothing new was sent.</string>
+    <string name="core_grok_refused_the_message_nothing_was">Grok refused the message. Nothing was sent.</string>
+    <string name="core_cancelled_before_sending_nothing_was_sent">Cancelled before sending. Nothing was sent to Grok.</string>
+    <string name="core_use_a_message_between_1_and">Use a message between 1 and 4,096 characters.</string>
+    <string name="core_keep_the_draft_within_4096_characters">Keep the draft within 4,096 characters.</string>
+    <string name="core_wait_until_your_last_message_is">Wait until your last message is confirmed before sending another.</string>
+    <string name="core_wait_until_your_last_message_to">Wait until your last message to this Bot is confirmed before sending another.</string>
+    <string name="core_couldnt_confirm_it_was_sent_check">Couldn’t confirm it was sent. Check the chat before sending it again.</string>
+    <string name="core_not_sent_nothing_was_sent_to">Not sent. Nothing was sent to Grok.</string>
+    <string name="core_grok_connection_or_bot_changed_review">Grok connection or Bot changed. Review the message again. Nothing was sent.</string>
+    <string name="core_could_not_prepare_the_grok_connection">Could not prepare the Grok connection. Check sign-in; nothing was sent.</string>
+    <string name="core_couldnt_send_check_your_connection">Couldn’t send. Check your connection.</string>
+    <string name="core_this_request_is_no_longer_in">This request is no longer in the Grok inbox.</string>
+
+    <!-- Why Grok refused this account -->
+    <string name="core_grok_needs_a_newer_grok_wear">Grok needs a newer Grok Wear. Update the app, then try again.</string>
+    <string name="core_grok_has_blocked_this_account_from">Grok has blocked this account from Grok Bot. Check your account on your phone.</string>
+    <string name="core_this_account_has_reached_its_grok">This account has reached its Grok Bot usage limit. Try again later.</string>
+    <string name="core_grok_is_busy_right_now_try">Grok is busy right now. Try again in a few minutes.</string>
+    <string name="core_your_grok_team_isnt_active_ask">Your Grok team isn’t active. Ask a team admin, or sign in again without the team.</string>
+    <string name="core_privacy_mode_on_this_account_blocks">Privacy mode on this account blocks Grok Bot. Change it on your phone, then try again.</string>
+    <string name="core_your_team_hasnt_set_its_privacy">Your team hasn’t set its privacy mode for Grok Bot yet. Ask a team admin.</string>
+    <string name="core_your_team_doesnt_allow_grok_bot">Your team doesn’t allow Grok Bot for you. Ask a team admin.</string>
+    <string name="core_grok_bot_is_turned_off_for">Grok Bot is turned off for this account or team.</string>
+    <string name="core_grok_bot_needs_a_plan_on">Grok Bot needs a plan on this account. Subscribe on your phone, then try again.</string>
+    <string name="core_grok_didnt_accept_the_team_chosen">Grok didn’t accept the team chosen at sign-in. Sign in again.</string>
+    <string name="core_grok_has_paused_bots_for_this">Grok has paused Bots for this account for now. Try again later.</string>
+    <string name="core_grok_bot_has_a_free_trial">Grok Bot has a free trial for this account. Start it in the Grok Bot app on your phone, then try again.</string>
+    <string name="core_your_teams_plan_doesnt_include_grok">Your team’s plan doesn’t include Grok Bot yet. Ask a team admin to add it.</string>
+    <string name="core_your_team_needs_a_grok_bot">Your team needs a Grok Bot plan. As an admin, add it on your phone or the web.</string>
+    <string name="core_your_teams_privacy_mode_blocks_grok">Your team’s privacy mode blocks Grok Bot. A team admin can change it.</string>
+    <string name="core_your_team_hasnt_set_up_grok">Your team hasn’t set up Grok Bot yet. Ask a team admin.</string>
+    <string name="core_ask_your_team_admin_for_access">Ask your team admin for access to Grok Bot.</string>
+    <string name="core_grok_bot_isnt_offered_for_this">Grok Bot isn’t offered for this account yet.</string>
+    <string name="core_finish_grok_bot_setup_on_your">Finish Grok Bot setup on your phone, including the data-sharing step, then try again.</string>
+    <string name="core_grok_bot_isnt_available_for_this">Grok Bot isn’t available for this account right now.</string>
+    <string name="core_grok_refused_this_account_check_that">Grok refused this account. Check that Grok Bot opens in its phone app with the same account.</string>
+
+    <!-- Sign-in and connection. %1$s: an HTTP status, such as 503 -->
+    <string name="core_couldnt_reach_grok_check_the_watchs">Couldn’t reach Grok. Check the watch’s connection, then try again.</string>
+    <string name="core_grok_is_unavailable_check_the_connection">Grok is unavailable. Check the connection or link again.</string>
+    <string name="core_grok_connection_failed_check_sign_in">Grok connection failed. Check sign-in before trying again.</string>
+    <string name="core_grok_connection_was_interrupted_check_sign">Grok connection was interrupted. Check sign-in before trying again.</string>
+    <string name="core_could_not_connect_to_grok_http">Could not connect to Grok (HTTP %1$s). No message was sent.</string>
+    <string name="core_grok_request_failed_http">Grok request failed (HTTP %1$s).</string>
+    <string name="core_grok_is_still_connecting_or_could">Grok is still connecting or could not finish connecting. Try again shortly. No message was sent.</string>
+    <string name="core_grok_is_still_renewing_this_sign">Grok is still renewing this sign-in. Try again shortly. No message was sent.</string>
+    <string name="core_not_signed_in">Not signed in.</string>
+    <string name="core_sign_in_to_grok_first">Sign in to Grok first.</string>
+    <string name="core_sign_in_to_grok_on_the">Sign in to Grok on the watch first.</string>
+    <string name="core_grok_refused_this_sign_in_check">Grok refused this sign-in. Check the account, or ask your organisation\'s admin.</string>
+    <string name="core_grok_refused_this_sign_in_sign">Grok refused this sign-in. Sign in again.</string>
+    <string name="core_grok_refused_this_sign_in_no">Grok refused this sign-in. No message was sent.</string>
+    <string name="core_grok_sign_in_failed_http_start">Grok sign-in failed (HTTP %1$s). Start a new sign-in.</string>
+    <string name="core_grok_sign_in_expired_start_a">Grok sign-in expired. Start a new sign-in.</string>
+    <string name="core_grok_sign_in_was_cancelled_start">Grok sign-in was cancelled. Start a new sign-in.</string>
+    <string name="core_grok_sign_in_was_cancelled_or">Grok sign-in was cancelled or changed. Nothing was linked.</string>
+    <string name="core_grok_sign_in_could_not_be">Grok sign-in could not be verified. Nothing was linked.</string>
+    <string name="core_grok_sign_in_changed">Grok sign-in changed.</string>
+    <string name="core_grok_sign_in_changed_refresh_bots">Grok sign-in changed. Refresh Bots.</string>
+    <string name="core_grok_sign_in_changed_sign_in">Grok sign-in changed. Sign in again before continuing.</string>
+    <string name="core_grok_could_not_renew_this_sign">Grok could not renew this sign-in. Relink Grok; renewal will not be retried.</string>
+    <string name="core_grok_returned_a_different_account_relink">Grok returned a different account. Relink before continuing.</string>
+    <string name="core_grok_sign_in_has_an_unfinished">Grok sign-in has an unfinished request. Relink before continuing; it will not be retried.</string>
+    <string name="core_grok_dropped_an_old_team_from">Grok dropped an old team from this sign-in. Loading again.</string>
+    <string name="core_grok_dropped_an_old_team_from_this">Grok dropped an old team from this sign-in. Start again.</string>
+    <string name="core_unlink_the_existing_grok_browser_sign">Unlink the existing Grok browser sign-in before signing in again.</string>
+    <string name="core_unlink_the_existing_grok_connection_first">Unlink the existing Grok connection first.</string>
+    <string name="core_grok_storage_is_unreadable_unlink_grok">Grok storage is unreadable. Unlink Grok before linking again.</string>
+    <string name="core_could_not_save_grok_state_check">Could not save Grok state. Check Grok before sending again.</string>
+
+    <!-- Choosing and pinning Bots -->
+    <string name="core_choose_a_bot_first">Choose a Bot first.</string>
+    <string name="core_choose_your_grok_bot_first">Choose your Grok Bot first.</string>
+    <string name="core_refresh_the_bot_list_before_selecting">Refresh the Bot list before selecting.</string>
+    <string name="core_pins_are_full_unpin_one_first">Pins are full. Unpin one first.</string>
+    <string name="core_couldnt_save_try_again">Couldn\'t save. Try again</string>
+
+    <!-- Voice calls. %1$s: an HTTP status, such as 503 -->
+    <string name="core_youre_offline_check_wi_fi_or">You\'re offline. Check Wi-Fi or your watch\'s connection, then try again.</string>
+    <string name="core_your_watch_lost_its_connection">Your watch lost its connection.</string>
+    <string name="core_voice_could_not_start_check_your">Voice could not start. Check your connection and try again.</string>
+    <string name="core_voice_could_not_start_safely_try">Voice could not start safely. Try again.</string>
+    <string name="core_voice_took_too_long_to_connect">Voice took too long to connect on this connection. Try again with a stronger signal.</string>
+    <string name="core_couldnt_load_this_chat_on_the">Couldn\'t load this chat on the current connection. Try again with a stronger signal.</string>
+    <string name="core_tap_voice_chat_again_to_start">Tap Voice chat again to start voice.</string>
+    <string name="core_tap_voice_chat_again_while_the">Tap Voice chat again while the watch is unlocked.</string>
+    <string name="core_watch_could_not_start_a_foreground">Watch could not start a foreground voice call.</string>
+    <string name="core_watch_could_not_keep_this_voice">Watch could not keep this voice call in the foreground.</string>
+    <string name="core_voice_call_reached_its_five_minute">Voice call reached its five-minute limit.</string>
+    <string name="core_voice_audio_arrived_before_watch_playback">Voice audio arrived before watch playback was ready.</string>
+    <string name="core_choose_a_grok_bot_before_starting">Choose a Grok Bot before starting voice.</string>
+    <string name="core_grok_bot_changed_start_the_call">Grok Bot changed. Start the call again.</string>
+    <string name="core_could_not_open_this_grok_bot">Could not open this Grok Bot voice preview. Sign in again or try a new call.</string>
+    <string name="core_grok_voice_connection_failed_http_start">Grok voice connection failed (HTTP %1$s). Start a new call to try again.</string>
+    <string name="core_grok_voice_connection_failed_start_a">Grok voice connection failed. Start a new call to try again.</string>
+    <string name="core_grok_voice_did_not_become_ready">Grok voice did not become ready in time.</string>
+    <string name="core_grok_voice_closed_before_the_session">Grok voice closed before the session became ready. Start a new voice chat to try again.</string>
+    <string name="core_the_voice_connection_was_interrupted_start">The voice connection was interrupted. Start a new voice chat to reconnect.</string>
+    <string name="core_the_voice_connection_closed_unexpectedly_start">The voice connection closed unexpectedly. Start a new voice chat to reconnect.</string>
+    <string name="core_grok_refused_the_voice_session_or">Grok refused the voice session or one of its requests.</string>
+    <string name="core_grok_voice_did_not_accept_the">Grok voice did not accept the call settings. Start a new call.</string>
+    <string name="core_grok_voice_could_not_process_this">Grok voice could not process this call safely.</string>
+    <string name="core_grok_voice_could_not_keep_up">Grok voice could not keep up with the connection.</string>
+    <string name="core_grok_voice_returned_events_faster_than">Grok voice returned events faster than this watch could process.</string>
+    <string name="core_grok_voice_returned_an_unexpected_audio">Grok voice returned an unexpected audio format.</string>
+    <string name="core_grok_returned_an_unsupported_audio_format">Grok returned an unsupported audio format. Call ended.</string>
+    <string name="core_voice_returned_an_oversized_event">Voice returned an oversized event.</string>
+    <string name="core_voice_reply_exceeded_the_watchs_playback">Voice reply exceeded the watch\'s playback buffer. Call ended.</string>
+    <string name="core_call_preview_reached_its_pending_lookup">Call preview reached its pending lookup limit.</string>
+    <string name="core_microphone_access_is_required_to_start">Microphone access is required to start voice.</string>
+    <string name="core_microphone_access_was_revoked_allow_microphone">Microphone access was revoked. Allow microphone access before starting voice again.</string>
+    <string name="core_microphone_capture_stopped_start_a_new">Microphone capture stopped. Start a new call.</string>
+    <string name="core_microphone_capture_failed">Microphone capture failed.</string>
+    <string name="core_microphone_could_not_change_mute_state">Microphone could not change mute state.</string>
+    <string name="core_microphone_could_not_keep_up_with">Microphone could not keep up with this voice connection.</string>
+    <string name="core_audio_focus_was_lost_start_a">Audio focus was lost. Start a new call to continue.</string>
+    <string name="core_watch_audio_could_not_start_check">Watch audio could not start. Check microphone access and the audio route.</string>
+    <string name="core_watch_audio_could_not_resume">Watch audio could not resume.</string>
+    <string name="core_watch_speaker_playback_failed">Watch speaker playback failed.</string>
+    <string name="core_watch_speaker_playback_stopped">Watch speaker playback stopped.</string>
+
+    <!-- The chat a call loads and saves -->
+    <string name="core_shared_history_took_too_long_to">Shared history took too long to load.</string>
+    <string name="core_could_not_load_shared_history_check">Could not load shared history. Check the connection and try again.</string>
+    <string name="core_could_not_save_shared_history_safely">Could not save shared history safely. Try again before starting voice.</string>
+    <string name="core_recent_shared_history_needs_more_pages">Recent shared history needs more pages. Open History before starting voice.</string>
+    <string name="core_recent_shared_history_is_too_large">Recent shared history is too large to load safely.</string>
+    <string name="core_this_bots_conversation_is_not_available">This Bot\'s conversation is not available on the watch.</string>
+    <string name="core_choose_an_available_bot_before_opening">Choose an available Bot before opening History.</string>
+    <string name="core_grok_account_changed_reopen_history">Grok account changed. Reopen History.</string>
+    <string name="core_grok_conversation_changed_reopen_history">Grok conversation changed. Reopen History.</string>
+    <string name="core_grok_returned_unsupported_conversation_ownership_refresh">Grok returned unsupported conversation ownership. Refresh Bots.</string>
+
+    <!-- Send logs. %1$s: an HTTP status, such as 503 -->
+    <string name="core_sending_logs_isnt_set_up_in">Sending logs isn’t set up in this build.</string>
+    <string name="core_sentry_is_busy_try_again_later">Sentry is busy. Try again later.</string>
+    <string name="core_sentry_didnt_take_the_logs_http">Sentry didn’t take the logs (HTTP %1$s).</string>
+    <string name="core_couldnt_reach_sentry_check_the_connection">Couldn’t reach Sentry. Check the connection.</string>
+
+    <!-- Every message above, plus the shared strings the core also uses. More specific wording comes first. -->
+    <string-array name="core_messages">
+        <item>@string/core_place_a_phone_call</item>
+        <item>@string/core_call</item>
+        <item>@string/core_send_this_to_your_call</item>
+        <item>@string/core_wants_to_make_phone_calls_for</item>
+        <item>@string/core_claim_an_email_address_for_your</item>
+        <item>@string/core_allow_to_run_a_command_on</item>
+        <item>@string/core_allow_to_run_a_command</item>
+        <item>@string/core_allow_to_use_a_connected_app</item>
+        <item>@string/approval_needed</item>
+        <item>@string/action_call</item>
+        <item>@string/action_send</item>
+        <item>@string/action_cancel</item>
+        <item>@string/core_allow</item>
+        <item>@string/approval_deny</item>
+        <item>@string/core_answer_on_your_computer</item>
+        <item>@string/question_answer_on_phone</item>
+        <item>@string/core_approved_to_send</item>
+        <item>@string/core_allowed_once</item>
+        <item>@string/core_always_allowed</item>
+        <item>@string/outgoing_not_sent</item>
+        <item>@string/core_denied</item>
+        <item>@string/core_request_expired</item>
+        <item>@string/core_expired</item>
+        <item>@string/core_closed</item>
+        <item>@string/core_on_your_local_computer_from</item>
+        <item>@string/core_on_grok_bots_computer_from</item>
+        <item>@string/core_on_your_local_computer</item>
+        <item>@string/core_on_grok_bots_computer</item>
+        <item>@string/core_use_tool_for</item>
+        <item>@string/core_use_tool</item>
+        <item>@string/core_phone_call_to</item>
+        <item>@string/core_is_calling</item>
+        <item>@string/core_no_answer</item>
+        <item>@string/core_didnt_go_through</item>
+        <item>@string/core_ended</item>
+        <item>@string/core_ended_plain</item>
+        <item>@string/core_ending_call</item>
+        <item>@string/core_connecting_you</item>
+        <item>@string/call_calling</item>
+        <item>@string/core_transferred_to_you</item>
+        <item>@string/core_transferred_to</item>
+        <item>@string/core_couldnt_take_over_the_call</item>
+        <item>@string/core_couldnt_end_the_call</item>
+        <item>@string/core_this_call_cant_be_changed_from</item>
+        <item>@string/core_the_person_on_the_call_is</item>
+        <item>@string/core_is_asking</item>
+        <item>@string/core_respond_in</item>
+        <item>@string/core_type_what_should_say</item>
+        <item>@string/core_submitted</item>
+        <item>@string/core_skipped</item>
+        <item>@string/core_no_reply_in_time</item>
+        <item>@string/after_call_ended</item>
+        <item>@string/core_couldnt_send_your_answer</item>
+        <item>@string/core_couldnt_send_open_on_phone</item>
+        <item>@string/core_use_an_answer_between_1_and</item>
+        <item>@string/core_out_of_usage</item>
+        <item>@string/core_this_bot_is_out_of_usage</item>
+        <item>@string/core_resets_today_at</item>
+        <item>@string/core_resets_at</item>
+        <item>@string/core_showing_saved_bots</item>
+        <item>@string/core_showing_saved_bots_detail</item>
+        <item>@string/core_bots_arent_available_yet_trying_again</item>
+        <item>@string/core_bots_arent_available_yet_trying_again_shortly</item>
+        <item>@string/core_bots_arent_available_yet_try_again</item>
+        <item>@string/core_bots_arent_available_yet_try_again_later</item>
+        <item>@string/core_couldnt_switch_bots_try_again</item>
+        <item>@string/core_this_request_cant_be_answered_from</item>
+        <item>@string/core_couldnt_confirm_your_answer_check_the</item>
+        <item>@string/core_already_answered_or_expired</item>
+        <item>@string/core_this_bot_cant_take_answers_from</item>
+        <item>@string/core_couldnt_answer_open_on_phone</item>
+        <item>@string/core_answer_this_on_your_phone</item>
+        <item>@string/core_only_this_bots_owner_can_change</item>
+        <item>@string/core_grok_never_got_this_message_nothing</item>
+        <item>@string/core_grok_bot_changed_nothing_was_sent</item>
+        <item>@string/core_this_message_is_too_long_for</item>
+        <item>@string/core_this_bot_cant_take_messages_right</item>
+        <item>@string/core_you_cant_message_this_bot_nothing</item>
+        <item>@string/core_grok_already_has_a_different_message</item>
+        <item>@string/core_grok_refused_the_message_nothing_was</item>
+        <item>@string/core_cancelled_before_sending_nothing_was_sent</item>
+        <item>@string/core_use_a_message_between_1_and</item>
+        <item>@string/core_keep_the_draft_within_4096_characters</item>
+        <item>@string/core_wait_until_your_last_message_is</item>
+        <item>@string/core_wait_until_your_last_message_to</item>
+        <item>@string/core_couldnt_confirm_it_was_sent_check</item>
+        <item>@string/core_not_sent_nothing_was_sent_to</item>
+        <item>@string/core_grok_connection_or_bot_changed_review</item>
+        <item>@string/core_could_not_prepare_the_grok_connection</item>
+        <item>@string/core_couldnt_send_check_your_connection</item>
+        <item>@string/core_this_request_is_no_longer_in</item>
+        <item>@string/core_grok_needs_a_newer_grok_wear</item>
+        <item>@string/core_grok_has_blocked_this_account_from</item>
+        <item>@string/core_this_account_has_reached_its_grok</item>
+        <item>@string/core_grok_is_busy_right_now_try</item>
+        <item>@string/core_your_grok_team_isnt_active_ask</item>
+        <item>@string/core_privacy_mode_on_this_account_blocks</item>
+        <item>@string/core_your_team_hasnt_set_its_privacy</item>
+        <item>@string/core_your_team_doesnt_allow_grok_bot</item>
+        <item>@string/core_grok_bot_is_turned_off_for</item>
+        <item>@string/core_grok_bot_needs_a_plan_on</item>
+        <item>@string/core_grok_didnt_accept_the_team_chosen</item>
+        <item>@string/core_grok_has_paused_bots_for_this</item>
+        <item>@string/core_grok_bot_has_a_free_trial</item>
+        <item>@string/core_your_teams_plan_doesnt_include_grok</item>
+        <item>@string/core_your_team_needs_a_grok_bot</item>
+        <item>@string/core_your_teams_privacy_mode_blocks_grok</item>
+        <item>@string/core_your_team_hasnt_set_up_grok</item>
+        <item>@string/core_ask_your_team_admin_for_access</item>
+        <item>@string/core_grok_bot_isnt_offered_for_this</item>
+        <item>@string/core_finish_grok_bot_setup_on_your</item>
+        <item>@string/core_grok_bot_isnt_available_for_this</item>
+        <item>@string/core_grok_refused_this_account_check_that</item>
+        <item>@string/core_couldnt_reach_grok_check_the_watchs</item>
+        <item>@string/core_grok_is_unavailable_check_the_connection</item>
+        <item>@string/core_grok_connection_failed_check_sign_in</item>
+        <item>@string/core_grok_connection_was_interrupted_check_sign</item>
+        <item>@string/core_could_not_connect_to_grok_http</item>
+        <item>@string/core_grok_request_failed_http</item>
+        <item>@string/core_grok_is_still_connecting_or_could</item>
+        <item>@string/core_grok_is_still_renewing_this_sign</item>
+        <item>@string/core_not_signed_in</item>
+        <item>@string/core_sign_in_to_grok_first</item>
+        <item>@string/core_sign_in_to_grok_on_the</item>
+        <item>@string/core_grok_refused_this_sign_in_check</item>
+        <item>@string/core_grok_refused_this_sign_in_sign</item>
+        <item>@string/core_grok_refused_this_sign_in_no</item>
+        <item>@string/core_grok_sign_in_failed_http_start</item>
+        <item>@string/core_grok_sign_in_expired_start_a</item>
+        <item>@string/core_grok_sign_in_was_cancelled_start</item>
+        <item>@string/core_grok_sign_in_was_cancelled_or</item>
+        <item>@string/core_grok_sign_in_could_not_be</item>
+        <item>@string/core_grok_sign_in_changed</item>
+        <item>@string/core_grok_sign_in_changed_refresh_bots</item>
+        <item>@string/core_grok_sign_in_changed_sign_in</item>
+        <item>@string/core_grok_could_not_renew_this_sign</item>
+        <item>@string/core_grok_returned_a_different_account_relink</item>
+        <item>@string/core_grok_sign_in_has_an_unfinished</item>
+        <item>@string/core_grok_dropped_an_old_team_from</item>
+        <item>@string/core_grok_dropped_an_old_team_from_this</item>
+        <item>@string/core_unlink_the_existing_grok_browser_sign</item>
+        <item>@string/core_unlink_the_existing_grok_connection_first</item>
+        <item>@string/core_grok_storage_is_unreadable_unlink_grok</item>
+        <item>@string/core_could_not_save_grok_state_check</item>
+        <item>@string/core_choose_a_bot_first</item>
+        <item>@string/core_choose_your_grok_bot_first</item>
+        <item>@string/core_refresh_the_bot_list_before_selecting</item>
+        <item>@string/core_pins_are_full_unpin_one_first</item>
+        <item>@string/core_couldnt_save_try_again</item>
+        <item>@string/core_youre_offline_check_wi_fi_or</item>
+        <item>@string/core_your_watch_lost_its_connection</item>
+        <item>@string/core_voice_could_not_start_check_your</item>
+        <item>@string/core_voice_could_not_start_safely_try</item>
+        <item>@string/core_voice_took_too_long_to_connect</item>
+        <item>@string/core_couldnt_load_this_chat_on_the</item>
+        <item>@string/core_tap_voice_chat_again_to_start</item>
+        <item>@string/core_tap_voice_chat_again_while_the</item>
+        <item>@string/core_watch_could_not_start_a_foreground</item>
+        <item>@string/core_watch_could_not_keep_this_voice</item>
+        <item>@string/core_voice_call_reached_its_five_minute</item>
+        <item>@string/core_voice_audio_arrived_before_watch_playback</item>
+        <item>@string/core_choose_a_grok_bot_before_starting</item>
+        <item>@string/core_grok_bot_changed_start_the_call</item>
+        <item>@string/core_could_not_open_this_grok_bot</item>
+        <item>@string/core_grok_voice_connection_failed_http_start</item>
+        <item>@string/core_grok_voice_connection_failed_start_a</item>
+        <item>@string/core_grok_voice_did_not_become_ready</item>
+        <item>@string/core_grok_voice_closed_before_the_session</item>
+        <item>@string/core_the_voice_connection_was_interrupted_start</item>
+        <item>@string/core_the_voice_connection_closed_unexpectedly_start</item>
+        <item>@string/core_grok_refused_the_voice_session_or</item>
+        <item>@string/core_grok_voice_did_not_accept_the</item>
+        <item>@string/core_grok_voice_could_not_process_this</item>
+        <item>@string/core_grok_voice_could_not_keep_up</item>
+        <item>@string/core_grok_voice_returned_events_faster_than</item>
+        <item>@string/core_grok_voice_returned_an_unexpected_audio</item>
+        <item>@string/core_grok_returned_an_unsupported_audio_format</item>
+        <item>@string/core_voice_returned_an_oversized_event</item>
+        <item>@string/core_voice_reply_exceeded_the_watchs_playback</item>
+        <item>@string/core_call_preview_reached_its_pending_lookup</item>
+        <item>@string/core_microphone_access_is_required_to_start</item>
+        <item>@string/core_microphone_access_was_revoked_allow_microphone</item>
+        <item>@string/core_microphone_capture_stopped_start_a_new</item>
+        <item>@string/core_microphone_capture_failed</item>
+        <item>@string/core_microphone_could_not_change_mute_state</item>
+        <item>@string/core_microphone_could_not_keep_up_with</item>
+        <item>@string/core_audio_focus_was_lost_start_a</item>
+        <item>@string/core_watch_audio_could_not_start_check</item>
+        <item>@string/core_watch_audio_could_not_resume</item>
+        <item>@string/core_watch_speaker_playback_failed</item>
+        <item>@string/core_watch_speaker_playback_stopped</item>
+        <item>@string/core_shared_history_took_too_long_to</item>
+        <item>@string/core_could_not_load_shared_history_check</item>
+        <item>@string/core_could_not_save_shared_history_safely</item>
+        <item>@string/core_recent_shared_history_needs_more_pages</item>
+        <item>@string/core_recent_shared_history_is_too_large</item>
+        <item>@string/core_this_bots_conversation_is_not_available</item>
+        <item>@string/core_choose_an_available_bot_before_opening</item>
+        <item>@string/core_grok_account_changed_reopen_history</item>
+        <item>@string/core_grok_conversation_changed_reopen_history</item>
+        <item>@string/core_grok_returned_unsupported_conversation_ownership_refresh</item>
+        <item>@string/core_sending_logs_isnt_set_up_in</item>
+        <item>@string/core_sentry_is_busy_try_again_later</item>
+        <item>@string/core_sentry_didnt_take_the_logs_http</item>
+        <item>@string/core_couldnt_reach_sentry_check_the_connection</item>
+    </string-array>
+</resources>

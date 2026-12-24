@@ -301,14 +301,14 @@ public final class VoiceService extends Service {
         lastSpoken=parts.get(paceShown);return lastSpoken;
     }
     private Notification notification(){NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Voice chat",NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,getString(R.string.channel_voice),NotificationManager.IMPORTANCE_LOW));
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent end=PendingIntent.getService(this,1,new Intent(this,VoiceService.class).setAction(END),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        NotificationCompat.Builder builder=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_voice_status).setContentTitle("Voice chat · Tap to return")
-            .setContentText(muted?"Microphone muted":botName.isEmpty()?"Connecting to your Bot":botName).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_CALL).addAction(R.drawable.ic_voice_status,"Hang up",end);
+        NotificationCompat.Builder builder=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_voice_status).setContentTitle(getString(R.string.notice_voice_return))
+            .setContentText(muted?getString(R.string.call_mic_muted):botName.isEmpty()?getString(R.string.notice_voice_connecting):botName).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_CALL).addAction(R.drawable.ic_voice_status,getString(R.string.call_hang_up),end);
         new OngoingActivity.Builder(this,NOTIFICATION,builder).setStaticIcon(R.drawable.ic_voice_status).setTouchIntent(open)
-            .setStatus(new Status.Builder().addTemplate(muted?"Voice chat · muted":"Voice chat · Tap to return").build()).build().apply(this);
+            .setStatus(new Status.Builder().addTemplate(getString(muted?R.string.notice_voice_muted:R.string.notice_voice_return)).build()).build().apply(this);
         return builder.build();
     }
     private void notifyCall(){if(running)((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION,notification());}
