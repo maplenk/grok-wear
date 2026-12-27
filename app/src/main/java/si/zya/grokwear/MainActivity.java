@@ -305,6 +305,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed(){if(android.os.Build.VERSION.SDK_INT<33)handleBack();}
     public void handleBack(){
         if(!preview&&SIGN_OUT_ACTIVE.get())return;
+        if(AudioRouteSheet.isOpen()){AudioRouteSheet.close();return;}
         navigation++;clearPendingTalk();
         if(screen.equals("signout_confirm")){screen="settings";render();return;}
         if(screen.equals("microphone")||screen.equals("app_icon")){screen="settings";render();return;}
@@ -2058,7 +2059,15 @@ public class MainActivity extends Activity {
     private void setBigFace(boolean on){try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("big_face_calls",on).apply();}catch(RuntimeException ignored){}}
     private void openSettings(){settingsReturnScreen=screen.equals("ready")||screen.equals("done")?"ready":"bots";screen="settings";render();}
     private void leaveSettings(){screen=settingsReturnScreen.equals("ready")?"ready":"bots";render();}
-    private void settings(){wideList();title(getString(R.string.settings_title));boolean alerts=replyAlerts();
+    // VOICE_SETTINGS_SLOT: the voice-settings agent inserts Voice, Speed and Language rows here.
+    private void botVoiceSettingsSlot(){}
+    private void settings(){wideList();
+        BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state("ready",accent(),0);face.running(false);
+        SettingsRows.botHeader(this,body,face,botName);
+        botVoiceSettingsSlot();
+        listHeader(getString(R.string.settings_title));
+        choiceRow(AudioRouteSheet.label(this),getString(R.string.settings_audio_output_detail),AudioRouteSheet.icon(this),null,()->AudioRouteSheet.show(root,()->{if(visible&&screen.equals("settings"))render();}));
+        boolean alerts=replyAlerts();
         switchRow(getString(R.string.settings_reply_alerts),getString(alertsBlocked?R.string.settings_reply_alerts_blocked:R.string.settings_reply_alerts_on),alerts,R.drawable.ic_m_notifications,()->toggleReplyAlerts());
         boolean newest=newestFirst();
         switchRow(getString(R.string.settings_newest_first),getString(newest?R.string.settings_newest_first_on:R.string.settings_newest_first_off),newest,R.drawable.ic_m_sort,()->{setNewestFirst(!newest);render();});
@@ -2068,7 +2077,7 @@ public class MainActivity extends Activity {
         choiceRow(getString(R.string.settings_microphone),getString(micName(MicSource.get(this))),R.drawable.ic_m_mic,null,()->{screen="microphone";render();});
         boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
         switchRow(getString(R.string.settings_update_check),!checking?getString(R.string.settings_update_check_off):update.isEmpty()?getString(R.string.settings_update_check_on):getString(R.string.settings_update_available,update),checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
-        if(!update.isEmpty())action(getString(R.string.settings_update_get,update),()->openUpdate("settings"));
+        if(!update.isEmpty())SettingsRows.actionRow(this,body,getString(R.string.settings_update_get,update),R.drawable.ic_m_refresh,Look.primary,()->{navigation++;openUpdate("settings");});
         boolean big=bigFace();
         switchRow(getString(R.string.settings_big_face),getString(big?R.string.settings_big_face_on:R.string.settings_big_face_off),big,R.drawable.ic_m_face,()->{setBigFace(!big);render();});
         boolean button=buttonOn();String target=assistTarget(preview?null:primaryBot());
@@ -2077,29 +2086,27 @@ public class MainActivity extends Activity {
             switchRow(getString(R.string.settings_watch_colors),getString(colors?R.string.settings_watch_colors_on:R.string.settings_watch_colors_off),colors,R.drawable.ic_m_palette,()->{Look.setWatchColors(this,!colors);render();GrokTileService.refresh(this);});}
         iconRow(getString(R.string.settings_app_icon),getString(shownIcon().name),shownIcon(),null,()->{screen="app_icon";render();});
         listHeader(getString(R.string.settings_help));
-        action(getString(R.string.action_report_problem),R.drawable.ic_m_flag,()->openReport("","settings"));
-        Button out=action(getString(R.string.settings_sign_out),R.drawable.ic_m_logout,()->{screen="signout_confirm";render();});out.setTextColor(Look.error);iconize(out,R.drawable.ic_m_logout,Look.error);
+        SettingsRows.actionRow(this,body,getString(R.string.action_report_problem),R.drawable.ic_m_flag,Look.primary,()->{navigation++;openReport("","settings");});
+        listHeader(getString(R.string.settings_account));
+        label(getString(preview?R.string.settings_demo_mode:R.string.settings_signed_in),Look.BODY_S,SECONDARY);gap(4);
+        SettingsRows.actionRow(this,body,getString(R.string.settings_sign_out),R.drawable.ic_m_logout,Look.error,()->{navigation++;screen="signout_confirm";render();});
         listHeader(getString(R.string.settings_about));
         label(getString(R.string.settings_version,BuildConfig.VERSION_NAME),Look.BODY_S,SECONDARY);
         TextView about=label(getString(R.string.settings_about_text),Look.BODY_S,SECONDARY);about.setPadding(dp(8),0,dp(8),0);
         TextView thanks=label(getString(R.string.settings_thanks,thanks()),Look.BODY_S,SECONDARY);thanks.setPadding(dp(8),dp(4),dp(8),0);
-        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->leaveSettings());
+        gap(8);SettingsRows.actionRow(this,body,getString(R.string.action_back),R.drawable.ic_m_back,Look.primary,()->{navigation++;leaveSettings();});
     }
-    /**
-     * A Material 3 switch button: icon, label and a line under it, with the switch at the end. On, the row takes the
-     * accent container, as Wear OS's switch buttons do. Talkback reads it as a switch with its state.
-     */
     /** Everyone in .all-contributorsrc, as a list in the watch's language ("a, b and c"). */
     static String thanks(){return android.icu.text.ListFormatter.getInstance().format((Object[])BuildConfig.CONTRIBUTORS);}
-    /** Lists of buttons run nearly edge to edge, as on Wear OS; rows near the top and bottom shrink to fit the circle. */
-    private void wideList(){body.setPadding(dp(side*.055f),body.getPaddingTop(),dp(side*.055f),body.getPaddingBottom());}
+    /** Lists of rows clear ScrollArc on the end edge and leave bottom room so the last row reaches centre. */
+    private void wideList(){body.setPaddingRelative(dp(side*.075f),body.getPaddingTop(),dp(side*.084f),Math.max(body.getPaddingBottom(),dp(side*.28f)));}
     /** Settings → Microphone (MicSource): call audio, the default, or a raw microphone for watches where it's too quiet. */
     private void microphone(){wideList();title(getString(R.string.mic_title));
         TextView intro=label(getString(R.string.mic_intro),Look.BODY_S,SECONDARY);intro.setPadding(dp(8),0,dp(8),0);gap(4);
         int chosen=MicSource.get(this);
         for(int value:new int[]{MicSource.CALL,MicSource.RECOGNITION,MicSource.PLAIN})
             choiceRow(getString(micName(value)),getString(value==MicSource.CALL?R.string.mic_call_detail:R.string.mic_raw_detail),0,chosen==value,()->{MicSource.set(this,value);render();});
-        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="settings";render();});
+        gap(8);SettingsRows.actionRow(this,body,getString(R.string.action_back),R.drawable.ic_m_back,Look.primary,()->{navigation++;screen="settings";render();});
     }
     private AppIcon previewIcon=AppIcon.FACE;
     private AppIcon shownIcon(){return preview?previewIcon:AppIcon.current(this);}
@@ -2108,71 +2115,26 @@ public class MainActivity extends Activity {
         TextView intro=label(getString(R.string.icon_intro),Look.BODY_S,SECONDARY);intro.setPadding(dp(8),0,dp(8),0);gap(4);
         AppIcon chosen=shownIcon();
         for(AppIcon icon:AppIcon.values())iconRow(getString(icon.name),getString(icon.detail),icon,chosen==icon,()->{if(icon==shownIcon())return;if(preview)previewIcon=icon;else AppIcon.set(this,icon);render();});
-        gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,()->{screen="settings";render();});
+        gap(8);SettingsRows.actionRow(this,body,getString(R.string.action_back),R.drawable.ic_m_back,Look.primary,()->{navigation++;screen="settings";render();});
     }
     /** A choiceRow led by the icon itself, in its own colours and round, as the watch shows it. */
     private void iconRow(String name,String detail,AppIcon icon,Boolean picked,Runnable choose){
-        choiceRow(name,detail,0,picked,choose);LinearLayout row=(LinearLayout)body.getChildAt(body.getChildCount()-1);
+        LinearLayout card=SettingsRows.choiceRow(this,body,name,detail,0,picked,()->{navigation++;choose.run();});
         ImageView image=new ImageView(this);image.setImageDrawable(getDrawable(icon.icon));image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         image.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View view,android.graphics.Outline outline){outline.setOval(0,0,view.getWidth(),view.getHeight());}});image.setClipToOutline(true);
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(32),dp(32));ip.setMarginEnd(dp(10));row.addView(image,0,ip);
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(32),dp(32));ip.setMarginEnd(dp(10));card.addView(image,0,ip);
     }
     private static int micName(int value){return value==MicSource.RECOGNITION?R.string.mic_recognition:value==MicSource.PLAIN?R.string.mic_plain:R.string.mic_call;}
     /**
-     * A row like switchRow for a choice. With picked null it opens one, and TalkBack reads it as a button; otherwise it is
-     * one option of several, with a radio mark, read as a radio button with its state.
+     * A touch-safe row for a choice: unscaled outer target >= 52 dp, visual card scaled near edges by EdgeScale.
+     * With picked null TalkBack reads it as a button; otherwise a radio button with its selected state.
      */
     private void choiceRow(String name,String detail,int icon,Boolean picked,Runnable choose){
-        boolean on=picked!=null&&picked;
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(8),dp(12),dp(8));row.setMinimumHeight(dp(52));
-        int content=on?Look.onPrimaryContainer:WHITE,quiet=on?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY;
-        row.setBackground(ripple(shape(on?Look.primaryContainer:GLASS,26)));row.setClickable(true);row.setFocusable(true);
-        if(icon!=0){ImageView glyph=new ImageView(this);android.graphics.drawable.Drawable d=getDrawable(icon).mutate();d.setTint(Look.primary);glyph.setImageDrawable(d);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));}
-        LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
-        TextView label=text(name,Look.LABEL_M,content);label.setTypeface(font(500));label.setGravity(Gravity.START);words.addView(label,new LinearLayout.LayoutParams(-1,-2));
-        TextView under=text(detail,Look.BODY_S,quiet);under.setGravity(Gravity.START);under.setMaxLines(4);under.setPadding(0,dp(2),0,0);words.addView(under,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.setMarginStart(icon!=0?dp(8):0);wp.setMarginEnd(dp(6));row.addView(words,wp);
-        if(picked!=null){View mark=new View(this);mark.setBackground(new RadioGlyph(on));mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(mark,new LinearLayout.LayoutParams(dp(20),dp(20)));}
-        row.setContentDescription(name+". "+detail);
-        if(picked!=null)row.setStateDescription(getString(on?R.string.state_selected:R.string.state_not_selected));
-        row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);
-            if(picked==null)info.setClassName(Button.class.getName());else{info.setClassName(android.widget.RadioButton.class.getName());info.setCheckable(true);info.setChecked(on);}}});
-        row.setOnClickListener(v->{navigation++;v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);choose.run();});
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(4);body.addView(row,rp);
+        SettingsRows.choiceRow(this,body,name,detail,icon,picked,()->{navigation++;choose.run();});
     }
-    /** Material 3's radio button: an outlined ring, with a filled dot inside when picked. */
-    private final class RadioGlyph extends android.graphics.drawable.Drawable {
-        private final boolean on;private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        RadioGlyph(boolean on){this.on=on;}
-        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();float stroke=dp(2),r=Math.min(b.width(),b.height())/2f-stroke/2;
-            p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(stroke);p.setColor(on?Look.onPrimaryContainer:Look.outline);canvas.drawCircle(b.exactCenterX(),b.exactCenterY(),r,p);
-            if(on){p.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(b.exactCenterX(),b.exactCenterY(),r-dp(4),p);}}
-        @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-    }
+    /** Touch-safe OLED-dark switch row; TalkBack reads it as a Switch with its On/Off state. */
     private void switchRow(String name,String detail,boolean on,int icon,Runnable toggle){
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(8),dp(12),dp(8));row.setMinimumHeight(dp(52));
-        int content=on?Look.onPrimaryContainer:WHITE,quiet=on?Look.alpha(Look.onPrimaryContainer,.8f):SECONDARY;
-        row.setBackground(ripple(shape(on?Look.primaryContainer:GLASS,26)));row.setClickable(true);row.setFocusable(true);
-        ImageView glyph=new ImageView(this);android.graphics.drawable.Drawable d=getDrawable(icon).mutate();d.setTint(on?Look.onPrimaryContainer:Look.primary);glyph.setImageDrawable(d);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
-        LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
-        TextView label=text(name,Look.LABEL_M,content);label.setTypeface(font(500));label.setGravity(Gravity.START);words.addView(label,new LinearLayout.LayoutParams(-1,-2));
-        TextView under=text(detail,Look.BODY_S,quiet);under.setGravity(Gravity.START);under.setMaxLines(3);under.setPadding(0,dp(2),0,0);words.addView(under,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.setMarginStart(dp(8));wp.setMarginEnd(dp(6));row.addView(words,wp);
-        View knob=new View(this);knob.setBackground(new SwitchGlyph(on));knob.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(knob,new LinearLayout.LayoutParams(dp(32),dp(20)));
-        row.setContentDescription(name+". "+detail);row.setStateDescription(getString(on?R.string.state_on:R.string.state_off));
-        row.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName(Switch.class.getName());info.setCheckable(true);info.setChecked(on);}});
-        row.setOnClickListener(v->{navigation++;v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);toggle.run();});
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(4);body.addView(row,rp);
-    }
-    /** Material 3's switch: a filled track with a large thumb when on, an outlined track with a small one when off. */
-    private final class SwitchGlyph extends android.graphics.drawable.Drawable {
-        private final boolean on;private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        SwitchGlyph(boolean on){this.on=on;}
-        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();float h=b.height(),w=b.width(),r=h/2,stroke=dp(2);
-            android.graphics.RectF track=new android.graphics.RectF(b.left+stroke/2,b.top+stroke/2,b.right-stroke/2,b.bottom-stroke/2);
-            if(on){p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(Look.primary);canvas.drawRoundRect(track,r,r,p);p.setColor(Look.onPrimary);canvas.drawCircle(rtl()?b.left+r:b.right-r,b.top+r,r-dp(4),p);}
-            else{p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(stroke);p.setColor(Look.outline);canvas.drawRoundRect(track,r,r,p);p.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(rtl()?b.right-r:b.left+r,b.top+r,r-dp(6),p);}}
-        @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        SettingsRows.switchRow(this,body,name,detail,on,icon,rtl(),()->{navigation++;toggle.run();});
     }
     private void confirmSignOut(){
         if(!preview&&SIGN_OUT_ACTIVE.get()){title(getString(R.string.signout_busy_title));label(getString(R.string.signout_busy_text),13,SECONDARY);return;}

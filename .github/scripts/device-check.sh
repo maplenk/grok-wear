@@ -14,9 +14,9 @@ mkdir -p "$out"
 screens=(
   welcome alerts_setup button_setup
   bots home_primary home_pinned home_overflow home_sections bot_actions bot_details
-  ready ready_long ready_question reader compose_review compose_edit
-  listening thinking speaking muted paused last_minute call_transcript ended done dropped
-  settings microphone signout_confirm report update
+  ready ready_long ready_question ready_working reader compose_review compose_edit
+  listening thinking speaking muted paused last_minute call_transcript ended ended_saving ended_no_words ended_later ended_not_saved done dropped
+  settings microphone app_icon signout_confirm report update
 )
 adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 crashed=()
