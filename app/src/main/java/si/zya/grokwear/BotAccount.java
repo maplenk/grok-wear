@@ -60,6 +60,7 @@ final class BotAccount {
                 verify(root,after);return config;}
             public void stale(JSONObject config)throws Exception{RETRYING.set(true);auth.forgetConfig(GrokCore.configKey(config));}
         });
+        core.summaryChanged=()->NeedsFace.refresh(app);
         GrokVault privateHistory=new GrokVault(context,".continuity-v1");
         GrokVault privateOutbox=new GrokVault(context,".outbox-v1");
         continuity=new HistoryCoordinator(new HistoryCoordinator.Store(){
@@ -145,7 +146,7 @@ final class BotAccount {
     void cancelLogin(String attempt) throws Exception {
         synchronized(core){synchronized(GrokAuthCore.LOCK){if(auth.core.cancelAttempt(attempt)){core.unlink();}}}
     }
-    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();PhotoShrink.forget();GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
+    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();PhotoShrink.forget();GrokComplicationService.forget(app);NeedsFace.refresh(app);VoiceService.forgetLastCall();}
     JSONArray bots() throws Exception {bound();JSONArray result=core.bots();bound();return result;}
     /** A text message reviewed for this Bot; refused if the account or selected Bot changed since. */
     String prepareMessage(String text,String botId) throws Exception {bound();String id=core.prepare(text,core.view().getString("profile"),botId);bound();return id;}
@@ -346,6 +347,11 @@ final class BotAccount {
         if(!binding.optString("agentId").equals(body.optString("agentId")))throw new GrokCore.Failure("Grok Bot changed. Nothing was sent.",true);
         JSONObject context=auth.core.backendContext();verifyHistoryBinding(binding,false);
         return recovering(Clients.HTTP,"VoiceCallHarnessTool",body,context,()->verifyHistoryBinding(binding,false));
+    }
+    /** Saves live rows of this sign-in's Bots for the "Needs you" complication; no network. */
+    void saveLive(String identity,java.util.List<JSONObject> rows) throws Exception {
+        signedInAs(identity);JSONObject state=auth.state();
+        core.saveLive(state.getString("account_key"),state.getString("auth_generation"),rows);
     }
     /**
      * Changes one Bot's voice, speed or language (VoiceSettings) for this sign-in ("account_key/auth_generation"),

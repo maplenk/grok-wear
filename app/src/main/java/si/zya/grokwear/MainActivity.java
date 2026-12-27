@@ -844,7 +844,7 @@ public class MainActivity extends Activity {
         String id=bot.optString("id","");boolean hidden=uiSet(HIDDEN_BOTS).contains(id);JSONObject primary=primaryBot();
         if(!id.isEmpty()&&(hidden||!isPinned(id)&&(primary==null||!id.equals(primary.optString("id"))))){
             Button hide=action(getString(hidden?R.string.bot_show:R.string.bot_hide),hidden?R.drawable.ic_m_visibility:R.drawable.ic_m_visibility_off,()->{
-                toggleUiSet(HIDDEN_BOTS,id);root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);closeBotActions();});
+                toggleUiSet(HIDDEN_BOTS,id);NeedsFace.refresh(this);root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);closeBotActions();});
             hide.setContentDescription(getString(hidden?R.string.bot_show_description:R.string.bot_hide_description,name));}
     }
     /** The pin control and the line above it: an error, pins full, offline, or "Pinned" on the Bot page. */

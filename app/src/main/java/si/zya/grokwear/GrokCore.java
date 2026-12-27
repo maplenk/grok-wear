@@ -97,6 +97,11 @@ final class GrokCore {
             JSONObject b=candidates.optJSONObject(i);if(b==null)continue;
             JSONObject entry=new JSONObject().put("id",b.optString("id")).put("name",b.optString("name"));
             if(b.optBoolean("hiddenFromSidebar"))entry.put("hiddenFromSidebar",true);
+            // For the "Needs you" complication: who waits (NeedsFace.waits), and each Bot's look.
+            if(NeedsFace.waits(b)){entry.put("awaiting",true);if(b.has("lastActivityAt"))entry.put("lastActivityAt",b.opt("lastActivityAt"));}
+            for(String key:new String[]{"avatarShape","avatarColor"})if(b.has(key))entry.put(key,b.opt(key));
+            // No photos here: only that one exists and which, so the complication fetches the one face it draws.
+            if(b.has("avatarDataUrl"))entry.put("photo",b.optString("avatarDataUrl").hashCode());
             compact.put(entry);
         }
         JSONObject prefs=saved.optJSONObject("bot_preferences");
@@ -105,10 +110,15 @@ final class GrokCore {
             if(prefs.has("mainAgentId"))compactPrefs.put("mainAgentId",prefs.optString("mainAgentId"));
             if(prefs.optJSONArray("pinnedAgentIds")!=null)compactPrefs.put("pinnedAgentIds",SameJson.copy(prefs.getJSONArray("pinnedAgentIds")));
         }
-        JSONObject next=bound(new JSONObject().put("present",candidates!=null).put("bots",compact).put("preferences",compactPrefs),root);
+        JSONObject next=bound(new JSONObject().put("v",SUMMARY_VERSION).put("present",candidates!=null).put("bots",compact).put("preferences",compactPrefs),root);
         try{if(SameJson.same(summary.read(),next))return;}catch(Exception unreadable){}
         summary.write(next);
+        Runnable changed=summaryChanged;if(changed!=null)changed.run();
     }
+    /** Summaries from before a field was added are rebuilt from the roster. */
+    private static final int SUMMARY_VERSION=2;
+    /** Told after the summary was rewritten; must only post work elsewhere, as locks are held. */
+    Runnable summaryChanged;
     /** Lightweight photo-free roster summary for Tile/Complication cold reads; falls back to cachedRoster before first sync. */
     synchronized JSONObject rosterSummary(String account,String generation) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
@@ -116,12 +126,13 @@ final class GrokCore {
             if(summary!=null){
                 try{
                     JSONObject saved=summary.read();
-                    boolean matches=saved.has("present");
+                    boolean matches=saved.has("present")&&saved.optInt("v")==SUMMARY_VERSION;
                     if(matches)for(String key:BINDING)if(!root.optString(key).equals(saved.optString(key))){matches=false;break;}
                     if(matches)return new JSONObject().put("present",saved.optBoolean("present"))
                         .put("bots",saved.optJSONArray("bots")==null?new JSONArray():SameJson.copy(saved.getJSONArray("bots")))
                         .put("preferences",saved.optJSONObject("preferences")==null?new JSONObject():copy(saved.getJSONObject("preferences")));
                 }catch(Exception fallback){}
+                try{syncSummary(root,rosterOf(root));}catch(Exception stillReadable){}
             }
             return cachedRoster(account,generation);
         }
@@ -478,6 +489,19 @@ final class GrokCore {
         JSONObject bot=root.optJSONObject("bot");if(bot!=null&&botId.equals(bot.optString("id"))&&bot.optBoolean("hiddenFromSidebar")!=hidden){bot.put("hiddenFromSidebar",hidden);selected=true;}
         if(listed)saveRoster(root,saved);
         if(selected)store.write(root);
+        }
+    }
+    /** Saves what live rows say about waiting, names and looks (NeedsFace), when it differs from the saved list. */
+    synchronized void saveLive(String account,String generation,java.util.List<JSONObject> live)throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
+        RosterIndex index=rosterIndex(account,generation);
+        java.util.Map<String,JSONObject> changed=new java.util.HashMap<>();
+        for(JSONObject row:live){JSONObject base=index.byId.get(row.optString("id"));if(base!=null&&NeedsFace.differs(base,row))changed.put(row.optString("id"),row);}
+        if(changed.isEmpty())return;
+        JSONObject root=rosterRoot(account,generation),saved=rosterOf(root);JSONArray rows=saved.optJSONArray("candidates");
+        if(rows==null)return;
+        for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);JSONObject now=row==null?null:changed.get(row.optString("id"));if(now!=null)NeedsFace.apply(row,now);}
+        saveRoster(root,saved);
         }
     }
     private JSONObject rosterRoot(String account,String generation)throws Exception {
