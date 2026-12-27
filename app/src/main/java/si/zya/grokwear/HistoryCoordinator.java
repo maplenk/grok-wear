@@ -221,9 +221,24 @@ final class HistoryCoordinator {
         return result;
         }finally{for(Future<Object> detail:details.values())detail.cancel(true);if(reads!=null)reads.shutdownNow();}
     }
+    private static final char[] HEX="0123456789abcdef".toCharArray();
+    private static final class AuthorHash {
+        final String id,hash;
+        AuthorHash(String id,String hash){this.id=id;this.hash=hash;}
+    }
+    private static volatile AuthorHash LAST_AUTHOR;
     private static boolean ownUser(JSONObject entry,JSONObject binding)throws Exception {
         JSONObject author=entry.optJSONObject("author");
-        if(author!=null)return author.optString("kind").equals("cursor_user")&&!binding.optString("authorKey").isEmpty()&&digest(author.optString("id")).equals(binding.optString("authorKey"));
+        if(author!=null){
+            if(!author.optString("kind").equals("cursor_user"))return false;
+            String authorKey=binding.optString("authorKey");if(authorKey.isEmpty())return false;
+            String id=author.optString("id");
+            AuthorHash cached=LAST_AUTHOR;
+            String hashed;
+            if(cached!=null&&cached.id.equals(id))hashed=cached.hash;
+            else{hashed=digest(id);LAST_AUTHOR=new AuthorHash(id,hashed);}
+            return hashed.equals(authorKey);
+        }
         return binding.optBoolean("viewerIsOwner",true)&&entry.opt("fromUser")==null&&entry.opt("channelSender")==null;
     }
     private static JSONObject row(String id,JSONObject original,String role,String text,long at,String source,String call)throws Exception {
@@ -360,6 +375,11 @@ final class HistoryCoordinator {
     private static Long cursor(Object value)throws Exception{if(value==null||value==JSONObject.NULL)return null;if(!(value instanceof Number))throw fail("Unsupported history cursor.");double n=((Number)value).doubleValue();if(!Double.isFinite(n)||n<0||n>9_007_199_254_740_991L||Math.floor(n)!=n)throw fail("Unsupported history cursor.");return ((Number)value).longValue();}
     private static String voiceChannel(String channel){return channel.startsWith("voice:")?channel.substring(6):"";}
     private static JSONObject copy(JSONObject value)throws Exception{return SameJson.copy(value);}
-    private static String digest(String text)throws Exception{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));StringBuilder result=new StringBuilder();for(byte b:bytes)result.append(String.format(Locale.ROOT,"%02x",b&255));return result.toString();}
+    private static String digest(String text)throws Exception{
+        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        char[] out=new char[bytes.length*2];
+        for(int i=0;i<bytes.length;i++){int b=bytes[i]&255;out[i*2]=HEX[b>>>4];out[i*2+1]=HEX[b&15];}
+        return new String(out);
+    }
     private static GrokCore.Failure fail(String safe){return new GrokCore.Failure(safe,true);}
 }

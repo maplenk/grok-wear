@@ -212,7 +212,10 @@ final class BotAccount {
         }}
     }
     JSONObject chooseBot(String id) throws Exception {bound();core.select(id);return selectedBot();}
-    JSONObject selectedBot() throws Exception {bound();JSONObject bot=core.view().optJSONObject("bot");return bot==null?new JSONObject():SameJson.copy(bot);}
+    JSONObject selectedBot() throws Exception {
+        JSONObject root=core.store.read();verify(root,auth.state());
+        JSONObject bot=root.optJSONObject("bot");return bot==null?new JSONObject():SameJson.copy(bot);
+    }
     private void bound() throws Exception {verify(core.store.read(),auth.state());}
     private static void verify(JSONObject root,JSONObject state) throws Exception {
         if(!state.optBoolean("linked")||!root.optString("auth_account").equals(state.optString("account_key"))
@@ -476,11 +479,12 @@ final class BotAccount {
     }
     JSONObject historyPage(Long beforeSeq,int limit)throws Exception{return historyPage(historyBinding(),beforeSeq,limit);}
     JSONObject historyBinding() throws Exception {
-        bound();JSONObject bot=selectedBot();String id=bot.optString("id");
+        JSONObject root=core.store.read(),state=auth.state();verify(root,state);
+        JSONObject bot=root.optJSONObject("bot");if(bot==null)bot=new JSONObject();
+        String id=bot.optString("id");
         if(id.isEmpty())throw new GrokCore.Failure("Choose a Bot first.",true);
-        if(!bot.has("viewerIsOwner")){core.bots();bound();bot=selectedBot();if(!id.equals(bot.optString("id")))throw new GrokCore.Failure("Choose an available Bot before opening History.",true);}
+        if(!bot.has("viewerIsOwner")){core.bots();root=core.store.read();state=auth.state();verify(root,state);bot=root.optJSONObject("bot");if(bot==null||!id.equals(bot.optString("id")))throw new GrokCore.Failure("Choose an available Bot before opening History.",true);}
         if(bot.optBoolean("viewerMetadataInvalid"))throw new GrokCore.Failure("Grok returned unsupported conversation ownership. Refresh Bots.",true);
-        JSONObject state=auth.state();
         String session=bot.optString("viewerSessionId","");
         if(!bot.has("viewerIsOwner")||bot.optBoolean("viewerIsOwner",true))session="";
         else if(session.isEmpty())throw new GrokCore.Failure("This Bot's conversation is not available on the watch.",true);
@@ -488,12 +492,24 @@ final class BotAccount {
             .put("agentId",id).put("sessionId",session).put("authorKey",state.optString("author_key")).put("viewerIsOwner",bot.optBoolean("viewerIsOwner",true));
     }
     void verifyHistoryBinding(JSONObject binding,boolean requireSelected) throws Exception {
-        bound();JSONObject state=auth.state();
+        JSONObject root=core.store.read(),state=auth.state();verify(root,state);
         if(!state.optString("account_key").equals(binding.optString("accountKey"))
             ||!state.optString("auth_generation").equals(binding.optString("authGeneration"))
             ||binding.optString("agentId").isEmpty())throw new GrokCore.Failure("Grok account changed. Reopen History.",true);
-        if(requireSelected){JSONObject current=historyBinding();if(!current.optString("agentId").equals(binding.optString("agentId"))||!current.optString("sessionId").equals(binding.optString("sessionId")))
-            throw new GrokCore.Failure("Grok conversation changed. Reopen History.",true);}
+        if(requireSelected){
+            JSONObject bot=root.optJSONObject("bot");
+            if(bot==null||!bot.has("viewerIsOwner")){
+                JSONObject current=historyBinding();
+                if(!current.optString("agentId").equals(binding.optString("agentId"))||!current.optString("sessionId").equals(binding.optString("sessionId")))
+                    throw new GrokCore.Failure("Grok conversation changed. Reopen History.",true);
+                return;
+            }
+            if(bot.optBoolean("viewerMetadataInvalid"))throw new GrokCore.Failure("Grok returned unsupported conversation ownership. Refresh Bots.",true);
+            String session=bot.optBoolean("viewerIsOwner",true)?"":bot.optString("viewerSessionId","");
+            if(!bot.optBoolean("viewerIsOwner",true)&&session.isEmpty())throw new GrokCore.Failure("This Bot's conversation is not available on the watch.",true);
+            if(!bot.optString("id").equals(binding.optString("agentId"))||!session.equals(binding.optString("sessionId")))
+                throw new GrokCore.Failure("Grok conversation changed. Reopen History.",true);
+        }
     }
     /** Narrow original gateway shapes, used by history and its live contract probe only. */
     Object historyGateway(String method,JSONObject body,JSONObject binding) throws Exception {
