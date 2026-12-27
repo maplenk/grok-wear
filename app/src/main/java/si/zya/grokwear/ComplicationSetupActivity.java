@@ -33,7 +33,7 @@ public final class ComplicationSetupActivity extends Activity {
         if(instance<0){finish();return;}
         Look.load(this,false);
         int side=Math.min(getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Look.BACKGROUND);scroll.setVerticalScrollBarEnabled(true);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(true);
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setGravity(Gravity.CENTER_HORIZONTAL);
         int inset=Math.round(side*.12f);list.setPadding(inset,Math.round(side*.14f),inset,Math.round(side*.2f));
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));setContentView(scroll);

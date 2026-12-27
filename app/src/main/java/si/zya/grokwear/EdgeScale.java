@@ -23,21 +23,27 @@ final class EdgeScale {
         float t=1-edge/ZONE;t=t*t*(3-2*t);return 1-(1-MIN)*t;
     }
 
+    private static final int[] LOC=new int[2];
+
     static void apply(ScrollView scroll,LinearLayout body){
         if(body==null||scroll.getHeight()==0)return;
         if(!scroll.getResources().getConfiguration().isScreenRound())return;
-        int[] at=new int[2];scroll.getLocationOnScreen(at);
+        scroll.getLocationOnScreen(LOC);
         float screen=scroll.getRootView().getHeight();if(screen<=0)return;
-        each(body,at[1]-scroll.getScrollY(),screen);
+        each(body,LOC[1]-scroll.getScrollY(),screen);
     }
+    static boolean rowVisible(float top,float bottom,float screen){return bottom>0&&top<screen;}
     private static void each(ViewGroup group,int originY,float screen){
         for(int i=0;i<group.getChildCount();i++){View row=group.getChildAt(i);
             if("hero".equals(row.getTag())||row.getVisibility()!=View.VISIBLE)continue;
-            if(row instanceof LinearLayout&&("list".equals(row.getTag())||"chat".equals(row.getTag()))){each((ViewGroup)row,originY+row.getTop(),screen);continue;}
-            if(row.getHeight()==0)continue;
-            float centre=originY+row.getTop()+row.getHeight()/2f;
+            int h=row.getHeight();
+            if(h==0)continue;
+            int top=originY+row.getTop();
+            if(!rowVisible(top,top+h,screen))continue;
+            if(row instanceof LinearLayout&&("list".equals(row.getTag())||"chat".equals(row.getTag()))){each((ViewGroup)row,top,screen);continue;}
+            float centre=top+h/2f;
             float s=scale(centre/screen);
-            if(Math.abs(row.getScaleX()-s)>.002f){row.setPivotX(row.getWidth()/2f);row.setPivotY(row.getHeight()/2f);row.setScaleX(s);row.setScaleY(s);}
+            if(Math.abs(row.getScaleX()-s)>.002f){row.setPivotX(row.getWidth()/2f);row.setPivotY(h/2f);row.setScaleX(s);row.setScaleY(s);}
         }
     }
     // The bottom action's pill, in dp: its height, its gap above the screen's edge, and the room kept clear at its corners.

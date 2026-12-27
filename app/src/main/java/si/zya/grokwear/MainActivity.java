@@ -407,7 +407,8 @@ public class MainActivity extends Activity {
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
         for(BotAvatarView face:avatars)face.running(false);avatars.clear();botRows.clear();primaryHero=null;orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;transcriptPlaceholder=false;callStatus=null;callLabel=null;main.removeCallbacks(callClock);
         dropScreenListeners();
-        palette();root=new FrameLayout(this);root.setBackgroundColor(Look.BACKGROUND);setContentView(root);
+        // Window background in AppTheme is already #000000; omitting a second opaque fill on root avoids 1x full-screen overdraw.
+        palette();root=new FrameLayout(this);setContentView(root);
         ScrollView scroll=new ScrollView(this);currentScroll=scroll;scroll.setFocusable(true);scroll.setFocusableInTouchMode(true);scroll.requestFocus();scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-1,-1);sp.topMargin=dp(isCall()?(preview?27:19):30);// Pages scroll all the way to the round edge; the gap a hard bottom margin left becomes padding inside the page.
         int edgeRoom=isCall()?0:dp(screen.equals("bots")?9:screen.equals("done")?12:30);sp.bottomMargin=isCall()?dp(side*.12f+50):0;root.addView(scroll,sp);
@@ -465,37 +466,60 @@ public class MainActivity extends Activity {
         final ScrollView scroll=currentScroll;
         TimeArc time=new TimeArc();time.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(time,new FrameLayout.LayoutParams(-1,dp(30),Gravity.TOP));
         ScrollArc arc=new ScrollArc(scroll);arc.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);root.addView(arc,new FrameLayout.LayoutParams(-1,-1));
-        Runnable update=()->{time.setAlpha(Math.max(0,1-scroll.getScrollY()/(float)dp(24)));arc.invalidate();if(transform)EdgeScale.apply(scroll,body0(scroll));};
+        final float fadeSpan=dp(24);
+        final int[] lastState={-1,-1,-1};
+        Runnable update=()->{
+            int sy=scroll.getScrollY(),sh=scroll.getHeight(),ch=scroll.getChildCount()>0?scroll.getChildAt(0).getHeight():0;
+            if(sy==lastState[0]&&sh==lastState[1]&&ch==lastState[2])return;
+            lastState[0]=sy;lastState[1]=sh;lastState[2]=ch;
+            float a=Math.max(0,1-sy/fadeSpan);if(time.getAlpha()!=a)time.setAlpha(a);
+            if(ch>sh+dp(2))arc.invalidate();
+            if(transform)EdgeScale.apply(scroll,body0(scroll));
+        };
         onScroll(scroll,update::run);
         onLayout(scroll,update::run);
     }
     private static LinearLayout body0(ScrollView scroll){return scroll.getChildCount()>0&&scroll.getChildAt(0) instanceof LinearLayout?(LinearLayout)scroll.getChildAt(0):null;}
     /** The time along the top of the round screen, as Wear OS's TimeText draws it; straight on a square screen. */
     private final class TimeArc extends View {
-        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path path=new android.graphics.Path();
-        private final Runnable minute=new Runnable(){public void run(){invalidate();postDelayed(this,60000-System.currentTimeMillis()%60000);}};
-        TimeArc(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);}
-        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(minute);}
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path=new android.graphics.Path();
+        private final android.graphics.RectF oval=new android.graphics.RectF();
+        private final float ascent,insetPx;private final boolean round;
+        private java.text.SimpleDateFormat fmt;private boolean fmt24;private long shownMinute=-1;private String shownTime="";
+        private final Runnable minute=new Runnable(){public void run(){refreshTime();invalidate();scheduleNext();}};
+        TimeArc(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+            ascent=paint.getFontMetrics().ascent;insetPx=dp(6);round=getResources().getConfiguration().isScreenRound();refreshTime();}
+        private void refreshTime(){
+            long nowMs=System.currentTimeMillis(),min=nowMs/60000;boolean is24=android.text.format.DateFormat.is24HourFormat(getContext());
+            if(fmt==null||is24!=fmt24){fmt24=is24;fmt=new java.text.SimpleDateFormat(is24?"H:mm":"h:mm",java.util.Locale.getDefault());shownMinute=-1;}
+            if(min!=shownMinute){shownMinute=min;shownTime=fmt.format(new java.util.Date(nowMs));}
+        }
+        private void scheduleNext(){removeCallbacks(minute);if(getWindowVisibility()==VISIBLE&&isAttachedToWindow())postDelayed(minute,60000-System.currentTimeMillis()%60000);}
+        @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);
+            if(round&&w>0){float r=w/2f-insetPx+ascent;oval.set(w/2f-r,w/2f-r,w/2f+r,w/2f+r);path.reset();path.addArc(oval,180,180);}}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();refreshTime();scheduleNext();}
         @Override protected void onDetachedFromWindow(){removeCallbacks(minute);super.onDetachedFromWindow();}
+        @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE){refreshTime();invalidate();scheduleNext();}else removeCallbacks(minute);}
         @Override protected void onDraw(android.graphics.Canvas canvas){
-            String now=new java.text.SimpleDateFormat(android.text.format.DateFormat.is24HourFormat(getContext())?"H:mm":"h:mm",java.util.Locale.getDefault()).format(new java.util.Date());
-            float w=getWidth();android.graphics.Paint.FontMetrics m=paint.getFontMetrics();
-            if(!getResources().getConfiguration().isScreenRound()){canvas.drawText(now,w/2,dp(6)-m.ascent,paint);return;}
-            // Text sits on a circle inset from the bezel, its letters reading along the top.
-            float r=w/2-dp(6)+m.ascent;path.reset();path.addArc(new android.graphics.RectF(w/2-r,w/2-r,w/2+r,w/2+r),180,180);
-            canvas.drawTextOnPath(now,path,0,0,paint);
+            if(!round){canvas.drawText(shownTime,getWidth()/2f,insetPx-ascent,paint);return;}
+            canvas.drawTextOnPath(shownTime,path,0,0,paint);
         }
     }
     /** Wear OS's curved scroll indicator beside the crown: a short track with the visible part of the page lit. */
     private final class ScrollArc extends View {
         private final ScrollView scroll;private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        ScrollArc(ScrollView scroll){super(MainActivity.this);this.scroll=scroll;paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setStrokeWidth(dp(4));}
+        private final android.graphics.RectF ring=new android.graphics.RectF();private final float insetPx,minOverflowPx;private final boolean round;
+        ScrollArc(ScrollView scroll){super(MainActivity.this);this.scroll=scroll;paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);paint.setStrokeWidth(dp(4));
+            insetPx=dp(5);minOverflowPx=dp(2);round=getResources().getConfiguration().isScreenRound();}
+        @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);
+            if(round&&w>0){float r=w/2f-insetPx;ring.set(w/2f-r,h/2f-r,w/2f+r,h/2f+r);}}
         @Override protected void onDraw(android.graphics.Canvas canvas){
-            if(scroll.getChildCount()==0)return;int content=scroll.getChildAt(0).getHeight(),view=scroll.getHeight();if(content<=view+dp(2))return;
+            if(scroll.getChildCount()==0)return;int content=scroll.getChildAt(0).getHeight(),view=scroll.getHeight();if(content<=view+minOverflowPx)return;
             float visible=Math.max(.18f,Math.min(1,view/(float)content)),at=Math.min(1,Math.max(0,scroll.getScrollY()/(float)(content-view)));
             float w=getWidth(),h=getHeight();
-            if(!getResources().getConfiguration().isScreenRound()){float top=h*.3f,len=h*.4f;paint.setColor(Look.alpha(WHITE,.25f));canvas.drawLine(w-dp(5),top,w-dp(5),top+len,paint);paint.setColor(WHITE);float t=top+(len-len*visible)*at;canvas.drawLine(w-dp(5),t,w-dp(5),t+len*visible,paint);return;}
-            float r=w/2-dp(5),sweep=36;android.graphics.RectF ring=new android.graphics.RectF(w/2-r,h/2-r,w/2+r,h/2+r);
+            if(!round){float top=h*.3f,len=h*.4f;paint.setColor(Look.alpha(WHITE,.25f));canvas.drawLine(w-insetPx,top,w-insetPx,top+len,paint);paint.setColor(WHITE);float t=top+(len-len*visible)*at;canvas.drawLine(w-insetPx,t,w-insetPx,t+len*visible,paint);return;}
+            float sweep=36;
             paint.setColor(Look.alpha(WHITE,.25f));canvas.drawArc(ring,-sweep/2,sweep,false,paint);
             float thumb=sweep*visible;paint.setColor(WHITE);canvas.drawArc(ring,-sweep/2+(sweep-thumb)*at,thumb,false,paint);
         }
@@ -524,8 +548,12 @@ public class MainActivity extends Activity {
     /** A message the app's core wrote, in the watch's language (CoreText). */
     private String say(String message){return CoreText.show(this,message);}
     private Button button(String value,Runnable action){Button b=new Button(this);b.setText(value);b.setTextSize(getResources().getConfiguration().fontScale>1.2f?13:Look.LABEL_M);b.setTextColor(WHITE);b.setTypeface(font(500));b.setAllCaps(false);b.setIncludeFontPadding(false);b.setHorizontallyScrolling(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(14),dp(6),dp(14),dp(6));b.setBackground(ripple(shape(GLASS,26)));b.setStateListAnimator(null);b.setElevation(0);b.setContentDescription(value);b.setOnClickListener(v->{navigation++;action.run();});return b;}
-    private Button action(String value,Runnable action){Button b=button(value,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(4);body.addView(b,p);
-        Integer icon=actionIcon(value);if(icon!=null)iconize(b,icon,Look.primary);return b;}
+    private Button action(String value,Runnable action){return action(value,0,action);}
+    /** A Material action with its icon at the start, in the accent colour, and the label beside it. */
+    private Button action(String value,int icon,Runnable action){
+        Button b=button(value,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(4);body.addView(b,p);
+        Integer resolved=icon!=0?icon:actionIcon(value);if(resolved!=null)iconize(b,resolved,Look.primary);return b;
+    }
     /**
      * The app's own actions get Material icons by name, so every list of buttons reads the same way. A label is
      * matched as the watch's language words it.
@@ -543,8 +571,6 @@ public class MainActivity extends Activity {
         java.util.Map.entry(R.string.action_details,R.drawable.ic_m_info),java.util.Map.entry(R.string.ready_load_older,R.drawable.ic_m_history),
         java.util.Map.entry(R.string.report_use_email,R.drawable.ic_m_mail),java.util.Map.entry(R.string.report_use_issue,R.drawable.ic_m_phone),
         java.util.Map.entry(R.string.recent_title,R.drawable.ic_m_chat),java.util.Map.entry(R.string.action_message,R.drawable.ic_m_edit));
-    /** A Material action with its icon at the start, in the accent colour, and the label beside it. */
-    private Button action(String value,int icon,Runnable action){Button b=action(value,action);iconize(b,icon,Look.primary);return b;}
     private void iconize(Button b,int icon,int tint){
         android.graphics.drawable.Drawable d=getDrawable(icon).mutate();d.setTint(tint);d.setBounds(0,0,dp(22),dp(22));
         b.setCompoundDrawablesRelative(d,null,null,null);b.setCompoundDrawablePadding(dp(10));b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);oneLine(b,true);
@@ -901,32 +927,33 @@ public class MainActivity extends Activity {
     }
     /** Material Symbols "keep" and "keep_off" shapes, drawn on a 24-unit grid. */
     private final class PinGlyph extends android.graphics.drawable.Drawable {
-        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final int color,size;private final boolean filled,off;
-        PinGlyph(int color,int size,boolean filled,boolean off){this.color=color;this.size=size;this.filled=filled;this.off=off;}
+        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path head=new android.graphics.Path();private final int color,size;private final boolean filled,off;
+        PinGlyph(int color,int size,boolean filled,boolean off){this.color=color;this.size=size;this.filled=filled;this.off=off;head.moveTo(9,3);head.lineTo(15,3);head.lineTo(14,9);head.lineTo(17,12);head.lineTo(7,12);head.lineTo(10,9);head.close();}
         @Override public int getIntrinsicWidth(){return dp(size);}@Override public int getIntrinsicHeight(){return dp(size);}
         @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();canvas.save();canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);
             p.setColor(color);p.setStrokeWidth(2);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-            android.graphics.Path head=new android.graphics.Path();head.moveTo(9,3);head.lineTo(15,3);head.lineTo(14,9);head.lineTo(17,12);head.lineTo(7,12);head.lineTo(10,9);head.close();
             p.setStyle(filled?android.graphics.Paint.Style.FILL_AND_STROKE:android.graphics.Paint.Style.STROKE);canvas.drawPath(head,p);
             p.setStyle(android.graphics.Paint.Style.STROKE);canvas.drawLine(12,12,12,21,p);if(off)canvas.drawLine(4,4,20,20,p);canvas.restore();}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     /** Edit pencil, stroked in the text colour. */
     private final class PencilGlyph extends android.graphics.drawable.Drawable {
-        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path pen=new android.graphics.Path();
+        PencilGlyph(){pen.moveTo(4,20);pen.lineTo(4.5f,16);pen.lineTo(16,4.5f);pen.lineTo(19.5f,8);pen.lineTo(8,19.5f);pen.close();}
         @Override public int getIntrinsicWidth(){return dp(16);}@Override public int getIntrinsicHeight(){return dp(16);}
         @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();canvas.save();canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);
             p.setColor(WHITE);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(2);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-            android.graphics.Path pen=new android.graphics.Path();pen.moveTo(4,20);pen.lineTo(4.5f,16);pen.lineTo(16,4.5f);pen.lineTo(19.5f,8);pen.lineTo(8,19.5f);pen.close();canvas.drawPath(pen,p);canvas.drawLine(13.5f,7,17,10.5f,p);canvas.restore();}
+            canvas.drawPath(pen,p);canvas.drawLine(13.5f,7,17,10.5f,p);canvas.restore();}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     /** Paper-plane send arrow, filled black for the white Send pill. */
     private final class SendGlyph extends android.graphics.drawable.Drawable {
-        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path plane=new android.graphics.Path();
+        SendGlyph(){plane.moveTo(3,20.5f);plane.lineTo(21.5f,12);plane.lineTo(3,3.5f);plane.lineTo(3,10);plane.lineTo(15,12);plane.lineTo(3,14);plane.close();}
         @Override public int getIntrinsicWidth(){return dp(18);}@Override public int getIntrinsicHeight(){return dp(18);}
         @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();canvas.save();canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);if(rtl())canvas.scale(-1,1,12,12);
             p.setColor(Look.onPrimary);p.setStyle(android.graphics.Paint.Style.FILL);
-            android.graphics.Path plane=new android.graphics.Path();plane.moveTo(3,20.5f);plane.lineTo(21.5f,12);plane.lineTo(3,3.5f);plane.lineTo(3,10);plane.lineTo(15,12);plane.lineTo(3,14);plane.close();canvas.drawPath(plane,p);canvas.restore();}
+            canvas.drawPath(plane,p);canvas.restore();}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     private final class AlertGlyph extends android.graphics.drawable.Drawable {
@@ -1676,22 +1703,25 @@ public class MainActivity extends Activity {
     private void placeRound(View view,float[] at){FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(FaceStage.BUTTON),dp(FaceStage.BUTTON),Gravity.TOP|Gravity.LEFT);p.leftMargin=dp(at[0]-FaceStage.BUTTON/2);p.topMargin=dp(at[1]-FaceStage.BUTTON/2);callStage.addView(view,p);}
     /** The call's status along the bottom of the round screen, between the controls, reading left to right. */
     private final class CallLabel extends View {
-        private final android.text.TextPaint paint=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path path=new android.graphics.Path();private final android.graphics.RectF oval=new android.graphics.RectF();private String value="";
-        CallLabel(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
-        void show(String text){if(text.equals(value))return;value=text;setContentDescription(getString(R.string.call_status_description,text));invalidate();}
+        private final android.text.TextPaint paint=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path path=new android.graphics.Path();private final android.graphics.RectF oval=new android.graphics.RectF();
+        private final float descent,insetPx,density;private float roomPx;private String value="",shown="";
+        CallLabel(){super(MainActivity.this);paint.setTypeface(font(500));density=getResources().getDisplayMetrics().density;paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);descent=paint.getFontMetrics().descent;insetPx=dp(7);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);}
+        void show(String text){if(text.equals(value))return;value=text;setContentDescription(getString(R.string.call_status_description,text));rebuildShown();invalidate();}
+        private void rebuildShown(){shown=roomPx>0?android.text.TextUtils.ellipsize(value,paint,roomPx,android.text.TextUtils.TruncateAt.END).toString():value;}
+        @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);
+            if(w<=0)return;float c=w/2f,r=c-insetPx-descent;oval.set(c-r,c-r,c+r,c+r);path.reset();path.addArc(oval,180,-180);
+            roomPx=FaceStage.labelRoom(side/2f,r/density)*density;rebuildShown();}
         @Override protected void onDraw(android.graphics.Canvas canvas){
-            float c=getWidth()/2f,density=getResources().getDisplayMetrics().density;android.graphics.Paint.FontMetrics m=paint.getFontMetrics();
-            // The baseline runs left to right along the bottom, so the letters stand upright with descenders clear of the bezel.
-            float r=c-dp(7)-m.descent;oval.set(c-r,c-r,c+r,c+r);path.reset();path.addArc(oval,180,-180);
-            CharSequence shown=android.text.TextUtils.ellipsize(value,paint,FaceStage.labelRoom(side/2f,r/density)*density,android.text.TextUtils.TruncateAt.END);
-            canvas.drawTextOnPath(shown.toString(),path,0,0,paint);
+            if(shown.isEmpty())return;
+            canvas.drawTextOnPath(shown,path,0,0,paint);
         }
     }
     private void placeCall(View view,float at,int height){FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(side*.76f),dp(height),Gravity.TOP|Gravity.CENTER_HORIZONTAL);p.topMargin=dp(side*at-height/2f);callStage.addView(view,p);}
+    private static final float[] VOICE_BARS={6,12,16,10,5};
     private final class VoiceGlyph extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         @Override public int getIntrinsicWidth(){return dp(20);}@Override public int getIntrinsicHeight(){return dp(20);}
-        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();canvas.save();canvas.translate(b.left,b.top);canvas.scale(b.width()/20f,b.height()/20f);p.setColor(Look.onPrimary);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeWidth(2.2f);float[] lengths={6,12,16,10,5};for(int i=0;i<5;i++)canvas.drawLine(3+i*3.5f,10-lengths[i]/2,3+i*3.5f,10+lengths[i]/2,p);canvas.restore();}
+        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();canvas.save();canvas.translate(b.left,b.top);canvas.scale(b.width()/20f,b.height()/20f);p.setColor(Look.onPrimary);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeWidth(2.2f);for(int i=0;i<5;i++)canvas.drawLine(3+i*3.5f,10-VOICE_BARS[i]/2,3+i*3.5f,10+VOICE_BARS[i]/2,p);canvas.restore();}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     /** The call's mic toggle: Material's mic, mic-off while muted, or play while the call is paused. */
@@ -2227,10 +2257,10 @@ public class MainActivity extends Activity {
     }
     /** Material 3's switch: a filled track with a large thumb when on, an outlined track with a small one when off. */
     private final class SwitchGlyph extends android.graphics.drawable.Drawable {
-        private final boolean on;private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final boolean on;private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.RectF track=new android.graphics.RectF();
         SwitchGlyph(boolean on){this.on=on;}
-        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();float h=b.height(),w=b.width(),r=h/2,stroke=dp(2);
-            android.graphics.RectF track=new android.graphics.RectF(b.left+stroke/2,b.top+stroke/2,b.right-stroke/2,b.bottom-stroke/2);
+        @Override public void draw(android.graphics.Canvas canvas){android.graphics.Rect b=getBounds();float h=b.height(),r=h/2,stroke=dp(2);
+            track.set(b.left+stroke/2,b.top+stroke/2,b.right-stroke/2,b.bottom-stroke/2);
             if(on){p.setStyle(android.graphics.Paint.Style.FILL);p.setColor(Look.primary);canvas.drawRoundRect(track,r,r,p);p.setColor(Look.onPrimary);canvas.drawCircle(rtl()?b.left+r:b.right-r,b.top+r,r-dp(4),p);}
             else{p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(stroke);p.setColor(Look.outline);canvas.drawRoundRect(track,r,r,p);p.setStyle(android.graphics.Paint.Style.FILL);canvas.drawCircle(rtl()?b.right-r:b.left+r,b.top+r,r-dp(6),p);}}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}@Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}@Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
