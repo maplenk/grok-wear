@@ -41,13 +41,19 @@ final class GrokVault implements GrokCore.Store {
     }
     private JSONObject readFile(AtomicFile source) throws Exception {
         if(!source.getBaseFile().exists()&&!new File(source.getBaseFile()+".bak").exists())return new JSONObject();
+        try{
+            byte[] clear=decrypt(source);
+            try{return new JSONObject(new String(clear,StandardCharsets.UTF_8));}finally{Arrays.fill(clear,(byte)0);}
+        }catch(Exception e){throw new GrokCore.Failure("Grok storage is unreadable. Unlink Grok before linking again.",true);}
+    }
+    /** The authenticated plaintext; the caller clears it. */
+    private byte[] decrypt(AtomicFile source) throws Exception {
         try(InputStream in=source.openRead()) {
             byte[] encoded=readBounded(in,2*1024*1024);
             if(encoded.length<29)throw new IOException();
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Arrays.copyOf(encoded,12)));c.updateAAD(AAD);
-            byte[] clear=c.doFinal(encoded,12,encoded.length-12);
-            try{return new JSONObject(new String(clear,StandardCharsets.UTF_8));}finally{Arrays.fill(clear,(byte)0);}
-        }catch(Exception e){throw new GrokCore.Failure("Grok storage is unreadable. Unlink Grok before linking again.",true);}
+            return c.doFinal(encoded,12,encoded.length-12);
+        }
     }
     public synchronized void write(JSONObject value) throws Exception {
         synchronized(LOCK){
@@ -65,7 +71,9 @@ final class GrokVault implements GrokCore.Store {
                 syncDirectory(dir);if(dir.equals(root))break;
             }
             FileVersion verifiedVersion=version();
-            if(!readFile(file).toString().equals(serialized))throw new IOException();
+            // Byte for byte, so a store of up to 1.9 MB isn't parsed and written out again on every save.
+            byte[] saved=decrypt(file);
+            try{if(!Arrays.equals(saved,clear))throw new IOException();}finally{Arrays.fill(saved,(byte)0);}
             // The old copy remains recoverable until the new file and its directory links verify.
             legacy.delete();
             if(legacy.getBaseFile().exists()||new File(legacy.getBaseFile()+".bak").exists()

@@ -263,7 +263,12 @@ final class HistoryCoordinator {
         JSONObject out=root.optJSONObject("outbox");if(out==null)return;
         while(true){int count=0;String oldest=null;long earliest=Long.MAX_VALUE;Iterator<String> keys=out.keys();while(keys.hasNext()){String key=keys.next();JSONObject item=out.getJSONObject(key);if(!item.optString("state").equals("confirmed"))continue;count++;long ended=item.getJSONObject("record").optLong("endedAtMs");if(ended<earliest){earliest=ended;oldest=key;}}if(count<=8||oldest==null)return;out.remove(oldest);}
     }
-    private void write(JSONObject root)throws Exception {pruneConfirmed(root);while(root.toString().getBytes(StandardCharsets.UTF_8).length>MAX_STORE&&root.optJSONObject("pages")!=null&&root.getJSONObject("pages").length()>0){Iterator<String> keys=root.getJSONObject("pages").keys();root.getJSONObject("pages").remove(keys.next());}if(root.toString().getBytes(StandardCharsets.UTF_8).length>MAX_STORE)throw fail("Watch history storage is full. Existing unsynced calls were kept.");store.write(root);}
+    private void write(JSONObject root)throws Exception {
+        pruneConfirmed(root);JSONObject pages=root.optJSONObject("pages");int size=size(root);
+        while(size>MAX_STORE&&pages!=null&&pages.length()>0){pages.remove(pages.keys().next());size=size(root);}
+        if(size>MAX_STORE)throw fail("Watch history storage is full. Existing unsynced calls were kept.");store.write(root);
+    }
+    private static int size(JSONObject root){return root.toString().getBytes(StandardCharsets.UTF_8).length;}
     private static int pending(JSONObject root,JSONObject binding){JSONObject out=root.optJSONObject("outbox");if(out==null)return 0;int count=0;Iterator<String> keys=out.keys();while(keys.hasNext()){JSONObject e=out.optJSONObject(keys.next());if(e!=null&&!e.optString("state").equals("confirmed")){JSONObject owner=e.optJSONObject("binding");if(owner!=null&&same(owner,binding)&&owner.optString("agentId").equals(binding.optString("agentId"))&&owner.optString("sessionId").equals(binding.optString("sessionId")))count++;}}return count;}
     private static JSONObject status(JSONObject root,String call,String state,JSONObject binding)throws Exception{return new JSONObject().put("callId",call).put("syncStatus",state).put("pendingCount",pending(root,binding));}
     private static void validateBinding(JSONObject b)throws Exception {required(b,"accountKey",128);required(b,"authGeneration",128);required(b,"agentId",512);Object session=b.opt("sessionId");if(session!=null&&(!(session instanceof String)||((String)session).length()>512||((String)session).contains("\n")))throw fail("Unsupported conversation binding.");}
