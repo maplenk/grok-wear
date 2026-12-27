@@ -2361,6 +2361,12 @@ public class MainActivity extends Activity {
         if(explicit)refreshShown=true;
         if(!botsCached||hadError||explicit)renderBotListPreservingScroll();
         final int request=++botRequest;activeRosterRequest=request;final String expected=botsAccountBinding;
+        preferencesWorker.execute(()->{try{
+            if(!expected.equals(accountIdentity(account.authState())))return;
+            JSONObject prefs=account.botPreferences();
+            if(!expected.equals(accountIdentity(account.authState())))return;
+            main.post(()->applyBotPreferences(request,expected,prefs));
+        }catch(Exception optionalUnavailable){}});
         rosterWorker.execute(()->{try{
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
             JSONArray found=account.bots();long fetchedAt=account.rosterFetchedAtMs();
@@ -2374,12 +2380,6 @@ public class MainActivity extends Activity {
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
             // bots() saves the full sanitized roster before this UI callback, even if navigation changed.
             main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;applyBotRefresh(request,expected,found);if(currentBotRefresh(request,expected))botsFetchedAtMs=fetchedAt;});
-            preferencesWorker.execute(()->{try{
-                if(!expected.equals(accountIdentity(account.authState())))return;
-                JSONObject prefs=account.botPreferences();
-                if(!expected.equals(accountIdentity(account.authState())))return;
-                main.post(()->applyBotPreferences(request,expected,prefs));
-            }catch(Exception optionalUnavailable){}});
         }catch(Exception failure){ProblemReport.note(getApplicationContext(),"Bot list",failure,"after "+ProblemReport.seconds(android.os.SystemClock.elapsedRealtime()-elapsed)+" · "+ProblemReport.network(getApplicationContext()));String why=ProblemReport.offline(failure)?"offline":ProblemReport.code(failure);
             GrokCore.Failure refused=failure instanceof GrokCore.Failure?(GrokCore.Failure)failure:null;
             main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;
@@ -2400,8 +2400,9 @@ public class MainActivity extends Activity {
     private boolean refreshShown;
     private void applyBotPreferences(int request,String expected,JSONObject prefs){
         if(!currentBotRefresh(request,expected))return;
-        boolean changed=!botPreferences.toString().equals(prefs.toString())||!preferencesKnown;botPreferences=prefs;preferencesKnown=true;if(changed)GrokTileService.refresh(this);
-        if(changed)renderBotListPreservingScroll();
+        boolean changed=!SameJson.same(botPreferences,prefs);boolean wasKnown=preferencesKnown;
+        botPreferences=prefs;preferencesKnown=true;if(changed)GrokTileService.refresh(this);
+        if(changed||(!wasKnown&&!prefs.has("mainAgentId")))renderBotListPreservingScroll();
     }
     /** why: a status or error type, shown so a screenshot of a stuck list says what failed. */
     private void applyBotRefreshFailure(int request,String expected,String why){
