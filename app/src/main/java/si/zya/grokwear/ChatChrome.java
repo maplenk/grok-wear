@@ -20,14 +20,20 @@ import android.widget.TextView;
 final class ChatChrome {
     private ChatChrome(){}
     /** Bottom padding reserved on the chat ScrollView so the last message clears the dock and scrim. */
-    static final int BOTTOM_ROOM_DP=94;
+    static final int BOTTOM_ROOM_DP=88;
     /** Height of the transparent-to-black bottom scrim behind the paired dock. */
-    static final int SCRIM_HEIGHT_DP=94;
+    static final int SCRIM_HEIGHT_DP=84;
     /** Horizontal half-spacing between the paired dock button centres (48 dp squares fit on 192/227/240 dp). */
     static final float DOCK_OFFSET_DP=29f;
     /** Bottom inset of the paired dock on round screens (dp). */
     static final float DOCK_INSET_ROUND_DP=17f;
     static final float DOCK_INSET_SQUARE_DP=10f;
+
+    /** Clear at the top, black from the buttons' upper edge (solid, a share of the height) down, so no words show around them. */
+    static GradientDrawable edgeFade(float solid){
+        GradientDrawable fade=new GradientDrawable();fade.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        fade.setColors(new int[]{0x00000000,0xf0000000,0xff000000,0xff000000},new float[]{0f,solid,solid+.2f,1f});return fade;
+    }
 
     /** Adds the compact Bot header (face beside Bot-tinted name, optional pin row, and 48 dp Bots/Settings pills). */
     static void addHeader(
@@ -159,9 +165,7 @@ final class ChatChrome {
     ){
         float d=context.getResources().getDisplayMetrics().density;
         View scrim=new View(context);
-        // Black from the buttons' upper edge down, so no words show around or through them.
-        GradientDrawable fade=new GradientDrawable();fade.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-        fade.setColors(new int[]{0x00000000,0xf0000000,0xff000000,0xff000000},new float[]{0f,.32f,.5f,1f});scrim.setBackground(fade);
+        scrim.setBackground(edgeFade(.24f));
         scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(scrim,new FrameLayout.LayoutParams(-1,Math.round(SCRIM_HEIGHT_DP*d),Gravity.BOTTOM));
 
