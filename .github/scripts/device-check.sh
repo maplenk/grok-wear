@@ -13,7 +13,8 @@ mkdir -p "$out"
 
 screens=(
   welcome alerts_setup button_setup
-  bots home_primary home_pinned home_overflow home_sections bot_actions bot_details
+  bots home_page home_main home_drag home_long_name home_empty bot_list
+  home_primary home_pinned home_overflow home_sections bot_actions bot_details
   ready ready_long ready_question reader compose_review compose_edit
   listening thinking speaking muted paused last_minute call_transcript ended done dropped
   settings microphone signout_confirm report update
