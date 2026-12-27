@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
     private boolean callStream;private int volumeControlStream=AudioManager.USE_DEFAULT_STREAM_TYPE;
     private Button qrCancel;
     // The call screen, updated in place while the call lasts, and its captions, kept across screen rebuilds.
-    private CallStageView callView;private CallVolumeArc volumeArc;private final CaptionLog captionLog=new CaptionLog();private String captionPhase="";private long captionCrownAt;
+    private CallStageView callView;private CallVolumeArc volumeArc;private final CaptionLog captionLog=new CaptionLog();private String captionPhase="";private boolean cancelledCall;private long captionCrownAt;
     private String captionLine="",renderedScreen="";private boolean bottomAction;
     private final Runnable callClock=new Runnable(){public void run(){if(visible&&isCall()){updateCallText();main.postDelayed(this,1000);}}};
     private String loginAttempt="";
@@ -2130,7 +2130,7 @@ public class MainActivity extends Activity {
         else action(getString(R.string.action_back),()->goHome());}
     private void task(){label("Async tasks · Subagent",12,SECONDARY);title(getString(R.string.task_title));label(preview?"Demo task · a calendar change needs review":getString(R.string.task_unavailable),14,SECONDARY);
         if(preview)action("Review request",()->setPreviewScreen("approval"));action(getString(R.string.recent_title),()->{screen="recent";render();});action(getString(R.string.action_back),()->goHome());}
-    private void talk(){if(botSelectionPending)return;if(historyStaging()){render();return;}if(!preview&&VoiceService.snapshot().active){renderVoice();return;}captionLog.clear();captionPhase="";micTicked=false;if(preview){demo();return;}
+    private void talk(){if(botSelectionPending)return;if(historyStaging()){render();return;}if(!preview&&VoiceService.snapshot().active){renderVoice();return;}captionLog.clear();captionPhase="";cancelledCall=false;micTicked=false;if(preview){demo();return;}
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             clearPendingTalk();pendingTalkIdentity=currentConversationIdentity();pendingTalkAt=android.os.SystemClock.elapsedRealtime();pendingTalkNavigation=navigation;awaitingMicrophonePermission=true;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},17);return;
@@ -2165,7 +2165,9 @@ public class MainActivity extends Activity {
         else{clearPendingTalk();safeError=getString(R.string.talk_mic_needed);screen="ready";render();}
     }
     private void toggleMute(){if(preview){previewEpoch++;simulated=false;if(screen.equals("paused")){screen="listening";previewMuted=false;}else{previewMuted=!previewMuted;screen=previewMuted?"muted":"listening";}stepPreview();}else VoiceService.toggleMute(this);}
-    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";previewCalled=true;screen="ended";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);screen=live?"ended":"ready";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
+    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";previewCalled=!screen.equals("connecting");screen=previewCalled?"ended":"bots";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);
+        // Hanging up while still calling goes straight back to Home, with no after-call screen.
+        cancelledCall=!live;screen=live?"ended":"bots";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
     private void demo(){int mine=++previewEpoch;simulated=true;previewMuted=false;previewCallStartMs=0;screen="connecting";caption="";captionLog.clear();callView=null;render();String[] states={"listening","thinking","speaking","listening","thinking","speaking","listening","thinking","speaking","speaking","ended"};for(int i=0;i<states.length;i++){final int turn=i;main.postDelayed(()->{if(!visible||!preview||mine!=previewEpoch)return;screen=states[turn];if(screen.equals("ended"))previewCalled=true;if(previewCallStartMs==0&&screen.equals("listening"))previewCallStartMs=android.os.SystemClock.elapsedRealtime();caption=turn==states.length-2?"Goodbye, talk soon.":screen.equals("thinking")?"What is next on my calendar?":screen.equals("speaking")?"Your next meeting is at ten.":"";speaker=screen.equals("thinking")?"You":botName;stepPreview();},1300L+i*1400L);}}  // Listening at 1.3 s: the measured warm Talk to Listening, not faster.
     private void recover(){if(preview){setPreviewScreen("ready");}else{safeError="";accountLink="";GrokAuthCore.releaseHold();loadAccount();}}
     /** Needs attention: what Grok said, where to fix it on the phone, and a way to start over. */
@@ -2208,6 +2210,8 @@ public class MainActivity extends Activity {
         },"grok-sign-in-again").start();
     }
     private void renderVoice(){if(preview)return;VoiceService.Snapshot s=VoiceService.snapshot();String previous=screen;
+        // A cancelled call still winding down must not bring the call screen back.
+        if(cancelledCall){if(!s.active){cancelledCall=false;captionLog.clear();}return;}
         if(s.active){if(!micTicked&&!s.state.equals("Connecting")&&!s.state.equals("Ending")){micTicked=true;root.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);}botName=s.botName.isEmpty()?botName:s.botName;caption=s.caption;captionLine=s.captionLine;speaker=s.speaker;screen=s.muted?"muted":s.state.toLowerCase(java.util.Locale.ROOT);if(!isCall())screen="connecting";}
         else{safeError=s.error;screen="Call dropped".equals(s.state)?"dropped":s.error.isEmpty()?(AfterCall.shows(isCallScreen(previous),s.elapsedMs)||previous.equals("ended")?"ended":"ready"):"error";if(screen.equals("ended")&&!previous.equals("ended"))endedAtElapsed=android.os.SystemClock.elapsedRealtime();caption="";captionLine="";captionLog.clear();captionPhase="";}
         if(isCall()&&isCallScreen(previous)&&orb!=null){

@@ -17,8 +17,9 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * The whole call screen, made once per call and updated in place: the Bot's one face moves between calling, connected
- * and captions, and mute, hang up and audio never move. Sizes come from RoundStage.
+ * The whole call screen, made once per call and updated in place, after the Apple Watch app. Home's Call button slides
+ * to the centre and becomes Hang up, which never moves again; mute and audio join it once connected. The Bot's one
+ * face moves between calling, connected and captions. Sizes come from RoundStage.
  */
 @android.annotation.SuppressLint("ViewConstructor")
 final class CallStageView extends FrameLayout {
@@ -27,12 +28,18 @@ final class CallStageView extends FrameLayout {
     static final class State{
         String bot="",status="";boolean connecting,muted,paused,speaking,captions,visible=true;float level;List<CaptionLog.Line> lines;
     }
+    /**
+     * Where the face and Hang up last stood, centre and diameter in dp from the screen's left and top, for the screen
+     * after the call to cross-fade from.
+     */
+    static final class Frame{float faceX,faceY,face,hangX,hangY,hang;boolean captions;}
+    static final Frame lastFrame=new Frame();
     /** The shipped outlines fill 92 of the 100-unit artwork. */
     private static final float ART=.92f,BOX=1.4f,CALLING=.82f;
-    private static final long MOVE_MS=250;
+    private static final long MOVE_MS=250,ENTER_MS=300;
     private final float density,side,faceSize;private final boolean rtl;
     private final Rings rings;private final BotAvatarView face;private final View faceTap;private final TextView name,status;
-    private final CaptionPane captions;private final StageButton mute,hang,audio,latest;
+    private final CaptionPane captions;private final StageButton calling,mute,hang,audio,latest;
     private boolean first=true,captionsShown;private int muteLook=-1;private float[] from;
 
     /** from is where the face was on the last screen (see faceOn), so it travels from there; null to start in place. */
@@ -51,6 +58,9 @@ final class CallStageView extends FrameLayout {
         captions=new CaptionPane(context,RoundStage.captionSp(side),px(width));at(captions,(top+bottom)/2,width,bottom-top);captions.setVisibility(INVISIBLE);captions.setAlpha(0);
         float visual=RoundStage.sideVisual(side),sideX=RoundStage.callSideX(side),sideY=RoundStage.callSideY(side),end=RoundStage.hangUp(side);
         mute=new StageButton(context,visual,RoundStage.TOUCH);mute.setOnClickListener(v->{tick(v);actions.mute();});mute.place(this,sideX,sideY);
+        // Home's Call button, seen only while it slides over and turns into Hang up.
+        calling=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,22);calling.place(this,side/2,RoundStage.hangUpY(side));
+        calling.setVisibility(GONE);calling.setClickable(false);calling.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         hang=new StageButton(context,end,end).fill(Look.HANG_UP).icon(R.drawable.ic_m_call_end,end*.5f);
         // No haptic here: ending the call gives its own, and one action vibrates once.
         hang.setContentDescription(context.getString(R.string.call_hang_up));hang.setOnClickListener(v->actions.hangUp());hang.place(this,side/2,RoundStage.hangUpY(side));
@@ -120,7 +130,9 @@ final class CallStageView extends FrameLayout {
         // Name and status. The status goes under the face if it fits there, else it takes the name's line.
         float gap=6,header=words?RoundStage.captionFace(side)+gap:0;
         float nameRoom=RoundStage.width(side,RoundStage.callNameY(side)-10,RoundStage.callNameY(side)+10,6)-header;
-        float underRoom=side-2*RoundStage.callSideX(side)-RoundStage.sideVisual(side)-6;
+        // While calling the line stands where Home had the name, with no side buttons to squeeze it.
+        float underY=s.connecting?RoundStage.homeNameY(side):RoundStage.statusY(side);
+        float underRoom=s.connecting?RoundStage.width(side,underY-9,underY+9,6):side-2*RoundStage.callSideX(side)-RoundStage.sideVisual(side)-6;
         CallStatus.Place place=null;
         if(!s.status.isEmpty()){
             float normal=measure(status,s.status,13),small=measure(status,s.status,11);
@@ -131,13 +143,14 @@ final class CallStageView extends FrameLayout {
         boolean onName=place==CallStatus.Place.NAME;
         if(!android.text.TextUtils.equals(name.getText(),s.bot)){name.setText(s.bot);name.setContentDescription(context.getString(R.string.ready_current_bot,s.bot));
             faceTap.setContentDescription(context.getString(R.string.call_interrupt,s.bot));}
-        if(!android.text.TextUtils.equals(status.getText(),s.status)){status.setText(s.status);status.setContentDescription(s.status.isEmpty()?null:context.getString(R.string.call_status_description,s.status));}
+        // The last words stay while the line fades out.
+        if(place!=null&&!android.text.TextUtils.equals(status.getText(),s.status)){status.setText(s.status);status.setContentDescription(context.getString(R.string.call_status_description,s.status));}
         width(name,px(nameRoom));width(status,px(onName?nameRoom:underRoom));
         boolean named=!s.connecting&&!onName;
-        fade(name,named,animate);fade(status,place!=null,animate&&!s.connecting);
+        fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);fade(audio,!s.connecting,animate);
         float headerShift=px(header/2)*(rtl?-1:1);
         move(name,headerShift,0,1,animate);
-        move(status,onName?headerShift:0,onName?0:px(RoundStage.statusY(side)-RoundStage.callNameY(side)),1,animate);
+        if(place!=null)move(status,onName?headerShift:0,onName?0:px(underY-RoundStage.callNameY(side)),1,animate);
 
         // The face: into the rings while calling, up beside the header's text once the Bot speaks.
         float scale=s.connecting?CALLING:1,x=0,y=0;
@@ -148,8 +161,9 @@ final class CallStageView extends FrameLayout {
         if(from!=null&&ValueAnimator.areAnimatorsEnabled()){
             float s0=from[2]/faceSize,x0=px(from[0]-side/2),y0=px(from[1]-RoundStage.callFaceY(side));
             face.setScaleX(s0);face.setScaleY(s0);face.setTranslationX(x0);face.setTranslationY(y0);
-            for(View v:words?new View[]{mute,hang,audio}:new View[]{rings,mute,hang,audio}){v.setAlpha(0);v.animate().alpha(1).setDuration(MOVE_MS);}
-            move(face,x,y,scale,true);
+            move(face,x,y,scale,true,ENTER_MS);
+            if(s.connecting)enterCalling();
+            else for(View v:words?new View[]{mute,hang,audio}:new View[]{rings,mute,hang,audio})appear(v);
         }else move(face,x,y,scale,animate);
         from=null;
         float tapX=words?x:0,tapY=words?px(RoundStage.TOUCH/2-RoundStage.callFaceY(side)):0;
@@ -166,6 +180,21 @@ final class CallStageView extends FrameLayout {
             mute.setContentDescription(context.getString(look==2?R.string.call_resume:look==1?R.string.call_unmute:R.string.call_mute));
             mute.setStateDescription(context.getString(look==2?R.string.call_paused_state:look==1?R.string.call_muted_state:R.string.call_mic_on_state));}
         first=false;
+        lastFrame.captions=words;lastFrame.faceX=side/2+x/density;lastFrame.faceY=RoundStage.callFaceY(side)+y/density;lastFrame.face=faceSize*scale;
+        lastFrame.hangX=side/2;lastFrame.hangY=RoundStage.hangUpY(side);lastFrame.hang=RoundStage.hangUp(side);
+    }
+    private void appear(View view){view.setAlpha(0);view.animate().alpha(1).setDuration(ENTER_MS);}
+    /** The start of a call: Home's Call button slides over as Hang up, the rings spread from the face, "Calling…" fades in. */
+    private void enterCalling(){
+        float end=RoundStage.hangUp(side),visual=RoundStage.sideVisual(side),dx=px(RoundStage.homeBottomX(side)-side/2)*(rtl?-1:1),dy=px(RoundStage.homeBottomY(side)-RoundStage.hangUpY(side));
+        calling.setVisibility(VISIBLE);calling.setTranslationX(dx);calling.setTranslationY(dy);
+        calling.animate().translationX(0).translationY(0).scaleX(end/visual).scaleY(end/visual).rotation(135).alpha(0).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator()).withEndAction(()->calling.setVisibility(GONE));
+        hang.setTranslationX(dx);hang.setTranslationY(dy);hang.setScaleX(visual/end);hang.setScaleY(visual/end);hang.setRotation(-135);hang.setAlpha(0);
+        hang.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).rotation(0).alpha(1).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator());
+        float edge=faceSize*CALLING/RoundStage.innerRing(side);
+        rings.setPivotX(px(side)/2f);rings.setPivotY(px(RoundStage.callFaceY(side)));rings.setScaleX(edge);rings.setScaleY(edge);rings.setAlpha(0);
+        rings.animate().scaleX(1).scaleY(1).alpha(1).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator());
+        if(status.getVisibility()==VISIBLE)appear(status);
     }
     private float sp(float value){return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,value,getResources().getDisplayMetrics());}
     private float measure(TextView view,String text,float size){Paint paint=new Paint(view.getPaint());paint.setTextSize(sp(size));return paint.measureText(text);}
@@ -179,9 +208,10 @@ final class CallStageView extends FrameLayout {
     /** setMaxWidth lays out again even when nothing changed, and snapshots arrive many times a second. */
     private static void width(TextView view,int max){if(view.getMaxWidth()!=max)view.setMaxWidth(max);}
     /** Ease out from wherever the view is now, so a new state takes over mid-move. Unchanged targets are left alone. */
-    private static void move(View view,float x,float y,float scale,boolean animate){
+    private static void move(View view,float x,float y,float scale,boolean animate){move(view,x,y,scale,animate,MOVE_MS);}
+    private static void move(View view,float x,float y,float scale,boolean animate,long duration){
         float[] to={x,y,scale},was=(float[])view.getTag(R.id.call_target);if(java.util.Arrays.equals(to,was))return;view.setTag(R.id.call_target,to);
-        if(animate)view.animate().translationX(x).translationY(y).scaleX(scale).scaleY(scale).setDuration(MOVE_MS).setInterpolator(new DecelerateInterpolator());
+        if(animate)view.animate().translationX(x).translationY(y).scaleX(scale).scaleY(scale).setDuration(duration).setInterpolator(new DecelerateInterpolator());
         else{view.setTranslationX(x);view.setTranslationY(y);view.setScaleX(scale);view.setScaleY(scale);}
     }
     /** Two thin rings round the face. They swell a little with the sound, redrawn only when a new level arrives. */
