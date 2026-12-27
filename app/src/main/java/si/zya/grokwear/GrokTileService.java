@@ -96,22 +96,22 @@ public final class GrokTileService extends TileService {
         LayoutElementBuilders.Column.Builder column=new LayoutElementBuilders.Column.Builder().setWidth(DimensionBuilders.expand());
         List<LayoutElementBuilders.LayoutElement> chips=new ArrayList<>();
         if(!picked.optBoolean("signedIn"))
-            chips.add(new Text.Builder(context,"Sign in on the watch app").setTypography(Typography.TYPOGRAPHY_BODY1).setColor(argb(SECONDARY)).setMaxLines(2).build());
+            chips.add(new Text.Builder(context,context.getString(R.string.tile_signed_out)).setTypography(Typography.TYPOGRAPHY_BODY1).setColor(argb(SECONDARY)).setMaxLines(2).build());
         else{
-            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent("Talk").setSecondaryLabelContent(main.getString("name"))
-                .setIconContent(MIC).setChipColors(primary).setContentDescription("Talk to "+main.getString("name")).setWidth(DimensionBuilders.expand()).build());
+            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent(context.getString(R.string.action_talk)).setSecondaryLabelContent(main.getString("name"))
+                .setIconContent(MIC).setChipColors(primary).setContentDescription(context.getString(R.string.bot_talk_description,main.getString("name"))).setWidth(DimensionBuilders.expand()).build());
             // Pinned Bots share one row of small chips: two full chips don't fit above All Bots on a round screen.
             if(pinned.length()>0){LayoutElementBuilders.Row.Builder row=new LayoutElementBuilders.Row.Builder();int cap=pinned.length()>1?PINNED_SHORT:NAME_MAX;
                 for(int i=0;i<pinned.length();i++){JSONObject b=pinned.getJSONObject(i);if(i>0)row.addContent(new LayoutElementBuilders.Spacer.Builder().setWidth(DimensionBuilders.dp(4)).build());
                     row.addContent(new CompactChip.Builder(context,shorten(b.getString("name"),cap),open(context,"bot:"+b.getString("id"),b.getString("id")),device).setChipColors(secondary).build());}
                 chips.add(row.build());}
-            if(chips.isEmpty())chips.add(new Text.Builder(context,"Pick a Primary Bot or pin Bots in the app").setTypography(Typography.TYPOGRAPHY_BODY2).setColor(argb(SECONDARY)).setMaxLines(3).build());
+            if(chips.isEmpty())chips.add(new Text.Builder(context,context.getString(R.string.tile_empty)).setTypography(Typography.TYPOGRAPHY_BODY2).setColor(argb(SECONDARY)).setMaxLines(3).build());
         }
         for(int i=0;i<chips.size();i++){if(i>0)column.addContent(new LayoutElementBuilders.Spacer.Builder().setHeight(DimensionBuilders.dp(6)).build());column.addContent(chips.get(i));}
         return new PrimaryLayout.Builder(device).setResponsiveContentInsetEnabled(true)
             .setPrimaryLabelTextContent(new Text.Builder(context,"Grok Wear").setTypography(Typography.TYPOGRAPHY_CAPTION1).setColor(argb(SECONDARY)).build())
             .setContent(column.build())
-            .setPrimaryChipContent(new CompactChip.Builder(context,picked.optBoolean("signedIn")?"All Bots":"Open",open(context,"list",null),device).setChipColors(secondary).build())
+            .setPrimaryChipContent(new CompactChip.Builder(context,picked.optBoolean("signedIn")?context.getString(R.string.tile_all_bots):context.getString(R.string.tile_open),open(context,"list",null),device).setChipColors(secondary).build())
             .build();
     }
     /** Opens the app: on its Bot list, a Bot's page (bot), or a call with the Primary Bot (talk). */

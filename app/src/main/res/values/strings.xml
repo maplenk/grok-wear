@@ -4,6 +4,7 @@
     <!-- The main call button, beside the voice glyph -->
     <string name="action_talk">Talk</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
     <string name="action_try_again">Try again</string>
     <string name="action_report_problem">Report a problem</string>
     <!-- Read by TalkBack for a switch row -->
@@ -78,7 +79,23 @@
     <string name="state_sending">Sending…</string>
     <string name="state_sent">Sent</string>
 
+    <!-- The answers to a request for your OK, with approval_deny -->
+    <string name="action_call">Call</string>
+    <string name="approval_needed">Approval needed</string>
+
     <!-- Review before sending a message -->
+    <!-- %1$s: Bot name -->
+    <string name="compose_hint">Message %1$s</string>
+    <string name="compose_edit">Edit message</string>
+    <!-- One tap answers offered above the keyboard; sent to the Bot as they are here -->
+    <string-array name="quick_replies">
+        <item>Yes</item>
+        <item>No</item>
+        <item>Thanks!</item>
+        <item>Tell me more</item>
+        <item>Remind me later</item>
+        <item>What’s new?</item>
+    </string-array>
     <!-- %1$s: Bot name -->
     <string name="compose_send_to">Send to %1$s?</string>
     <!-- %1$s: who asked, e.g. a caller's name -->
@@ -94,6 +111,8 @@
     <string name="outgoing_unconfirmed">Not confirmed · Tap to try again</string>
     <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
     <string name="outgoing_description">You: %1$s. %2$s</string>
+    <!-- %1$s: "This Bot is out of usage…"; %2$s: when it resets, e.g. "Resets today at 9:00 AM" -->
+    <string name="usage_with_reset">%1$s %2$s.</string>
     <string name="usage_owner_out">This Bot\'s owner is out of usage.</string>
 
     <!-- A phone call the Bot is on -->
@@ -118,6 +137,9 @@
     <string name="question_dismiss_description">Dismiss question</string>
     <string name="question_choose_all">Choose all that apply</string>
     <string name="question_answer_in_chat">Or answer in the chat below</string>
+
+    <!-- %1$s: Bot name. The Bot asks to run something on your phone -->
+    <string name="phone_tool_title">%1$s wants to use your phone</string>
 
     <!-- Approvals and tasks, not yet supported on the watch -->
     <string name="approval_title">Needs your approval</string>
@@ -188,6 +210,66 @@
     <!-- "Try again" is the button action_try_again on the screen this returns to -->
     <string name="access_text">Your phone opens Grok’s page for this. Then come back and tap Try again.</string>
 
+    <!-- On a call -->
+    <string name="action_start_voice_chat">Start voice chat</string>
+    <string name="call_calling">Calling…</string>
+    <string name="call_loading_chat">Loading chat…</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+    <string name="call_ending">Ending…</string>
+    <!-- %1$s: the rest of the status, such as 1:42 -->
+    <string name="call_muted">Muted · %1$s</string>
+    <string name="call_paused">Paused · %1$s</string>
+    <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->
+    <string name="call_minute_left">1 min left</string>
+    <string name="call_seconds_left">%1$ds left</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_resume">Resume</string>
+    <string name="call_hang_up">Hang up</string>
+    <string name="call_mic_muted">Microphone muted</string>
+    <!-- TalkBack: the mute button's state -->
+    <string name="call_paused_state">Call paused. Tap to resume</string>
+    <string name="call_muted_state">Microphone muted. Bot audio stays on</string>
+    <string name="call_mic_on_state">Microphone on</string>
+    <!-- TalkBack; %1$s: the call's status, such as Connecting… -->
+    <string name="call_status_description">Voice chat status: %1$s</string>
+    <!-- TalkBack; %1$d of %2$d steps -->
+    <string name="call_volume_description">Voice volume %1$d of %2$d</string>
+    <string name="call_no_transcript">No speech transcribed yet</string>
+    <!-- Title of the full-screen caption when the speaker isn't known -->
+    <string name="call_caption">Caption</string>
+    <!-- Who said a line, before what they said -->
+    <string name="speaker_you">You</string>
+    <string name="talk_unlock_first">Tap Talk while your watch is unlocked.</string>
+    <string name="talk_mic_needed">Microphone permission is needed. Enable it in watch settings, then tap Talk.</string>
+
+    <!-- Notifications, and their channels in the watch's settings -->
+    <string name="channel_voice">Voice chat</string>
+    <string name="channel_replies">Bot replies</string>
+    <string name="channel_waiting">Waiting for replies</string>
+    <string name="notice_voice_return">Voice chat · Tap to return</string>
+    <string name="notice_voice_muted">Voice chat · muted</string>
+    <string name="notice_voice_connecting">Connecting to your Bot</string>
+    <string name="notice_waiting">Waiting for a reply</string>
+    <string name="notice_reply">Reply</string>
+    <!-- %1$s: Bot name, or bot_your_bot_inline -->
+    <string name="notice_reply_to">Reply to %1$s</string>
+    <!-- What the lock screen shows in place of the text -->
+    <string name="notice_new_reply">New reply</string>
+    <string name="notice_new">New notice</string>
+    <!-- A reply whose text the watch doesn't have -->
+    <string name="notice_new_message">New message</string>
+    <string name="notice_needs_ok">Needs your OK</string>
+    <string name="notice_answer_in_chat">Answer in the chat</string>
+
+    <!-- The Tile and the watch-face complication -->
+    <string name="tile_signed_out">Sign in on the watch app</string>
+    <string name="tile_empty">Pick a Primary Bot or pin Bots in the app</string>
+    <string name="tile_all_bots">All Bots</string>
+    <string name="tile_open">Open</string>
+    <string name="complication_open">Open Grok Wear</string>
+
     <!-- After a call -->
     <string name="after_call_ended">Call ended</string>
     <!-- %1$s: how long the call ran, such as 1:42 -->
@@ -232,6 +314,13 @@
     <string name="history_loading">Loading history…</string>
     <string name="history_stale">Showing last loaded messages</string>
 
+    <string name="history_refresh_failed">Couldn’t refresh history.</string>
+    <string name="history_partial">Some voice messages couldn’t load.</string>
+    <string name="history_failed">Couldn’t load messages. They’ll refresh when you return.</string>
+    <!-- TalkBack: a chat message. %1$s: who wrote it; %2$s: what it says -->
+    <string name="message_read_description">%1$s: %2$s. Tap to read</string>
+    <string name="message_unavailable">Message unavailable</string>
+
     <!-- Report a problem -->
     <string name="report_qr_description">QR code for a new GitHub issue</string>
     <string name="report_text_email">Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.</string>
@@ -247,6 +336,9 @@
     <string name="report_send_logs_off_description">Send logs to the developer through Sentry, off. Off by default. Double-tap to turn on</string>
     <string name="report_send_logs_now">Send logs now</string>
     <string name="report_sending_logs">Sending logs…</string>
+    <!-- %1$s: why, as a full sentence. The code is the QR code above -->
+    <string name="report_logs_refused">%1$s The code above still works.</string>
+    <string name="report_logs_failed">Couldn’t send logs. The code above still works.</string>
     <string name="report_use_issue">Use a GitHub issue instead</string>
     <string name="report_use_email">Use email instead</string>
     <!-- Bot list details (diagnostics); times in the log are UTC -->
@@ -264,6 +356,12 @@
 
     <!-- A Bot's actions, from a long press in the Bot list; %1$s is the Bot's name -->
     <string name="bot_unnamed">Unnamed Bot</string>
+    <!-- In place of a name: on its own, then inside a sentence such as "Reply to %1$s" -->
+    <string name="bot_your_bot">Your Bot</string>
+    <string name="bot_your_bot_inline">your Bot</string>
+    <!-- Stand in for the Bot name in settings_assistant_button_on -->
+    <string name="bot_your_main">your main Bot</string>
+    <string name="bot_last_opened">the Bot you last opened, as you have no main Bot</string>
     <string name="bot_talk_description">Talk to %1$s</string>
     <string name="bot_show">Show in list</string>
     <string name="bot_hide">Hide from list</string>
@@ -288,6 +386,29 @@
     <string name="bots_switching">Switching Bot…</string>
     <!-- Heading of the folded section of Bots hidden on this watch -->
     <string name="bots_hidden">Hidden</string>
+    <!-- Heading for Bots in none of the desktop app's sections -->
+    <string name="bots_other">Other Bots</string>
+    <plurals name="bots_count">
+        <item quantity="one">%d Bot</item>
+        <item quantity="other">%d Bots</item>
+    </plurals>
+    <!-- TalkBack: a section of the list, folded or not -->
+    <string name="section_collapsed">Collapsed</string>
+    <string name="section_expanded">Expanded</string>
+    <!-- Under a Bot's name -->
+    <string name="bot_needs_you">Needs you</string>
+    <string name="bot_working">Working…</string>
+    <!-- TalkBack, after a Bot's or an option's name, with commas between -->
+    <string name="bot_spoken_needs_you">needs you</string>
+    <string name="bot_spoken_working">working</string>
+    <plurals name="bot_spoken_unread_count">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="bot_spoken_unread">unread</string>
+    <string name="bot_spoken_pinned">pinned</string>
+    <string name="bot_spoken_selected">selected</string>
+    <string name="bot_spoken_not_selected">not selected</string>
     <string name="bots_none">No Bots found</string>
     <string name="bots_loading">Loading Bots…</string>
     <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
