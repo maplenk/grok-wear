@@ -34,4 +34,13 @@ public class TilePickTest {
         assertEquals("University",GrokTileService.shorten("University",GrokTileService.PINNED_SHORT));
         assertEquals("Universiti…",GrokTileService.shorten("Universities X",GrokTileService.PINNED_SHORT));
     }
+
+    @Test public void hiddenBotsAreSkippedFromPinnedTileChips()throws Exception{
+        JSONObject r=roster("main","a","b","c");
+        r.getJSONArray("bots").getJSONObject(1).put("hiddenFromSidebar",true);
+        JSONArray pinned=GrokTileService.pick(r).getJSONArray("pinned");
+        assertEquals(2,pinned.length());
+        assertEquals("b",pinned.getJSONObject(0).getString("id"));
+        assertEquals("c",pinned.getJSONObject(1).getString("id"));
+    }
 }

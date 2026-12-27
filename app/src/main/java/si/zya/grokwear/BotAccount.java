@@ -201,6 +201,31 @@ final class BotAccount {
         }
         core.markRead(botId);
     }
+    /** Official SetGrokBotAgentClientState request body for hiding or showing a server Bot. */
+    static JSONObject hiddenClientStateBody(String botId,boolean hidden) throws Exception {
+        if(!BotEvents.key(botId))throw new GrokCore.Failure("Couldn't save. Try again",true);
+        return new JSONObject().put("agentId",botId).put("hiddenFromSidebar",hidden);
+    }
+    /** Confirmed hiddenFromSidebar value from a SetGrokBotAgentClientState reply ({state:{hiddenFromSidebar?}}). */
+    static boolean confirmedHidden(JSONObject reply,boolean requested){
+        JSONObject state=reply==null?null:reply.optJSONObject("state");
+        if(state==null)return requested;
+        Object raw=state.opt("hiddenFromSidebar");
+        if(raw instanceof Boolean)return (Boolean)raw;
+        return raw==null&&state.length()>0?false:requested;
+    }
+    /**
+     * Hides or shows a server Bot in the account through SetGrokBotAgentClientState, built like the official apps.
+     * Updates the saved list locally once confirmed; not connected to a button yet.
+     */
+    boolean setServerBotHidden(String botId,boolean hidden) throws Exception {
+        bound();
+        if(!serverRouted(botId))throw new GrokCore.Failure("Couldn't save. Try again",true);
+        JSONObject reply=serverCall("SetGrokBotAgentClientState",hiddenClientStateBody(botId,hidden));
+        boolean confirmed=confirmedHidden(reply,hidden);
+        core.saveHidden(botId,confirmed);
+        return confirmed;
+    }
     boolean serverRouted(String botId) throws Exception {return GrokCore.SERVER_HARNESS.equals(core.harnessOf(botId));}
     /**
      * Grok's server doesn't handle this Bot's request there (not admitted, a failed precondition or a method it
@@ -843,7 +868,7 @@ final class BotAccount {
         JSONObject base=index.byId.get(botId);if(base==null)return null;
         JSONObject row=SameJson.copy(base);
         if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
-            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
+            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage","hiddenFromSidebar"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
         return SERVER_STATES.over(row,System.currentTimeMillis());
     }
     /**

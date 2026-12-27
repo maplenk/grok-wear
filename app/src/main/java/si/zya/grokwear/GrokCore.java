@@ -95,7 +95,9 @@ final class GrokCore {
         JSONArray compact=new JSONArray();
         if(candidates!=null)for(int i=0;i<candidates.length();i++){
             JSONObject b=candidates.optJSONObject(i);if(b==null)continue;
-            compact.put(new JSONObject().put("id",b.optString("id")).put("name",b.optString("name")));
+            JSONObject entry=new JSONObject().put("id",b.optString("id")).put("name",b.optString("name"));
+            if(b.optBoolean("hiddenFromSidebar"))entry.put("hiddenFromSidebar",true);
+            compact.put(entry);
         }
         JSONObject prefs=saved.optJSONObject("bot_preferences");
         JSONObject compactPrefs=new JSONObject();
@@ -391,6 +393,9 @@ final class GrokCore {
         // Native entity metadata is optional: absence never implies read/idle status.
         for(String key:new String[]{"hasUnread","isRunning","isRunningTurn","isComposingMessage"})
             if(b.opt(key) instanceof Boolean)candidate.put(key,b.opt(key));
+        // Hidden in the account's sidebar: server rows send hiddenFromSidebar, gateway rows isHiddenFromSidebar.
+        Object hidden=b.opt("hiddenFromSidebar");if(!(hidden instanceof Boolean))hidden=b.opt("isHiddenFromSidebar");
+        candidate.put("hiddenFromSidebar",Boolean.TRUE.equals(hidden));
         for(String key:new String[]{"unreadCount","lastActivityAt","lastViewedAt"}) {
             Object value=b.opt(key);
             if(value instanceof Number){double n=((Number)value).doubleValue();
@@ -463,6 +468,16 @@ final class GrokCore {
         if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(botId.equals(row.optString("id"))){VoiceSettings.apply(row,confirmed);saveRoster(root,saved);break;}}
         JSONObject bot=root.optJSONObject("bot");
         if(bot!=null&&botId.equals(bot.optString("id"))){VoiceSettings.apply(bot,confirmed);store.write(root);}
+        }
+    }
+    /** Updates a saved Bot's hiddenFromSidebar flag locally once Grok confirmed the change. */
+    synchronized void saveHidden(String botId,boolean hidden)throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
+        JSONObject root=linked(),saved=rosterOf(root);JSONArray rows=saved.optJSONArray("candidates");boolean listed=false,selected=false;
+        if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&botId.equals(row.optString("id"))&&row.optBoolean("hiddenFromSidebar")!=hidden){row.put("hiddenFromSidebar",hidden);listed=true;}}
+        JSONObject bot=root.optJSONObject("bot");if(bot!=null&&botId.equals(bot.optString("id"))&&bot.optBoolean("hiddenFromSidebar")!=hidden){bot.put("hiddenFromSidebar",hidden);selected=true;}
+        if(listed)saveRoster(root,saved);
+        if(selected)store.write(root);
         }
     }
     private JSONObject rosterRoot(String account,String generation)throws Exception {
