@@ -156,7 +156,9 @@ public final class NativeVoiceSession {
     private final java.util.LinkedHashMap<String,JSONObject> spokenTurns=new java.util.LinkedHashMap<>();
     private String realtimeConversationId,assistantItem="",userItem="";
     private long connectedAtMs;
-    private int transcriptChars;
+    private int transcriptChars,droppedCallerLines;
+    /** The saved record's limits (HistoryCoordinator): about two hours of steady talk. */
+    static final int MAX_TURNS=1000,MAX_CHARS=120000,MAX_TURN_CHARS=8000;
     private final Set<String> currentReplyItems=new HashSet<>(),finalizedTurns=new HashSet<>();
     private boolean suppressReplyTranscript;
     /** A conservative omission: generated words not fully heard must not become shared memory. */
@@ -248,20 +250,26 @@ public final class NativeVoiceSession {
             if(who.equals("assistant")){if(suppressReplyTranscript)return;currentReplyItems.add(id);}
             JSONObject old=spokenTurns.get(id);if(delta&&old!=null)text=old.optString("text")+text;
             if(text.isBlank())return;int before=old==null?0:old.optString("text").length();
-            if((old==null&&spokenTurns.size()>=256)||text.length()>8000||transcriptChars-before+text.length()>64000)
-                throw new IllegalArgumentException("Transcript limit");
+            if(text.length()>MAX_TURN_CHARS)text=text.substring(0,MAX_TURN_CHARS);
             transcriptChars+=text.length()-before;
             if(event.optString("type").endsWith(".done")||event.optString("type").endsWith(".completed"))finalizedTurns.add(id);
             spokenTurns.put(id,new JSONObject().put("id",id).put("speaker",who).put("text",text)
                 .put("atMs",old==null?System.currentTimeMillis():old.getLong("atMs")));
+            // A very long call keeps its newest words; reaching a limit must never end it.
+            while(spokenTurns.size()>MAX_TURNS||transcriptChars>MAX_CHARS){
+                java.util.Map.Entry<String,JSONObject> oldest=spokenTurns.entrySet().iterator().next();if(oldest.getKey().equals(id))break;
+                String gone=oldest.getValue().optString("text");transcriptChars-=gone.length();
+                if(finalizedTurns.remove(oldest.getKey())&&"user".equals(oldest.getValue().optString("speaker"))&&!gone.trim().isEmpty())droppedCallerLines++;
+                spokenTurns.remove(oldest.getKey());
+            }
         }
     }
     private volatile long received,protocolErrors;
     private volatile String lastProtocolClass="none",lastProtocolCode="none";
     private String activeResponseId="";
     private boolean interruptedReply,cancelRequested;
-    private long callerTurn;
-    private final Set<String> interruptedItems=new HashSet<>();
+    private long callerTurn;private int turnTools;
+    private final java.util.LinkedHashSet<String> interruptedItems=new java.util.LinkedHashSet<>();
     /** Fixed diagnostic tokens and counters only; never server messages, IDs or transcripts. */
     // Content-free call counters for the call_stop log line: sizes, counts and protocol event names only.
     private volatile long pcmSent,speechStarts,audioOut,heard,toolCalls,toolsServed,toolsRefused,replyAudioBytes,replyTextChars;
@@ -270,7 +278,7 @@ public final class NativeVoiceSession {
     private void measure(byte[] pcm){for(int i=0;i+1<pcm.length;i+=2){int v=(short)((pcm[i]&0xff)|(pcm[i+1]<<8));int a=Math.abs(v);if(a>replyPeak)replyPeak=a;replySumSq+=(double)v*v;}}
     private volatile int tasksRelayed,relayedCallerLines;
     /** Caller lines already handed to the Bot as a task; the end-of-call handoff skips them. */
-    public int relayedCallerLines(){return relayedCallerLines;}
+    public int relayedCallerLines(){synchronized(historyGuard){return Math.max(0,relayedCallerLines-droppedCallerLines);}}
     /** Who spoke last on this call, as the official clients read it from the call record. */
     private String lastSpeaker(){String who="";for(JSONObject turn:spokenTurns.values())who=turn.optString("speaker");return who;}
     private int finalizedCallerLines(){synchronized(historyGuard){int n=0;for(java.util.Map.Entry<String,JSONObject> e:spokenTurns.entrySet())if(finalizedTurns.contains(e.getKey())&&"user".equals(e.getValue().optString("speaker"))&&!e.getValue().optString("text").trim().isEmpty())n++;return n;}}private volatile int seeded,toolsOffered,instructionChars;private volatile String toolNames="",seedShape="";
@@ -323,8 +331,8 @@ public final class NativeVoiceSession {
     private void interruptReply(){
         if(replyInFlight||listener.hasUnheardReplyAudio()){
             synchronized(historyGuard){
-                // Bounded by the same call-wide transcript item limit.
-                if(interruptedItems.size()+currentReplyItems.size()<=256)interruptedItems.addAll(currentReplyItems);
+                // Only the newest matter: late words come for the reply just interrupted.
+                interruptedItems.addAll(currentReplyItems);while(interruptedItems.size()>256)interruptedItems.remove(interruptedItems.iterator().next());
                 discardUnheardReply();
             }
         }
@@ -401,7 +409,6 @@ public final class NativeVoiceSession {
     public void start() {
         if(!started.compareAndSet(false,true)||terminal.get())return;startedNanos=System.nanoTime();
         startupDeadline=startupWatchdog.schedule(()->fail("Grok voice did not become ready in time."),startupTimeoutMillis,TimeUnit.MILLISECONDS);
-        worker.schedule(()->finish("Call preview reached its five-minute limit.",false),5,TimeUnit.MINUTES);
         execute(()->{
             if(botId.isEmpty()||botName.isEmpty()){fail("Choose a Grok Bot before starting voice.");return;}
             emit(()->listener.onState("Connecting · read-only voice preview"));
@@ -653,7 +660,7 @@ public final class NativeVoiceSession {
         if(ending)return;ending=true;muted=true;emit(()->listener.onState("finishing"));
         // Synthesis may deliver tens of seconds ahead of real-time playback. Do not cut
         // accepted PCM at an arbitrary wall-clock delay; the service acknowledges drain.
-        // The absolute five-minute call cap and explicit user hang-up still apply.
+        // VoiceService ends a goodbye that never finishes (CallStatus.forgotten), and hanging up still works.
         announceEndingIfReady();
     }
     private void announceEndingIfReady(){
@@ -710,7 +717,7 @@ public final class NativeVoiceSession {
                 JSONObject item=e.optJSONObject("item");if(item!=null&&pendingHistory.remove(item.optString("id","")))admitReady();break;
             case "input_audio_buffer.speech_started":
                 userItem="";callerSpoke=true;callerSpeaking=true;alreadySpoke=false;speechStarts++;
-                callerTurn++;toolReplyOwed=false;pendingLookups=0;interruptReply();
+                callerTurn++;turnTools=0;toolReplyOwed=false;pendingLookups=0;interruptReply();
                 // server_vad has already cancelled generation. Only stop local playback.
                 emit(()->listener.onSpeechStarted());break;
             case "input_audio_buffer.speech_stopped":callerSpeaking=false;speechStoppedNanos=System.nanoTime();emit(()->listener.onState("Thinking"));
@@ -797,7 +804,8 @@ public final class NativeVoiceSession {
         String id=e.optString("call_id",""),name=e.optString("name","");toolCalls++;
         if(id.isEmpty()){fail("Grok returned a tool call without an identifier.");return;}
         if(calls.contains(id))return; // One execution per function-call ID, including refusals.
-        if(calls.size()>=128){finish("Call preview reached its tool limit.",false);return;}
+        // A Bot stuck in a loop of lookups; the count starts again when the caller speaks.
+        if(++turnTools>128){finish("Call preview reached its tool limit.",false);return;}
         calls.add(id);
         if(!CALL_TOOLS.contains(name)||!offered.contains(name)) {
             toolResultWithReply(id,new JSONObject().put("error","This watch can't do that action."));return;
@@ -823,7 +831,7 @@ public final class NativeVoiceSession {
                     }
                     Object output=result.opt("output");toolsServed++;
                     // An accepted task owes the caller a receipt, and its caller lines must not be handed off again after the call.
-                    if("send_task".equals(name)&&output instanceof JSONObject&&"accepted".equals(((JSONObject)output).optString("relay"))){receiptOwed=true;tasksRelayed++;relayedCallerLines=finalizedCallerLines();}
+                    if("send_task".equals(name)&&output instanceof JSONObject&&"accepted".equals(((JSONObject)output).optString("relay"))){receiptOwed=true;tasksRelayed++;synchronized(historyGuard){relayedCallerLines=droppedCallerLines+finalizedCallerLines();}}
                     toolOutput(id,output==null?new JSONObject():output);
                     if(requestedTurn==callerTurn&&(!(output instanceof JSONObject)||!"silent".equals(((JSONObject)output).optString("plan","")))){toolReplyOwed=true;payToolReply();}
                     else settleIfQuiet();

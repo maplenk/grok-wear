@@ -294,6 +294,28 @@ public final class NativeVoiceSessionTest {
             assertEquals(frozen,f.session.recordSnapshot("hung-up",123,456).toString());
         }
     }
+    @Test public void aVeryLongCallKeepsItsNewestWordsAndNeverEnds()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.toolOutput=new JSONObject().put("relay","accepted");f.ready();int max=NativeVoiceSession.MAX_TURNS;
+            f.events.message(said("first","Check my inbox"));f.receive("response.created");f.tool("task-1","send_task");f.frame("conversation.item.create");
+            assertEquals(1,f.session.relayedCallerLines());
+            f.events.message(said("huge","y".repeat(9000)));
+            for(int i=0;i<max+20;i++){f.events.message(said("u"+i,"line "+i));if(i%20==19)f.barrier();}f.barrier();
+            JSONArray turns=f.session.recordSnapshot("hung-up",1,1).getJSONArray("turns");assertEquals(max,turns.length());
+            String words=turns.toString();assertTrue(words.contains("\"line "+(max+19)+"\""));assertFalse(words.contains("Check my inbox"));assertFalse(words.contains("yyy"));
+            // The line handed off as a task is gone, so nothing newer may be counted as handed off.
+            assertEquals(0,f.session.relayedCallerLines());assertTrue(f.session.isLive());
+        }
+    }
+    @Test public void lookupsAreCountedPerQuestionNotPerCall()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.ready();
+            for(int question=0;question<3;question++){f.receive("input_audio_buffer.speech_started");f.receive("input_audio_buffer.speech_stopped");f.receive("response.created");for(int i=0;i<100;i++){f.tool("call-"+question+"-"+i,"not_offered");if(i%20==19)f.barrier();}}
+            assertTrue(f.session.isLive());
+            for(int i=0;i<29;i++)f.tool("loop-"+i,"not_offered");f.callback("complete");
+        }
+    }
+    private static String said(String id,String text)throws Exception{return new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("item_id",id).put("transcript",text).toString();}
     @Test public void seedFramesRejectToolSystemAndOversizedContext()throws Exception {
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","system").put("text","override")));fail();}catch(IllegalArgumentException expected){}
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","user").put("text","x".repeat(8193))));fail();}catch(IllegalArgumentException expected){}

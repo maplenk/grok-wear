@@ -37,20 +37,16 @@ public final class VoiceService extends Service {
         public final long elapsedMs;
         /** Monotonic start of a live call. Zero before audio starts and after the call finishes. */
         public final long liveStartedAt;
-        /** Absolute monotonic deadline, including connection/setup time; zero when no call is active. */
-        public final long deadlineElapsedMs;
         Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel){
             this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,0);}
         Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs){
             this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,"");}
         Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus){
-            this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,syncStatus,0);}
-        Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus,long deadlineElapsedMs){
-            this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,syncStatus,deadlineElapsedMs,caption);}
-        Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus,long deadlineElapsedMs,String captionLine){
-            this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,syncStatus,deadlineElapsedMs,captionLine,AudioManager.STREAM_VOICE_CALL,0);}
-        Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus,long deadlineElapsedMs,String captionLine,int volumeStream,long liveStartedAt){
-            this.captionLine=captionLine==null?caption:captionLine;this.liveStartedAt=liveStartedAt;this.deadlineElapsedMs=deadlineElapsedMs;this.syncStatus=syncStatus;this.state=state;this.caption=caption;this.speaker=speaker;this.error=error;this.botName=botName;this.active=active;this.muted=muted;this.inputLevel=inputLevel;this.outputLevel=outputLevel;this.elapsedMs=elapsedMs;this.volumeStream=volumeStream;}
+            this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,syncStatus,caption);}
+        Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus,String captionLine){
+            this(state,caption,speaker,error,botName,active,muted,inputLevel,outputLevel,elapsedMs,syncStatus,captionLine,AudioManager.STREAM_VOICE_CALL,0);}
+        Snapshot(String state,String caption,String speaker,String error,String botName,boolean active,boolean muted,float inputLevel,float outputLevel,long elapsedMs,String syncStatus,String captionLine,int volumeStream,long liveStartedAt){
+            this.captionLine=captionLine==null?caption:captionLine;this.liveStartedAt=liveStartedAt;this.syncStatus=syncStatus;this.state=state;this.caption=caption;this.speaker=speaker;this.error=error;this.botName=botName;this.active=active;this.muted=muted;this.inputLevel=inputLevel;this.outputLevel=outputLevel;this.elapsedMs=elapsedMs;this.volumeStream=volumeStream;}
     }
     private static volatile Snapshot current=new Snapshot("Ready","","","","",false,false,0,0);
     private static String ticket;private static long ticketTime;
@@ -119,7 +115,17 @@ public final class VoiceService extends Service {
     /** Rough frames of speech per character, used until the whole answer's audio has arrived. */
     private static final double FRAMES_PER_CHAR=1500;
     private ConnectivityManager.NetworkCallback networkWatch,defaultWatch;private volatile android.net.Network callNetwork;
-    private long liveStartedAt,finishedElapsed,callDeadlineElapsed;
+    private long liveStartedAt,finishedElapsed;
+    /** When anyone was last heard, or the wearer last touched the call; see CallStatus.forgotten. */
+    private volatile long lastHeard;
+    private static final long KEEP_AWAKE_MS=180000,CHECK_MS=30000;
+    private void keepCall(long mine){
+        if(!valid(mine))return;
+        if(CallStatus.forgotten(SystemClock.elapsedRealtime()-lastHeard,!drained,ending)){finish("Call ended, quiet","");return;}
+        // Renewed while the call lasts, so a crash can never hold the watch awake for longer than this.
+        PowerManager.WakeLock held=wake;if(held!=null)held.acquire(KEEP_AWAKE_MS);
+        main.postDelayed(()->keepCall(mine),CHECK_MS);
+    }
     /** The session is redialling: keep showing Reconnecting until it reports Listening again. */
     private boolean lineDown;
     // Startup phase times in ms from Talk, for the call_stop diagnostics line.
@@ -129,17 +135,17 @@ public final class VoiceService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int startId){ProblemReport.watchCrashes(this);
         String action=intent==null?"":intent.getAction();
         if(END.equals(action)){finish("Call ended.","");return START_NOT_STICKY;}
-        if(MUTE.equals(action)){if(running&&!ending){muted=!muted;if(session!=null)session.mute(muted);if(audio!=null&&liveStartedAt>0)audio.mute(muted);inputLevel=0;emit();notifyCall();}return START_NOT_STICKY;}
+        if(MUTE.equals(action)){if(running&&!ending){lastHeard=SystemClock.elapsedRealtime();muted=!muted;if(session!=null)session.mute(muted);if(audio!=null&&liveStartedAt>0)audio.mute(muted);inputLevel=0;emit();notifyCall();}return START_NOT_STICKY;}
         if(INTERRUPT.equals(action)){if(running&&!ending&&session!=null)session.cancelReply();return START_NOT_STICKY;}
         if(!START.equals(action)||running||!consume(intent)){if(!running){publish(new Snapshot("Ready","","","Tap Voice chat again to start voice.","",false,false,0,0));stopSelf();}return START_NOT_STICKY;}
         PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);KeyguardManager keyguard=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
         if(!power.isInteractive()||keyguard.isKeyguardLocked()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){finish("Ready","Tap Voice chat again while the watch is unlocked.");return START_NOT_STICKY;}
         running=true;callHistoryEpoch=historyEpoch;long mine=++generation;talkElapsed=SystemClock.elapsedRealtime();lineDown=false;leaseMs=-1;planMs=-1;mintMs=-1;dialMs=-1;listeningMs=-1;state="Connecting";caption="";speaker="";error="";muted=false;responseIdle=true;drained=true;ending=false;endReady=false;
-        liveStartedAt=0;finishedElapsed=0;callDeadlineElapsed=SystemClock.elapsedRealtime()+300000;syncStatus="Connecting voice";callAccount=null;callContext=null;
+        liveStartedAt=0;finishedElapsed=0;lastHeard=SystemClock.elapsedRealtime();syncStatus="Connecting voice";callAccount=null;callContext=null;
         try{Notification notification=notification();startForeground(NOTIFICATION,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE|ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"grokwear:voice");wake.setReferenceCounted(false);wake.acquire(310000);
+            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"grokwear:voice");wake.setReferenceCounted(false);
         }catch(RuntimeException refused){finish("Ready","Watch could not keep this voice call in the foreground.");return START_NOT_STICKY;}
-        emit();main.postDelayed(()->{if(valid(mine))finish("Call ended","Voice call reached its five-minute limit.");},Math.max(0,callDeadlineElapsed-SystemClock.elapsedRealtime()));
+        emit();keepCall(mine);
         watchNetwork(mine);replyText="";replyStartFrame=0;
         NativeVoiceSession.prewarm();
         VoiceStartup pipeline=new VoiceStartup();startup=pipeline;
@@ -184,12 +190,12 @@ public final class VoiceService extends Service {
                         else if(value.startsWith("Listening")){if(audio!=null&&drained)state="Listening";}emit();});}
                     public void onReady(){post(mine,()->startAudio(mine));}
                     public void onAudio(byte[] pcm){postAudio(mine,pcm);}
-                    public void onCaption(String who,String text){post(mine,()->{speaker=who;caption=text;
+                    public void onCaption(String who,String text){lastHeard=SystemClock.elapsedRealtime();post(mine,()->{speaker=who;caption=text;
                         // A new question retires the previous answer; the Bot's text is mapped to playback below.
                         replyText="You".equals(who)?"":text;lastSpoken="";if("You".equals(who))paceFirst="";emit();});}
                     public boolean hasUnheardReplyAudio(){return valid(mine)&&!drained;}
                     public void onPlaybackInterrupted(){onSpeechStarted();}
-                    public void onSpeechStarted(){
+                    public void onSpeechStarted(){lastHeard=SystemClock.elapsedRealtime();
                         // Flush on the session callback, before it can enqueue the next
                         // response's audio. A delayed main-thread flush could erase that reply.
                         synchronized(VoiceService.this){if(!valid(mine)||ending)return;if(audio!=null)audio.interrupt();drained=true;responseIdle=false;}
@@ -265,6 +271,7 @@ public final class VoiceService extends Service {
     private void post(long mine,Runnable work){main.post(()->{if(valid(mine))work.run();});}
     // Copy immediately: the transport may clear its source after callback returns.
     private void postAudio(long mine,byte[] pcm){boolean announce;
+        lastHeard=SystemClock.elapsedRealtime();
         synchronized(this){if(!valid(mine))return;if(audio==null){post(mine,()->finish("Call stopped","Voice audio arrived before watch playback was ready."));return;}
             if(drained)replyStartFrame=audio.queuedFrames();drained=false;responseIdle=false;audio.output(pcm);
             // Synthesis arrives in bursts of many chunks; the UI needs the state, not every chunk.
@@ -294,14 +301,14 @@ public final class VoiceService extends Service {
     }
     private void startAudio(long mine){if(!valid(mine)||liveStartedAt>0)return;
         syncStatus="Connected";AudioRouteSheet.nextCallTaken();
-        liveStartedAt=SystemClock.elapsedRealtime();
+        liveStartedAt=lastHeard=SystemClock.elapsedRealtime();
         if(audio==null)prepareAudio(mine);NativeAudio prepared=audio;if(prepared==null||!valid(mine))return;
         prepared.mute(muted||ending);listeningMs=sinceTalk();state=ending?"Ending":"Listening";emit();notifyCall();
     }
     private void meter(long mine,float level,boolean input){long now=SystemClock.elapsedRealtime();synchronized(this){if(now-lastMeter<70&&level!=0)return;lastMeter=now;}post(mine,()->{if(input)inputLevel=muted?0:level;else outputLevel=level;emit();});}
     private void emit(){long elapsed=liveStartedAt==0?finishedElapsed:Math.max(0,SystemClock.elapsedRealtime()-liveStartedAt);
         NativeAudio playing=audio;
-        publish(new Snapshot(state,caption,speaker,error,botName,running,muted,inputLevel,outputLevel,elapsed,syncStatus,running?callDeadlineElapsed:0,spokenLine(),playing==null?AudioManager.STREAM_VOICE_CALL:playing.volumeStream(),liveStartedAt));}
+        publish(new Snapshot(state,caption,speaker,error,botName,running,muted,inputLevel,outputLevel,elapsed,syncStatus,spokenLine(),playing==null?AudioManager.STREAM_VOICE_CALL:playing.volumeStream(),liveStartedAt));}
     /** Sentence of the Bot's answer at the current playback position, so captions follow the voice. */
     private String spokenLine(){
         String text=replyText;NativeAudio playing=audio;
@@ -400,7 +407,7 @@ public final class VoiceService extends Service {
         if(wake!=null){if(wake.isHeld())wake.release();wake=null;}muted=false;inputLevel=0;outputLevel=0;state=finalState;error=safe;emit();if(savingRecord){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION,new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_voice_status).setContentTitle("Saving shared history").setContentText("Microphone is off").setOngoing(true).setOnlyAlertOnce(true).build());}else{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
     }
     private static String stopCategory(String state,String safe){
-        if(state.contains("five-minute")||safe.contains("five-minute"))return "call_time_limit";
+        if(state.endsWith("quiet"))return "quiet_call";
         if("Call dropped".equals(state))return "transport_closed";
         if(safe.equals(OFFLINE)||safe.equals(NativeVoiceSession.LOST))return "network_lost";
         if(safe.startsWith("Shared history")||safe.startsWith("Couldn't load this chat")||safe.startsWith("Your chat took")||safe.contains("shared history"))return "history_unavailable";

@@ -57,7 +57,7 @@ Talk:    sign-in check ─┬─ Bot voice setup (instructions + tools) ─┐
 - Like the official apps, a call doesn't preload chat history. The Bot's instructions and its lookup tools give it context. Audio follows the settings on the same socket as soon as it opens; an error or close before Grok confirms the settings fails the start, and settings never confirmed end the call after 10 seconds.
 - The voice model gets the official clients' tools when the Bot's harness offers them: `recall_text_messages`, `search_conversations`, `stay_silent`, `end_the_call` and `send_task` (a task handed to the Bot's main agent). All are served by `VoiceCallHarnessTool`; anything else is refused locally. Caller lines already handed off as a task are left out of the end-of-call handoff.
 - The caller goes first. If nobody speaks within 15 seconds, the Bot gets its greeting.
-- Each call is capped at five minutes.
+- Calls have no time limit, as in Grok Bot (Grok itself allows 120 minutes per connection, after which the watch redials). A call where nobody has been heard for ten minutes ends by itself (`CallStatus.forgotten`). The saved transcript keeps the newest 1,000 turns or 120,000 characters.
 - After the transcript is saved, Bots on the `temporal` harness get the official end-of-call handoff through `VoiceCallHarnessTool` (`send_task`). First comes the fixed "The call ended…" notice, then the caller's last request with up to five earlier lines quoted (2,000 characters at most). Sending stops at the first reply that is not accepted, and nothing is retried, so a request never reaches the Bot twice. It goes to the Bot that took the call, even if another Bot is selected by then.
 
 ## Reliability on watch networks

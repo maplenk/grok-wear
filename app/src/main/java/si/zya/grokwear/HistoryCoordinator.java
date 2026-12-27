@@ -21,7 +21,7 @@ final class HistoryCoordinator {
     }
     private static final Object LOCK=new Object();
     private static final Set<String> INFLIGHT=new HashSet<>();
-    private static final int MAX_STORE=1500*1024,MAX_CALL=128*1024,MAX_TEXT=8192;
+    private static final int MAX_STORE=1500*1024,MAX_CALL=640*1024,MAX_TEXT=8192;
     /** How old a saved page may be and still seed a call when the network cannot refresh it. */
     static final long SAVED_CONTEXT_MS=15*60_000L;
     private final Store store,outboxStore;private final Transport transport;private final Guard guard;private final Clock clock;
@@ -211,7 +211,7 @@ final class HistoryCoordinator {
                 JSONObject summary=e.optJSONObject("call");if(summary==null)continue;call=summary.optString("callId");if(call.isEmpty()||call.length()>512)continue;source="voice";
                 if(expandIds.contains(call)){boolean consumed=false;try{long remaining=binding.optLong("deadlineMs")-clock.now();if(remaining<=0)throw fail("Shared history took too long to load.");
                     Object full=voiceRecords.containsKey(call)?copy(voiceRecords.get(call)):details.get(call).get(remaining,TimeUnit.MILLISECONDS);guard.check(binding,true);
-                    if(full instanceof JSONObject){JSONObject record=(JSONObject)full;if(!call.equals(record.optString("callId"))||!binding.getString("agentId").equals(record.optString("agentId")))throw fail("Voice history belongs to another Bot.");JSONArray turns=record.optJSONArray("turns");if(turns!=null){voiceRecords.put(call,copy(record));consumed=true;for(int j=0;j<Math.min(turns.length(),256);j++){JSONObject turn=turns.optJSONObject(j);if(turn==null)continue;String speaker=turn.optString("speaker"),value=string(turn,"text");if(!speaker.equals("user")&&!speaker.equals("assistant")||value.isEmpty())continue;String id=call+"/"+turn.optString("id");if(seen.add(id))result.put(row(id,e,speaker,value,turn.optLong("atMs"),"voice",call));}continue;}}
+                    if(full instanceof JSONObject){JSONObject record=(JSONObject)full;if(!call.equals(record.optString("callId"))||!binding.getString("agentId").equals(record.optString("agentId")))throw fail("Voice history belongs to another Bot.");JSONArray turns=record.optJSONArray("turns");if(turns!=null){voiceRecords.put(call,copy(record));consumed=true;for(int j=Math.max(0,turns.length()-CallTranscript.MAX_TURNS);j<turns.length();j++){JSONObject turn=turns.optJSONObject(j);if(turn==null)continue;String speaker=turn.optString("speaker"),value=string(turn,"text");if(!speaker.equals("user")&&!speaker.equals("assistant")||value.isEmpty())continue;String id=call+"/"+turn.optString("id");if(seen.add(id))result.put(row(id,e,speaker,value,turn.optLong("atMs"),"voice",call));}continue;}}
                 }catch(Exception ignored){if(ignored instanceof InterruptedException)Thread.currentThread().interrupt();guard.check(binding,true);incomplete[0]=true;}if(!consumed)incomplete[0]=true;}
                 long seconds=Math.max(0,summary.optLong("durationMs")/1000);text=String.format(Locale.ROOT,"Voice chat · %d:%02d",seconds/60,seconds%60);
             }else continue;
@@ -279,7 +279,7 @@ final class HistoryCoordinator {
         String call=required(input,"callId",512);if(!binding.getString("agentId").equals(required(input,"agentId",512)))throw fail("Call belongs to another Bot.");
         String ending=required(input,"ending",32);if(!Arrays.asList("hung-up","disconnected","failed").contains(ending))throw fail("Unsupported call ending.");
         long started=number(input,"startedAtMs"),ended=number(input,"endedAtMs"),duration=number(input,"durationMs");if(ended<started||duration>ended-started+1000)throw fail("Unsupported call timing.");
-        JSONArray raw=input.optJSONArray("turns");if(raw==null||raw.length()>256)throw fail("Call transcript is too large.");LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();
+        JSONArray raw=input.optJSONArray("turns");if(raw==null||raw.length()>NativeVoiceSession.MAX_TURNS)throw fail("Call transcript is too large.");LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();
         for(int i=0;i<raw.length();i++){JSONObject t=raw.getJSONObject(i);String id=required(t,"id",512),speaker=required(t,"speaker",16),text=required(t,"text",MAX_TEXT);if(!speaker.equals("user")&&!speaker.equals("assistant"))throw fail("Unsupported call speaker.");unique.put(id,new JSONObject().put("id",id).put("speaker",speaker).put("text",text).put("atMs",number(t,"atMs")));}
         JSONArray turns=new JSONArray();for(JSONObject t:unique.values())turns.put(t);
         JSONObject record=new JSONObject().put("callId",call).put("agentId",binding.getString("agentId")).put("model","").put("startedAtMs",started).put("endedAtMs",ended).put("durationMs",duration).put("ending",ending).put("turns",turns).put("nudges",new JSONArray()).put("harnessMayCollect",false);
