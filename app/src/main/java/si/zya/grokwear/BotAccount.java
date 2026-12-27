@@ -162,6 +162,8 @@ final class BotAccount {
         return check!=null&&"unknown".equals(job.optString("state"))&&check.open(System.currentTimeMillis());
     }
     JSONObject retryMessage(String id) throws Exception {bound();return core.retry(id);}
+    /** Forgets a watch message that never went out. Local only: nothing is sent. */
+    void deleteMessage(String id) throws Exception {bound();core.delete(id);}
     JSONArray messages(String botId) throws Exception {bound();return core.messages(botId);}
     JSONObject replyAfter(String messageId) throws Exception {bound();JSONObject reply=core.replyAfter(messageId);bound();return reply;}
     /**

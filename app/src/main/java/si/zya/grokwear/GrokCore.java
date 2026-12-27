@@ -456,9 +456,11 @@ final class GrokCore {
             throw new Failure("Use a message between 1 and 4,096 characters.",true);
         JSONObject root=linked(); JSONObject bot=root.optJSONObject("bot");
         if (bot==null) throw new Failure("Choose your Grok Bot first.",true);
-        JSONArray jobs=pruned(root.getJSONArray("jobs"));root.put("jobs",jobs);
-        for(int i=0;i<jobs.length();i++) if(pending(jobs.getJSONObject(i).optString("state")))
-            throw new Failure("Wait until your last message is confirmed before sending another.",true);
+        JSONArray jobs=pruned(root.getJSONArray("jobs"));root.put("jobs",jobs);giveUp(jobs,System.currentTimeMillis());
+        // Only this Bot's chat waits: a message stuck in another chat can't be seen from here, so it mustn't block it.
+        String botId=bot.getString("id");
+        for(int i=0;i<jobs.length();i++){JSONObject other=jobs.getJSONObject(i);if(pending(other.optString("state"))&&botId.equals(other.optString("botId")))
+            throw new Failure("Wait until your last message to this Bot is confirmed before sending another.",true);}
         String id=UUID.randomUUID().toString();
         JSONObject job=new JSONObject().put("id",id).put("nonce",UUID.randomUUID().toString())
                 .put("botId",bot.getString("id")).put("botName",bot.getString("name"))
@@ -471,8 +473,29 @@ final class GrokCore {
         if(draft!=null&&draft.optBoolean("gateway")&&prompt.trim().equals(draft.optString("text").trim()))root.remove("draft");
         store.write(root);return id;
     }
-    /** A message being sent or not yet confirmed blocks the next one, so nothing is sent twice by mistake. */
+    /** A message being sent or not yet confirmed blocks the next one to its Bot, so nothing is sent twice by mistake. */
     static boolean pending(String s) { return s.equals("prepared")||s.equals("submitting")||s.equals("unknown"); }
+    /**
+     * How long, from its last attempt, a message may stay unresolved. An unconfirmed one that the chat never shows
+     * and Grok never answers about would otherwise block its Bot's chat until sign-out. Ten minutes is also how long
+     * a sent message keeps its own bubble.
+     */
+    static final long GIVE_UP_MS=10*60_000L;
+    static final String COULD_NOT_CONFIRM="Couldn’t confirm it was sent. Check the chat before sending it again.";
+    /**
+     * Settles messages unresolved for GIVE_UP_MS: one that may have gone out becomes "Couldn't confirm", keeping
+     * its text and never sent again on its own; one that never reached the network (left "prepared" when the app
+     * died) is not sent, and a tap may send it. Returns whether any changed.
+     */
+    static boolean giveUp(JSONArray jobs,long now)throws Exception {
+        boolean changed=false;
+        for(int i=0;i<jobs.length();i++){JSONObject job=jobs.getJSONObject(i);String state=job.optString("state");
+            if(!pending(state)||now-Math.max(job.optLong("created"),job.optLong("attempted"))<GIVE_UP_MS)continue;
+            if(state.equals("prepared"))job.put("state","failed").put("notice","Not sent. Nothing was sent to Grok.").put("resend",true);
+            else job.put("state","failed").put("notice",COULD_NOT_CONFIRM).put("unconfirmed",true);
+            changed=true;}
+        return changed;
+    }
     /** Keeps every unresolved message and the 20 newest settled ones. */
     private static JSONArray pruned(JSONArray jobs)throws Exception {
         int settled=0;for(int i=0;i<jobs.length();i++)if(!pending(jobs.getJSONObject(i).optString("state")))settled++;
@@ -511,7 +534,7 @@ final class GrokCore {
         store.write(root);return copy(job);
     }
     private JSONObject send(JSONObject root,JSONObject job,BooleanSupplier admitted)throws Exception {
-        job.put("state","submitting").put("attempts",job.optInt("attempts",0)+1);store.write(root); // Durable uncertainty before touching the network.
+        job.put("state","submitting").put("attempts",job.optInt("attempts",0)+1).put("attempted",System.currentTimeMillis());store.write(root); // Durable uncertainty before touching the network.
         // Final admission boundary: cancellation during disk I/O must not reach transport.
         // Once admitted, a transmitted request cannot be recalled by closing the screen.
         if(!admitted.getAsBoolean()) {
@@ -554,6 +577,7 @@ final class GrokCore {
             if(echoed(post(root,"getAgentTranscriptTail",body),job))job.put("state","sent").put("notice","Sent");
             else job.put("notice","Not confirmed yet. It won't be sent again on its own.");
         } catch(Exception e) {job.put("notice",safe(e));if(e instanceof Failure&&((Failure)e).rejected)job.put("polling_finished",true).put("poll_error",true);}
+        giveUp(root.getJSONArray("jobs"),System.currentTimeMillis());
         store.write(root);return copy(job);
     }
     /** Exactly one chat row from the caller carries this message's nonce and text. */
@@ -592,7 +616,8 @@ final class GrokCore {
     synchronized JSONObject job(String id) throws Exception { return copy(find(linked(),id)); }
     /** This Bot's messages from the watch, oldest first. */
     synchronized JSONArray messages(String botId) throws Exception {
-        JSONArray jobs=linked().getJSONArray("jobs"),mine=new JSONArray();
+        JSONObject root=linked();JSONArray jobs=root.getJSONArray("jobs"),mine=new JSONArray();
+        if(giveUp(jobs,System.currentTimeMillis()))store.write(root);
         for(int i=0;i<jobs.length();i++)if(botId.equals(jobs.getJSONObject(i).optString("botId")))mine.put(copy(jobs.getJSONObject(i)));
         return mine;
     }
