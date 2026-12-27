@@ -32,6 +32,15 @@ public final class RoundStageTest {
     @Test public void ringsSitAroundTheFaceAndInsideTheScreen(){each(s->{
         assertTrue(innerRing(s)>callFace(s)*1.12f+8);assertTrue(outerRing(s)>innerRing(s)+24);
         assertTrue("ring inside at "+s,callFaceY(s)-outerRing(s)/2>=2);});}
+    @Test public void theNewestArrowCoversNeitherTextNorHangUp(){each(s->{
+        assertTrue("under the text at "+s,latestY(s)-LATEST/2>=captionBottom(s)+2);
+        assertTrue("above hang up at "+s,latestY(s)+LATEST/2<=hangUpY(s)-hangUp(s)/2-2);
+        assertTrue("between mute and audio at "+s,gap(s/2,latestY(s),LATEST/2,callSideX(s),callSideY(s),sideVisual(s)/2)>=2);
+        // Its touch circle may meet Hang up's, but its whole drawn circle is its own.
+        assertTrue(latestY(s)+LATEST/2<hangUpY(s)-hangUp(s)/2);});}
+    @Test public void aLargeFontMovesTheCallNameOnlyAsFarAsTheCaptionsAllow(){each(s->{
+        assertEquals(callNameY(s),callNameY(s,1),.01f);
+        for(float scale:new float[]{1.15f,1.3f})assertTrue("header above the text at "+s,callNameY(s,scale)+captionFace(s)/2<=captionTop(s)+1);});}
     @Test public void captionsHaveRoomForThreeLines(){each(s->{
         assertTrue("height at "+s,captionBottom(s)-captionTop(s)>=3*captionSp(s)*1.2f);
         assertTrue("width at "+s,width(s,captionTop(s),captionBottom(s),6)>=s*.7f);});}

@@ -4,7 +4,6 @@
     <!-- The main call button, beside the voice glyph -->
     <string name="action_talk">Talk</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_close">Close</string>
     <string name="action_try_again">Try again</string>
     <string name="action_report_problem">Report a problem</string>
     <!-- Read by TalkBack for a switch row -->
@@ -55,9 +54,9 @@
     <!-- %1$s: the newer version, such as 0.7.9 -->
     <string name="settings_update_available">Grok Wear %1$s is out</string>
     <string name="settings_update_get">Get Grok Wear %1$s</string>
-    <string name="settings_big_face">Big face in calls</string>
-    <string name="settings_big_face_on">The Bot fills the screen, transcript below</string>
-    <string name="settings_big_face_off">Small face with live captions</string>
+    <string name="settings_captions">Captions in calls</string>
+<string name="settings_captions_on">Words appear as the Bot speaks</string>
+<string name="settings_captions_off">Face only. Silent replies still show captions</string>
     <string name="settings_assistant_button">Assistant button</string>
     <!-- %1$s: the Bot the button calls, such as a Bot's name or "your main Bot" -->
     <string name="settings_assistant_button_on">Hold the watch’s assistant button to call %1$s</string>
@@ -226,12 +225,12 @@
     <string name="action_start_voice_chat">Start voice chat</string>
     <string name="call_calling">Calling…</string>
     <string name="call_loading_chat">Loading chat…</string>
-    <string name="call_connecting">Connecting…</string>
-    <string name="call_reconnecting">Reconnecting…</string>
-    <string name="call_ending">Ending…</string>
+    <string name="call_paused_short">Paused</string>
+<string name="call_interrupt">Interrupt %1$s</string>
+<string name="captions_latest">Latest captions</string>
+<string name="call_reconnecting">Reconnecting…</string>
+<string name="call_ending">Ending…</string>
     <!-- %1$s: the rest of the status, such as 1:42 -->
-    <string name="call_muted">Muted · %1$s</string>
-    <string name="call_paused">Paused · %1$s</string>
     <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->
     <string name="call_minute_left">1 min left</string>
     <string name="call_seconds_left">%1$ds left</string>
@@ -249,9 +248,7 @@
     <string name="call_status_description">Voice chat status: %1$s</string>
     <!-- TalkBack; %1$d of %2$d steps -->
     <string name="call_volume_description">Voice volume %1$d of %2$d</string>
-    <string name="call_no_transcript">No speech transcribed yet</string>
     <!-- Title of the full-screen caption when the speaker isn't known -->
-    <string name="call_caption">Caption</string>
     <!-- Who said a line, before what they said -->
     <string name="speaker_you">You</string>
     <string name="talk_unlock_first">Tap Call while your watch is unlocked.</string>
@@ -318,7 +315,6 @@
     <string name="sync_pending">Voice sync pending</string>
     <string name="sync_failed">History could not be saved</string>
     <!-- Below a call, for the transcript and the call's own settings -->
-    <string name="call_extras_transcript">Voice chat transcript</string>
     <string name="call_extras_settings">Voice call settings</string>
     <string name="voice_setting_voice">Voice</string>
     <string name="voice_setting_speed">Speed</string>
@@ -358,7 +354,6 @@
         <item>Turkish</item>
         <item>Vietnamese</item>
     </string-array>
-    <string name="call_extras_switch_note">Hang up to switch Bots.</string>
 
     <!-- The Bot page's chat while it loads -->
     <string name="history_loading">Loading history…</string>

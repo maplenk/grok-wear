@@ -43,6 +43,15 @@ final class RoundStage {
     /** The one line under the face: "Calling…", "Reconnecting…", the time limit. */
     static float statusY(float side){return at(side,126,153,161);}
 
+    /** A call's clock grows with the watch's font only this far, so the name under it keeps its place. */
+    static final float CALL_CLOCK_MAX_SCALE=1.1f;
+    /** The name's line in a call, moved down where a large font would take it into the clock. */
+    static float callNameY(float side,float fontScale){return Math.max(callNameY(side),23+nameSp(side)*Math.max(1,fontScale)*.6f);}
+    /** The captions' "newest" arrow: centred in the gap between the text and Hang up, so it covers neither. */
+    static float latestY(float side){return (captionBottom(side)+hangUpY(side)-hangUp(side)/2)/2;}
+    /** Drawn diameter of that arrow. */
+    static final float LATEST=28;
+
     // Captions: the face shrinks beside the name and the text takes the middle.
     static float captionFace(float side){return at(side,24,28,30);}
     static float captionTop(float side){return at(side,48,57,61);}

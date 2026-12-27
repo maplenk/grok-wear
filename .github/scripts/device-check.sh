@@ -16,6 +16,7 @@ screens=(
   bots home_primary home_pinned home_overflow home_sections bot_actions bot_details
   ready ready_long ready_question ready_working reader compose_review compose_edit
   listening thinking speaking muted paused last_minute call_transcript audio_route ended ended_saving ended_no_words ended_later ended_not_saved done dropped
+  calling connected captions captions_long captions_scrolled captions_user captions_muted reconnecting
   settings microphone app_icon signout_confirm report update
   voice_settings voice_settings_voices voice_settings_speeds voice_settings_languages voice_settings_saving
   voice_settings_failed voice_settings_readonly voice_settings_unknown
