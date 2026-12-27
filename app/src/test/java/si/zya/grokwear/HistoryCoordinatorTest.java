@@ -44,7 +44,7 @@ public class HistoryCoordinatorTest {
         raw.put(text("channel","user","slack",5).put("channel","slack:channel"));raw.put(text("stream","assistant","partial",6).put("isStreaming",true));
         raw.put(new JSONObject().put("id","permission").put("kind","send-message").put("message",new JSONObject().put("type","secret-request").put("secret","do-not-render")));
         raw.put(new JSONObject().put("id","suppressed-card").put("kind","send-message").put("suppressed",true).put("message",new JSONObject().put("type","text").put("content","hidden")));
-        f.page.put("entries",raw);JSONArray result=f.core.page(f.current,null,20).getJSONArray("entries");assertEquals(2,result.length());assertEquals("user",result.getJSONObject(0).getString("role"));assertEquals("Hello",result.getJSONObject(1).getString("text"));assertFalse(result.toString().contains("do-not-render"));
+        f.page.put("entries",raw);JSONArray result=f.core.page(f.current,null,20).getJSONArray("entries");assertEquals(3,result.length());assertEquals("user",result.getJSONObject(0).getString("role"));assertEquals("Hello",result.getJSONObject(1).getString("text"));assertEquals("system",result.getJSONObject(2).getString("role"));assertEquals("Secure form · Answer on your phone",result.getJSONObject(2).getString("text"));assertFalse(result.toString().contains("do-not-render"));
     }
     @Test public void approvalRequestsBecomeCardsWithTheirIds()throws Exception {
         Fixture f=new Fixture();JSONObject request=ApprovalsTest.entry("pending",ApprovalsTest.phoneCall()).put("seq",7);request.remove("author");
@@ -339,5 +339,67 @@ public class HistoryCoordinatorTest {
         // Clear clears both stores.
         split.clear();
         assertFalse(pages.value.has("binding"));assertFalse(outbox.value.has("binding"));
+    }
+    @Test public void unknownCardsBecomePlainRowsAndHiddenOrSettledEntriesStaySkipped()throws Exception {
+        Fixture f=new Fixture();
+        JSONArray raw=new JSONArray()
+            .put(text("u","user","Draft an email",1))
+            .put(new JSONObject().put("id","c1").put("kind","send-message").put("timestampMs",2)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject().put("subject","Secret subject"))))
+            .put(new JSONObject().put("id","c2").put("kind","send-message").put("timestampMs",3)
+                .put("message",new JSONObject().put("type","calendar-event").put("event",new JSONObject().put("subject","Standup"))))
+            .put(new JSONObject().put("id","c3").put("kind","send-message").put("timestampMs",4)
+                .put("message",new JSONObject().put("type","connector").put("connector","slack")))
+            .put(new JSONObject().put("id","c4").put("kind","send-message").put("timestampMs",5)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject()
+                    .put("title","Enter API key").put("instruction","Paste your token here")
+                    .put("fields",new JSONArray().put(new JSONObject().put("id","k").put("type","password").put("value","top-secret"))))))
+            .put(new JSONObject().put("id","c5").put("kind","send-message").put("timestampMs",6)
+                .put("message",new JSONObject().put("type","future-card").put("request",new JSONObject().put("status","pending"))))
+            .put(new JSONObject().put("id","c6").put("kind","send-message").put("timestampMs",7)
+                .put("message",new JSONObject().put("type","future-info")))
+            .put(new JSONObject().put("id","c7").put("kind","mcp-app").put("timestampMs",8))
+            // Entries that MUST stay hidden:
+            .put(new JSONObject().put("id","phone-call-question:oc_1:0").put("kind","send-message").put("timestampMs",9)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject().put("title","Stale"))))
+            .put(new JSONObject().put("id","answered-form").put("kind","send-message").put("formResolution","submitted").put("timestampMs",10)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject().put("title","Done"))))
+            .put(new JSONObject().put("id","sent-draft").put("kind","send-message").put("draftSendState","sent").put("timestampMs",11)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","deleted-card").put("kind","send-message").put("deleted",true).put("timestampMs",12)
+                .put("message",new JSONObject().put("type","calendar-event").put("event",new JSONObject())))
+            .put(new JSONObject().put("id","streaming-card").put("kind","send-message").put("streaming",true).put("timestampMs",13)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","suppressed-card").put("kind","send-message").put("suppressed",true).put("timestampMs",14)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","settled-perm").put("kind","send-message").put("timestampMs",15)
+                .put("message",new JSONObject().put("type","local-tool-permission").put("ask",new JSONObject().put("status","denied"))))
+            .put(new JSONObject().put("id","stopped-notice").put("kind","notice").put("text","A background task was stopped because...").put("timestampMs",16))
+            .put(new JSONObject().put("id","broken-type").put("kind","send-message").put("timestampMs",17)
+                .put("message",new JSONObject().put("type","")))
+            .put(new JSONObject().put("id","error-card").put("kind","send-message").put("timestampMs",18)
+                .put("message",new JSONObject().put("type","error")));
+        f.page.put("entries",raw);
+        JSONArray rows=f.core.page(f.current,null,50).getJSONArray("entries");
+        assertEquals(8,rows.length());
+        assertEquals("user",rows.getJSONObject(0).getString("role"));
+        assertEquals("Email draft · Answer on your phone",rows.getJSONObject(1).getString("text"));
+        assertEquals("system",rows.getJSONObject(1).getString("role"));
+        assertEquals("Calendar event · Open on your phone",rows.getJSONObject(2).getString("text"));
+        assertEquals("Connector request · Answer on your phone",rows.getJSONObject(3).getString("text"));
+        assertEquals("Secure form · Answer on your phone",rows.getJSONObject(4).getString("text"));
+        assertEquals("Answer on your phone",rows.getJSONObject(5).getString("text"));
+        assertEquals("Open on your phone",rows.getJSONObject(6).getString("text"));
+        assertEquals("App card · Open on your phone",rows.getJSONObject(7).getString("text"));
+        // Secure form contents must never leak into rows.
+        assertFalse(rows.toString().contains("top-secret"));
+        assertFalse(rows.toString().contains("Paste your token"));
+        assertFalse(rows.toString().contains("Enter API key"));
+        // Voice context prepare() skips system fallback rows and keeps only user/assistant turns.
+        assertEquals(1,f.core.prepare(f.current).turns().length());
+        // Broken/missing inputs return "".
+        assertEquals("",HistoryCoordinator.fallbackCardText(null));
+        assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject()));
+        assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject().put("id","x").put("kind","send-message").put("message","not-an-object")));
     }
 }

@@ -172,7 +172,7 @@ final class HistoryCoordinator {
         try {
         for(int i=0;i<Math.min(raw.length(),500);i++){
             JSONObject e=raw.optJSONObject(i);if(e==null||e.optString("id").isEmpty()||e.optString("id").length()>512)continue;
-            if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||e.opt("fromAgent")!=null&&e.opt("fromAgent")!=JSONObject.NULL||e.opt("toAgent")!=null&&e.opt("toAgent")!=JSONObject.NULL||!e.optString("channel").isEmpty())continue;
+            if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||isDeleted(e)||e.opt("fromAgent")!=null&&e.opt("fromAgent")!=JSONObject.NULL||e.opt("toAgent")!=null&&e.opt("toAgent")!=JSONObject.NULL||!e.optString("channel").isEmpty())continue;
             JSONObject summary=e.optJSONObject("call");if(!e.optString("kind").equals("voice-call")||summary==null)continue;
             String call=summary.optString("callId");if(call.isEmpty()||call.length()>512||!expandIds.contains(call)||details.containsKey(call)||voiceRecords.containsKey(call))continue;
             if(reads==null)reads=Executors.newFixedThreadPool(2);
@@ -187,7 +187,7 @@ final class HistoryCoordinator {
         }
         for(int i=0;i<Math.min(raw.length(),500);i++){
             JSONObject e=raw.optJSONObject(i);if(e==null||e.optString("id").isEmpty()||e.optString("id").length()>512)continue;
-            if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL)continue;
+            if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||isDeleted(e))continue;
             if(e.opt("fromAgent")!=null&&e.opt("fromAgent")!=JSONObject.NULL||e.opt("toAgent")!=null&&e.opt("toAgent")!=JSONObject.NULL)continue;
             if(!e.optString("channel").isEmpty())continue;
             String kind=e.optString("kind"),text="",role="system",source="text",call="";
@@ -205,8 +205,13 @@ final class HistoryCoordinator {
             else if(widget!=null){role="widget";text=widget.getString("prompt").isEmpty()?"Question":widget.getString("prompt");}
             else if(phoneTool!=null){role="phone_tool";text="Wants to use your phone";}
             else if(kind.equals("message")){if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||e.optBoolean("isStreaming"))continue;role=e.optString("role");if(!role.equals("user")&&!role.equals("assistant"))continue;if(role.equals("user")&&!ownUser(e,binding))continue;text=string(e,"content");call=voiceChannel(e.optString("channel"));}
-            else if(kind.equals("send-message")){JSONObject m=e.optJSONObject("message");if(m==null||!m.optString("type").equals("text")||!m.optString("channel").isEmpty()||e.optBoolean("streaming"))continue;role="assistant";text=string(m,"content");call=voiceChannel(m.optString("channel"));}
-            else if(kind.equals("notice"))text=string(e,"text");
+            else if(kind.equals("send-message")){
+                JSONObject m=e.optJSONObject("message");if(m==null||!m.optString("channel").isEmpty()||e.optBoolean("streaming")||e.optBoolean("isStreaming"))continue;
+                if(m.optString("type").equals("text")){role="assistant";text=string(m,"content");call=voiceChannel(m.optString("channel"));}
+                else{text=fallbackCardText(e);if(text.isEmpty())continue;role="system";}
+            }
+            else if(kind.equals("mcp-app")){if(e.optBoolean("streaming")||e.optBoolean("isStreaming"))continue;text="App card · Open on your phone";}
+            else if(kind.equals("notice")){text=string(e,"text");if(text.startsWith("A background task was stopped "))continue;}
             else if(kind.equals("voice-call")){
                 JSONObject summary=e.optJSONObject("call");if(summary==null)continue;call=summary.optString("callId");if(call.isEmpty()||call.length()>512)continue;source="voice";
                 if(expandIds.contains(call)){boolean consumed=false;try{long remaining=binding.optLong("deadlineMs")-clock.now();if(remaining<=0)throw fail("Shared history took too long to load.");
@@ -370,6 +375,114 @@ final class HistoryCoordinator {
     private static JSONObject status(JSONObject root,String call,String state,JSONObject binding)throws Exception{return new JSONObject().put("callId",call).put("syncStatus",state).put("pendingCount",pending(root,binding));}
     private static void validateBinding(JSONObject b)throws Exception {required(b,"accountKey",128);required(b,"authGeneration",128);required(b,"agentId",512);Object session=b.opt("sessionId");if(session!=null&&(!(session instanceof String)||((String)session).length()>512||((String)session).contains("\n")))throw fail("Unsupported conversation binding.");}
     private static String required(JSONObject o,String key,int max)throws Exception {String value=string(o,key);if(value.trim().isEmpty()||value.length()>max||value.indexOf('\n')>=0&&(!key.equals("text")))throw fail("Unsupported history value.");return value;}
+    private static final Set<String> SETTLED_STATES=new HashSet<>(Arrays.asList(
+        "approved","always","denied","expired","submitted","dismissed","cancelled","canceled",
+        "completed","connected","done","sent","discarded","rejected","closed","resolved",
+        "accepted","declined","skipped","failed","withdrawn","allowed"));
+    private static final String[] CARD_PAYLOAD_KEYS={"draft","approval","ask","permission","request","challenge","secretRequest","credentialRequest","formRequest","trigger","event"};
+    private static boolean isDeleted(JSONObject e){
+        return e.optBoolean("deleted")||e.optBoolean("isDeleted")
+            ||(e.opt("deletedAt")!=null&&e.opt("deletedAt")!=JSONObject.NULL)
+            ||(e.opt("deletedAtMs")!=null&&e.opt("deletedAtMs")!=JSONObject.NULL);
+    }
+    private static boolean isSettled(String value){return !value.isEmpty()&&SETTLED_STATES.contains(value.toLowerCase(Locale.ROOT));}
+    private static boolean isSecureUserForm(JSONObject formRequest){
+        JSONArray fields=formRequest==null?null:formRequest.optJSONArray("fields");
+        if(fields==null)return false;
+        for(int i=0;i<Math.min(fields.length(),64);i++){
+            JSONObject f=fields.optJSONObject(i);if(f==null)continue;
+            if(f.optBoolean("secret"))return true;
+            String t=string(f,"type");
+            if("password".equals(t)||"otp".equals(t))return true;
+        }
+        return false;
+    }
+    private static boolean cardSettled(JSONObject entry,JSONObject m){
+        if(!string(entry,"formResolution").isEmpty())return true;
+        if(entry.opt("respondedValue") instanceof String||entry.optBoolean("widgetDismissed"))return true;
+        for(String k:new String[]{"draftSendState","status","state","resolution"})if(isSettled(string(entry,k)))return true;
+        for(String k:new String[]{"status","state","resolution","sendState"})if(isSettled(string(m,k)))return true;
+        for(String child:CARD_PAYLOAD_KEYS){
+            JSONObject obj=m.optJSONObject(child);if(obj==null)continue;
+            for(String k:new String[]{"status","state","resolution","sendState"})if(isSettled(string(obj,k)))return true;
+        }
+        return false;
+    }
+    private static boolean cardPending(JSONObject m){
+        if("pending".equals(string(m,"status"))||"pending".equals(string(m,"state")))return true;
+        for(String child:CARD_PAYLOAD_KEYS){
+            JSONObject obj=m.optJSONObject(child);if(obj==null)continue;
+            if("pending".equals(string(obj,"status"))||"pending".equals(string(obj,"state")))return true;
+        }
+        return false;
+    }
+    /**
+     * Plain fallback line for a send-message card the watch doesn't draw natively: "{Kind} · Answer on your phone"
+     * when waiting for the user, "{Kind} · Open on your phone" otherwise, or "" when the official chat hides it or it
+     * is already answered/settled. Never exposes contents of secure forms or requests.
+     */
+    static String fallbackCardText(JSONObject entry){
+        if(entry==null||!"send-message".equals(string(entry,"kind")))return "";
+        if(entry.optBoolean("streaming")||entry.optBoolean("isStreaming")||isDeleted(entry))return "";
+        JSONObject m=entry.optJSONObject("message");
+        if(m==null||!string(m,"channel").isEmpty())return "";
+        String type=string(m,"type");
+        if(type.isEmpty()||!type.matches("[a-z0-9_-]{1,64}"))return "";
+        if(type.equals("text")||type.equals("attachment")||type.equals("auto-review-approval")||type.equals("phone-call")
+            ||type.equals("spend-initiation")||type.equals("error"))return "";
+        // Official chat drops stale phone-call-question user-form rows that lack phoneCallQuestion (kw / isDroppedRow).
+        if(type.equals("user-form")&&m.optJSONObject("phoneCallQuestion")==null&&string(entry,"id").startsWith(CallQuestions.PREFIX))return "";
+        if(cardSettled(entry,m))return "";
+        if(type.equals("local-tool-permission")){
+            JSONObject ask=m.optJSONObject("ask");
+            if(ask==null||!"pending".equals(string(ask,"status")))return "";
+        }
+        if(type.equals("connector-grant")){
+            JSONObject ask=m.optJSONObject("ask");
+            if(ask!=null&&!string(ask,"status").isEmpty()&&!"pending".equals(string(ask,"status")))return "";
+        }
+        String label="";boolean waiting=false;
+        switch(type){
+            case "email-draft":label="Email draft";waiting=true;break;
+            case "slack-draft":label="Slack draft";waiting=true;break;
+            case "imessage-draft":label="iMessage draft";waiting=true;break;
+            case "android-sms-draft":label="SMS draft";waiting=true;break;
+            case "meeting-chat-draft":label="Message draft";waiting=true;break;
+            case "secret-request":case "app-secrets-request":label="Secure form";waiting=true;break;
+            case "credential-request":label="Credential request";waiting=true;break;
+            case "user-form":label=isSecureUserForm(m.optJSONObject("formRequest"))?"Secure form":"Form";waiting=true;break;
+            case "permission-request":case "local-tool-permission":case "mobile-tool-permission":label="Permission request";waiting=true;break;
+            case "connector":
+                if("connected".equals(string(m,"variant"))){label="Connected app";waiting=false;}
+                else{label="Connector request";waiting=true;}
+                break;
+            case "connector-grant":case "connectors":case "listener-connect":case "scm-connect":case "onepassword-connect":case "slack-connect":
+                label="Connector request";waiting=true;break;
+            case "meeting-join-consent":label="Meeting request";waiting=true;break;
+            case "cookie-origin-approval":label="Login approval";waiting=true;break;
+            case "virtual-card-approval":case "wallet-approval":case "x-money-challenge":label="Payment approval";waiting=true;break;
+            case "publish-approval":label="Publish approval";waiting=true;break;
+            case "automation-purchase":label="Purchase approval";waiting=true;break;
+            case "automation-suggestion":label="Routine suggestion";waiting=true;break;
+            case "task-suggestion":label="Task suggestion";waiting=true;break;
+            case "appearance-picker":label="Bot look";waiting=true;break;
+            case "notifications-enable":label="Notifications";waiting=true;break;
+            case "email-offer":label="Email setup";waiting=true;break;
+            case "messaging-setup":label="Phone setup";waiting=true;break;
+            case "team-access":label="Team access";waiting=true;break;
+            case "widget":label="Question";waiting=true;break;
+            case "calendar-event":label="Calendar event";waiting=false;break;
+            case "visualization":label="Chart";waiting=false;break;
+            case "cursor-agent":label="Coding task";waiting=false;break;
+            case "connected-bot":label="Connected Bot";waiting=false;break;
+            case "bot-resources":label="Bot details";waiting=false;break;
+            case "bot-template-share":label="Shared Bot";waiting=false;break;
+            case "status-pill":label="Status";waiting=false;break;
+            default:waiting=cardPending(m);break;
+        }
+        String action=waiting?"Answer on your phone":"Open on your phone";
+        return label.isEmpty()?action:label+" · "+action;
+    }
     private static String string(JSONObject o,String key){return o.opt(key) instanceof String?o.optString(key):"";}
     private static long number(JSONObject o,String key)throws Exception{Long value=cursor(o.opt(key));if(value==null)throw fail("Unsupported history timestamp.");return value;}
     private static Long cursor(Object value)throws Exception{if(value==null||value==JSONObject.NULL)return null;if(!(value instanceof Number))throw fail("Unsupported history cursor.");double n=((Number)value).doubleValue();if(!Double.isFinite(n)||n<0||n>9_007_199_254_740_991L||Math.floor(n)!=n)throw fail("Unsupported history cursor.");return ((Number)value).longValue();}
