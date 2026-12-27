@@ -132,7 +132,7 @@ final class CallStageView extends FrameLayout {
         if(!android.text.TextUtils.equals(name.getText(),s.bot)){name.setText(s.bot);name.setContentDescription(context.getString(R.string.ready_current_bot,s.bot));
             faceTap.setContentDescription(context.getString(R.string.call_interrupt,s.bot));}
         if(!android.text.TextUtils.equals(status.getText(),s.status)){status.setText(s.status);status.setContentDescription(s.status.isEmpty()?null:context.getString(R.string.call_status_description,s.status));}
-        name.setMaxWidth(px(nameRoom));status.setMaxWidth(px(onName?nameRoom:underRoom));
+        width(name,px(nameRoom));width(status,px(onName?nameRoom:underRoom));
         boolean named=!s.connecting&&!onName;
         fade(name,named,animate);fade(status,place!=null,animate&&!s.connecting);
         float headerShift=px(header/2)*(rtl?-1:1);
@@ -148,7 +148,7 @@ final class CallStageView extends FrameLayout {
         if(from!=null&&ValueAnimator.areAnimatorsEnabled()){
             float s0=from[2]/faceSize,x0=px(from[0]-side/2),y0=px(from[1]-RoundStage.callFaceY(side));
             face.setScaleX(s0);face.setScaleY(s0);face.setTranslationX(x0);face.setTranslationY(y0);
-            for(View v:new View[]{rings,mute,hang,audio}){v.setAlpha(0);v.animate().alpha(1).setDuration(MOVE_MS);}
+            for(View v:words?new View[]{mute,hang,audio}:new View[]{rings,mute,hang,audio}){v.setAlpha(0);v.animate().alpha(1).setDuration(MOVE_MS);}
             move(face,x,y,scale,true);
         }else move(face,x,y,scale,animate);
         from=null;
@@ -169,13 +169,15 @@ final class CallStageView extends FrameLayout {
     }
     private float sp(float value){return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,value,getResources().getDisplayMetrics());}
     private float measure(TextView view,String text,float size){Paint paint=new Paint(view.getPaint());paint.setTextSize(sp(size));return paint.measureText(text);}
+    /** Only alpha is animated here, so a move under way on the same view carries on. */
     private static void fade(View view,boolean shown,boolean animate){
         if(Boolean.valueOf(shown).equals(view.getTag(R.id.call_shown)))return;view.setTag(R.id.call_shown,shown);
-        view.animate().cancel();
-        if(shown){view.setVisibility(VISIBLE);if(animate)view.animate().alpha(1).setDuration(MOVE_MS).withEndAction(null);else view.setAlpha(1);}
-        else if(animate)view.animate().alpha(0).setDuration(MOVE_MS).withEndAction(()->view.setVisibility(INVISIBLE));
-        else{view.setAlpha(0);view.setVisibility(INVISIBLE);}
+        if(shown)view.setVisibility(VISIBLE);
+        if(animate)view.animate().alpha(shown?1:0).setDuration(MOVE_MS).withEndAction(()->{if(Boolean.FALSE.equals(view.getTag(R.id.call_shown)))view.setVisibility(INVISIBLE);});
+        else{view.setAlpha(shown?1:0);view.setVisibility(shown?VISIBLE:INVISIBLE);}
     }
+    /** setMaxWidth lays out again even when nothing changed, and snapshots arrive many times a second. */
+    private static void width(TextView view,int max){if(view.getMaxWidth()!=max)view.setMaxWidth(max);}
     /** Ease out from wherever the view is now, so a new state takes over mid-move. Unchanged targets are left alone. */
     private static void move(View view,float x,float y,float scale,boolean animate){
         float[] to={x,y,scale},was=(float[])view.getTag(R.id.call_target);if(java.util.Arrays.equals(to,was))return;view.setTag(R.id.call_target,to);
