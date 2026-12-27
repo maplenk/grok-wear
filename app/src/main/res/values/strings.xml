@@ -53,7 +53,7 @@
     <string name="settings_update_check_on">Asks GitHub once a day. Nothing about you is sent.</string>
     <!-- %1$s: the newer version, such as 0.7.9 -->
     <string name="settings_update_available">Grok Wear %1$s is out</string>
-    <string name="settings_update_get">Get Grok Wear %1$s</string>
+    <string name="settings_update_get">Update to %1$s</string>
     <string name="settings_captions">Captions in calls</string>
 <string name="settings_captions_on">Words appear as the Bot speaks</string>
 <string name="settings_captions_off">Face only. Silent replies still show captions</string>
