@@ -55,6 +55,184 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     // The app is Java only: no Kotlin compile task and no automatic kotlin-stdlib dependency from AGP 9's built-in Kotlin.
     enableKotlin = false
+    // bot-avatar.json stays in source for AvatarDesignTest/FaceStageTest and licensing clarity; the APK ships the
+    // precompiled indexed binary bot-avatar.bin generated below.
+    androidResources {
+        ignoreAssetsPattern = '!bot-avatar.json:!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+}
+
+abstract class CompileAvatarAssetTask extends DefaultTask {
+    @InputFile abstract RegularFileProperty getSourceJson()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @groovy.transform.CompileStatic
+    private static boolean pointInPoly(float px, float py, float[] poly, int bn) {
+        boolean inside = false; int j = bn - 1
+        for (int i = 0; i < bn; i++) {
+            float xi = poly[i * 2], yi = poly[i * 2 + 1], xj = poly[j * 2], yj = poly[j * 2 + 1]
+            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    @groovy.transform.CompileStatic
+    private static float safeShift(List<float[]> bodySp, List<float[]> eyeSp) {
+        if (bodySp.size() != 1 || eyeSp.isEmpty()) return 0f
+        float[] bp = bodySp.get(0); int bn = bp.length >> 1
+        if (bn < 3) return 0f
+        double minD2 = Double.MAX_VALUE
+        for (int e = 0; e < eyeSp.size(); e++) {
+            float[] ep = eyeSp.get(e)
+            for (int k = 0; k < ep.length; k += 2) {
+                float px = ep[k], py = ep[k + 1]
+                if (!pointInPoly(px, py, bp, bn)) return 0f
+                for (int i = 0; i < bn; i++) {
+                    int j = (i + 1) % bn
+                    double x1 = bp[i * 2], y1 = bp[i * 2 + 1], dx = bp[j * 2] - x1, dy = bp[j * 2 + 1] - y1
+                    double l2 = dx * dx + dy * dy
+                    double t = l2 == 0d ? 0d : Math.max(0d, Math.min(1d, ((px - x1) * dx + (py - y1) * dy) / l2))
+                    double cx = x1 + t * dx - px, cy = y1 + t * dy - py
+                    double d2 = cx * cx + cy * cy
+                    if (d2 < minD2) minD2 = d2
+                }
+            }
+        }
+        double d = Math.sqrt(minD2) - 0.5d
+        return d <= 0d ? 0f : (float) d
+    }
+
+    @groovy.transform.CompileStatic
+    private static List<float[]> parsePolyline(String svg) {
+        List<float[]> subpaths = new ArrayList<>()
+        float[] cur = new float[512]
+        int ci = 0, i = 0, n = svg.length()
+        while (i < n) {
+            char c = svg.charAt(i)
+            if (c == ('M' as char) || c == ('L' as char)) {
+                if (c == ('M' as char) && ci > 0) { subpaths.add(Arrays.copyOf(cur, ci)); ci = 0 }
+                i++
+                while (i < n && (svg.charAt(i) == (' ' as char) || svg.charAt(i) == (',' as char))) i++
+                int sx = i; if (i < n && svg.charAt(i) == ('-' as char)) i++
+                while (i < n && ((svg.charAt(i) >= ('0' as char) && svg.charAt(i) <= ('9' as char)) || svg.charAt(i) == ('.' as char))) i++
+                float x = Float.parseFloat(svg.substring(sx, i))
+                while (i < n && (svg.charAt(i) == (' ' as char) || svg.charAt(i) == (',' as char))) i++
+                int sy = i; if (i < n && svg.charAt(i) == ('-' as char)) i++
+                while (i < n && ((svg.charAt(i) >= ('0' as char) && svg.charAt(i) <= ('9' as char)) || svg.charAt(i) == ('.' as char))) i++
+                float y = Float.parseFloat(svg.substring(sy, i))
+                if (ci + 2 > cur.length) cur = Arrays.copyOf(cur, cur.length * 2)
+                cur[ci++] = x; cur[ci++] = y
+            } else if (c == ('Z' as char) || c == ('z' as char)) {
+                if (ci > 0) { subpaths.add(Arrays.copyOf(cur, ci)); ci = 0 }
+                i++
+            } else { i++ }
+        }
+        if (ci > 0) subpaths.add(Arrays.copyOf(cur, ci))
+        return subpaths
+    }
+
+    @groovy.transform.CompileStatic
+    private static void writeSubpaths(DataOutputStream d, List<float[]> subpaths) {
+        d.writeShort(subpaths.size())
+        for (int s = 0; s < subpaths.size(); s++) {
+            float[] sp = subpaths.get(s)
+            d.writeShort(sp.length >> 1)
+            for (int k = 0; k < sp.length; k++) d.writeShort((int) Math.round(sp[k] * 100.0d))
+        }
+    }
+
+    @TaskAction void run() {
+        def src = new groovy.json.JsonSlurper().parse(getSourceJson().get().asFile, 'UTF-8')
+        def colorHex = { String v ->
+            (v != null && v ==~ /#[0-9a-fA-F]{3}/) ? ('#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]) : v
+        }
+        def parseColor = { String hex -> (int) (0xff000000L | Integer.parseInt(colorHex(hex).substring(1), 16)) }
+        def writeTrack = { DataOutputStream d, List frames ->
+            int count = frames == null ? 0 : frames.size()
+            d.writeShort(count)
+            for (int i = 0; i < count; i++) {
+                def f = frames[i]
+                d.writeDouble(((Number) f.t).doubleValue())
+                def v = f.v
+                int vc = v == null ? 0 : v.size()
+                d.writeByte(vc)
+                for (int j = 0; j < vc; j++) d.writeDouble(((Number) v[j]).doubleValue())
+                def e = f.ease
+                if (e != null && e.size() == 4) {
+                    for (int j = 0; j < 4; j++) d.writeDouble(((Number) e[j]).doubleValue())
+                } else {
+                    d.writeDouble(0.42d); d.writeDouble(0d); d.writeDouble(0.58d); d.writeDouble(1d)
+                }
+            }
+        }
+
+        def hdr = new ByteArrayOutputStream(); def hd = new DataOutputStream(hdr)
+        def payload = new ByteArrayOutputStream(); def pd = new DataOutputStream(payload)
+
+        hd.writeShort(src.palette.size())
+        for (def c : src.palette) { hd.writeUTF(c.id); hd.writeInt(parseColor(c.value)) }
+
+        def themeKeys = src.themeColors.keySet().sort()
+        hd.writeShort(themeKeys.size())
+        for (String k : themeKeys) { hd.writeUTF(k); hd.writeInt(parseColor(src.themeColors[k].dark)) }
+
+        hd.writeShort(src.timings.clips.size())
+        for (def clip : src.timings.clips) {
+            hd.writeUTF(clip.name)
+            hd.writeDouble(((Number) clip.duration).doubleValue())
+            def tr = clip.tracks
+            writeTrack(hd, tr.position); writeTrack(hd, tr.rotation); writeTrack(hd, tr.squash); writeTrack(hd, tr.scale); writeTrack(hd, tr.lids)
+            def expr = tr.expression ?: []
+            def blinks = expr.findAll { it.v == 'blink' }
+            def moods = expr.findAll { it.v != 'blink' }
+            hd.writeShort(blinks.size())
+            for (def b : blinks) hd.writeDouble(((Number) b.t).doubleValue())
+            hd.writeShort(moods.size())
+            for (def m : moods) { hd.writeDouble(((Number) m.t).doubleValue()); hd.writeUTF(m.v == 'inspect' ? 'inspecting' : m.v) }
+        }
+
+        def shapeKeys = src.shapes.keySet().sort()
+        hd.writeShort(shapeKeys.size())
+        for (String sname : shapeKeys) {
+            def s = src.shapes[sname]
+            int fill = s.containsKey('fill') ? parseColor(s.fill) : 0
+            int bodyOff = payload.size()
+            def bodySp = parsePolyline(s.body)
+            writeSubpaths(pd, bodySp)
+            def parts = s.painted ?: []
+            pd.writeShort(parts.size())
+            for (def part : parts) { pd.writeInt(parseColor(part.fill)); writeSubpaths(pd, parsePolyline(part.d)) }
+
+            hd.writeUTF(sname); hd.writeInt(fill); hd.writeInt(bodyOff)
+            def exprKeys = s.eyes.keySet().sort()
+            hd.writeShort(exprKeys.size())
+            for (String ek : exprKeys) {
+                int eyeOff = payload.size()
+                def ep = s.eyes[ek]
+                pd.writeShort(ep.size())
+                def allEyes = []
+                for (String pstr : ep) { def sp = parsePolyline(pstr); allEyes.addAll(sp); writeSubpaths(pd, sp) }
+                float sf = safeShift(bodySp, allEyes)
+                hd.writeUTF(ek); hd.writeInt(eyeOff); hd.writeShort(Math.min(65535, Math.max(0, (int) Math.floor(sf * 100f))))
+            }
+        }
+
+        def outFile = new File(getOutputDir().get().asFile, 'bot-avatar.bin')
+        outFile.parentFile.mkdirs()
+        outFile.withDataOutputStream { od ->
+            def hb = hdr.toByteArray()
+            od.writeInt(0x47574156); od.writeShort(1); od.writeInt(hb.length)
+            od.write(hb); od.write(payload.toByteArray())
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def genTask = tasks.register("compile${variant.name.capitalize()}AvatarAsset", CompileAvatarAssetTask) {
+        sourceJson.set(layout.projectDirectory.file('src/main/assets/bot-avatar.json'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(genTask, CompileAvatarAssetTask::getOutputDir)
 }
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:5.5.1'
