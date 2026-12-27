@@ -64,6 +64,9 @@
     <string name="settings_watch_colors">Watch colors</string>
     <string name="settings_watch_colors_on">Matches your watch face</string>
     <string name="settings_watch_colors_off">Black and white</string>
+    <string name="settings_home_shows">Home shows</string>
+    <string name="settings_home_shows_one">One Bot</string>
+    <string name="settings_home_shows_list">Bot list</string>
 
     <!-- Choosing the Bot a watch-face complication calls, in the watch face editor -->
     <string name="complication_setup_title">Call which Bot?</string>
@@ -429,6 +432,13 @@
     <string name="bot_your_main">your main Bot</string>
     <string name="bot_last_opened">the Bot you last opened, as you have no main Bot</string>
     <string name="bot_talk_description">Talk to %1$s</string>
+    <!-- %1$s: Bot name -->
+    <string name="bot_call_description">Call %1$s</string>
+    <string name="home_chat_description">Chat with %1$s</string>
+    <string name="home_open_chat">Open chat</string>
+    <string name="home_list_needs_you_description">Bots, another Bot needs you</string>
+    <!-- TalkBack: page position in vertical Home pager, e.g. "1 of 5" -->
+    <string name="home_page_position">%1$d of %2$d</string>
     <string name="bot_show">Show in list</string>
     <string name="bot_hide">Hide from list</string>
     <string name="bot_show_description">Show %1$s in the Bot list</string>
@@ -436,17 +446,9 @@
 
     <!-- Bot list (Home) -->
     <string name="bot_primary">Primary Bot</string>
-    <!-- %1$s: Bot name. Read by screen readers for the Primary Bot's face on Home -->
-    <string name="bot_primary_description">%1$s, Primary Bot. Open chat</string>
-    <string name="bot_primary_needs_you_description">%1$s, Primary Bot, needs you. Open chat</string>
     <string name="bot_ready_to_talk">Ready to talk</string>
-    <!-- Stands in for the Bot name in "Talk to %1$s" when it has none -->
-    <string name="bot_your_primary">your Primary Bot</string>
     <string name="bots_title">Bots</string>
     <string name="bots_pin_hint">Hold a Bot to pin it</string>
-    <!-- %1$s: version, e.g. 0.8.1 -->
-    <string name="bots_update_line">Grok Wear %1$s is out ›</string>
-    <string name="bots_update_description">Grok Wear %1$s is out. Open for the download</string>
     <string name="bots_choose_to_call">Choose a Bot to call</string>
     <string name="bots_no_main">No main Bot. Choose one in the Grok Bot app on your phone.</string>
     <string name="bots_switching">Switching Bot…</string>
@@ -475,7 +477,7 @@
     <string name="bot_spoken_pinned">pinned</string>
     <string name="bot_spoken_selected">selected</string>
     <string name="bot_spoken_not_selected">not selected</string>
-    <string name="bots_none">No Bots found</string>
+    <string name="bots_none">No Bots yet</string>
     <string name="bots_loading">Loading Bots…</string>
     <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
     <string name="bots_loading_time">Loading Bots… %1$d s · %2$s</string>
