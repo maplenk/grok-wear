@@ -91,9 +91,20 @@ final class GrokAuthCore {
     private static volatile Hold HOLD;
     static void releaseHold(){HOLD=null;}
     /** Tests only: forgets this process's access hold, forced renewal and newer client version. */
-    static void forgetRecoveries(){HOLD=null;FORCED_TO="";clientVersion=CLIENT_VERSION;}
+    static void forgetRecoveries(){HOLD=null;FORCED_TO="";clientVersion=CLIENT_VERSION;IDENTITY_CACHE=null;GATEWAY_EXPIRY=null;}
     /** Digest of the token a forced renewal produced: if Grok refuses that one too, renewing again won't help. */
     private static volatile String FORCED_TO="";
+    private static final char[] HEX="0123456789abcdef".toCharArray();
+    private static final class IdentityCache {
+        final String subject,accountKey,authorKey;final long team;
+        IdentityCache(String subject,long team,String accountKey,String authorKey){this.subject=subject;this.team=team;this.accountKey=accountKey;this.authorKey=authorKey;}
+    }
+    private static volatile IdentityCache IDENTITY_CACHE;
+    private static final class GatewayExpiry {
+        final String token;final long expiryMs;
+        GatewayExpiry(String token,long expiryMs){this.token=token;this.expiryMs=expiryMs;}
+    }
+    private static volatile GatewayExpiry GATEWAY_EXPIRY;
 
     JSONObject begin() throws Exception {
         synchronized(LOCK) {
@@ -182,7 +193,7 @@ final class GrokAuthCore {
 
     /** A durable tombstone makes all in-flight responses unable to restore deleted credentials. */
     void unlink() throws Exception {
-        synchronized(LOCK) {store.write(new JSONObject().put("epoch",UUID.randomUUID().toString()));}
+        synchronized(LOCK) {IDENTITY_CACHE=null;GATEWAY_EXPIRY=null;store.write(new JSONObject().put("epoch",UUID.randomUUID().toString()));}
     }
 
     JSONObject state() throws Exception {synchronized(LOCK){return stateOf(store.read());}}
@@ -247,13 +258,16 @@ final class GrokAuthCore {
         synchronized(LOCK) {
             JSONObject root=active(epoch,id);
             // This operation is read/bootstrap, not a rotating-token request: it may be asked again.
-            root.remove("operation");store.write(root);
-            if(response.status!=200){attempt.refusal=response.refusal;
+            root.remove("operation");
+            if(response.status!=200){
+                store.write(root);attempt.refusal=response.refusal;
                 // Callers waiting on this request get a refusal that explains itself; one this caller may still
                 // recover from (a client version to update) reads to them as still connecting.
                 if(!response.refusal.hintMessage().isEmpty()&&!response.refusal.updateRequired())flight.failure=hintFailure(response.refusal);
                 return attempt;}
-            JSONObject config=configFrom(response.body);
+            JSONObject config;
+            try{config=configFrom(response.body);}
+            catch(Exception invalid){store.write(root);throw invalid;}
             root.put("config",config).put("config_saved_ms",clock.now());store.write(root);
             flight.succeeded=true;
             attempt.config=copy(config);return attempt;
@@ -481,11 +495,17 @@ final class GrokAuthCore {
         JSONObject view=new JSONObject().put("status",status).put("linked",tokens!=null)
                 .put("refresh_pending",REFRESH.equals(kind)).put("waiting",status.equals("waiting"));
         if(tokens!=null) {
+            String subject=tokens.getString("subject");long team=tokens.optLong("team",0);
+            IdentityCache cached=IDENTITY_CACHE;
+            if(cached==null||cached.team!=team||!cached.subject.equals(subject)){
+                cached=new IdentityCache(subject,team,hexDigest(subject+"\n"+team),hexDigest(subject));
+                IDENTITY_CACHE=cached;
+            }
             view.put("expires_at_ms",tokens.getLong("expires_at_ms"))
                     .put("refresh_due",tokens.getLong("expires_at_ms")-clock.now()<=REFRESH_LEAD_MS)
-                    .put("account_key",hexDigest(tokens.getString("subject")+"\n"+tokens.optLong("team",0)))
-                    .put("auth_generation",root.optString("generation")).put("author_key",hexDigest(tokens.getString("subject")))
-                    .put("team",tokens.optLong("team",0)>0);
+                    .put("account_key",cached.accountKey)
+                    .put("auth_generation",root.optString("generation")).put("author_key",cached.authorKey)
+                    .put("team",team>0);
         }
         return view;
     }
@@ -589,12 +609,28 @@ final class GrokAuthCore {
     static boolean gatewayDue(JSONObject config,long saved,long now) {
         long refresh=config.optLong("refreshAfterMs",0);
         if(refresh>0&&now-saved>=refresh)return true;
-        try{return expiry(claims(config.getString("gatewayToken")))-now<=REFRESH_LEAD_MS;}catch(Exception ignored){return false;}
+        String token=config.optString("gatewayToken","");
+        if(token.isEmpty())return false;
+        GatewayExpiry cached=GATEWAY_EXPIRY;
+        long exp;
+        if(cached!=null&&cached.token.equals(token))exp=cached.expiryMs;
+        else {exp=jwtExpiryOrNone(token);GATEWAY_EXPIRY=new GatewayExpiry(token,exp);}
+        return exp>0&&exp-now<=REFRESH_LEAD_MS;
+    }
+    /** Parses a JWT's exp claim in ms without throwing on opaque non-JWT gateway tokens; -1 if not a valid JWT with exp. */
+    private static long jwtExpiryOrNone(String token){
+        int dot1=token.indexOf('.');if(dot1<=0)return -1;
+        int dot2=token.indexOf('.',dot1+1);if(dot2<=dot1+1||dot2+1>=token.length()||token.indexOf('.',dot2+1)>=0)return -1;
+        if(dot2-dot1-1>32768)return -1;
+        try{return expiry(new JSONObject(new String(Base64.getUrlDecoder().decode(token.substring(dot1+1,dot2)),StandardCharsets.UTF_8)));}
+        catch(Exception ignored){return -1;}
     }
     private static String hexDigest(String value) throws Exception {
         byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-        StringBuilder out=new StringBuilder();for(byte b:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return out.toString();
+        char[] out=new char[digest.length*2];
+        for(int i=0;i<digest.length;i++){int b=digest[i]&255;out[i*2]=HEX[b>>>4];out[i*2+1]=HEX[b&15];}
+        return new String(out);
     }
-    private static JSONObject copy(JSONObject value) throws Exception{return new JSONObject(value.toString());}
+    private static JSONObject copy(JSONObject value) throws Exception{return SameJson.copy(value);}
     private static GrokCore.Failure failure(String message){return new GrokCore.Failure(message,true);}
 }

@@ -9,6 +9,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 
@@ -17,7 +18,8 @@ final class GrokVault implements GrokCore.Store {
     private static final String ALIAS="si.zya.grokwear.credentials.v1";
     private static final byte[] AAD="grokwear/grok/v1".getBytes(StandardCharsets.UTF_8);
     private static final Object LOCK=new Object();
-    private static final VaultSnapshotCache CACHE=new VaultSnapshotCache(8,2_000_000);
+    private static final VaultSnapshotCache CACHE=new VaultSnapshotCache(8,4_000_000);
+    private static final ConcurrentHashMap<String,SecretKey> KEYS=new ConcurrentHashMap<>();
     private final AtomicFile file, legacy;
     private final File root;
     private final String alias,cacheKey;
@@ -39,13 +41,28 @@ final class GrokVault implements GrokCore.Store {
     public synchronized JSONObject read() throws Exception {
         synchronized(LOCK){return CACHE.read(cacheKey,()->version().cacheVersion,()->{migrate();return readFile(file);});}
     }
-    private JSONObject readFile(AtomicFile source) throws Exception {
-        if(!source.getBaseFile().exists()&&!new File(source.getBaseFile()+".bak").exists())return new JSONObject();
+    public synchronized <T> T readProjection(String projectionKey,VaultSnapshotCache.Projector<T> projector) throws Exception {
+        synchronized(LOCK){return CACHE.readProjection(cacheKey,()->version().cacheVersion,()->{migrate();return readFile(file);},projectionKey,projector);}
+    }
+    private byte[] decryptFile(AtomicFile source) throws Exception {
         try(InputStream in=source.openRead()) {
             byte[] encoded=readBounded(in,2*1024*1024);
             if(encoded.length<29)throw new IOException();
-            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Arrays.copyOf(encoded,12)));c.updateAAD(AAD);
-            byte[] clear=c.doFinal(encoded,12,encoded.length-12);
+            GCMParameterSpec spec=new GCMParameterSpec(128,encoded,0,12);
+            try {
+                Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(false,true),spec);c.updateAAD(AAD);
+                return c.doFinal(encoded,12,encoded.length-12);
+            } catch(Exception retryable) {
+                if(KEYS.remove(alias)==null)throw retryable;
+                Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(false,false),spec);c.updateAAD(AAD);
+                return c.doFinal(encoded,12,encoded.length-12);
+            }
+        }
+    }
+    private JSONObject readFile(AtomicFile source) throws Exception {
+        if(!source.getBaseFile().exists()&&!new File(source.getBaseFile()+".bak").exists())return new JSONObject();
+        try {
+            byte[] clear=decryptFile(source);
             try{return new JSONObject(new String(clear,StandardCharsets.UTF_8));}finally{Arrays.fill(clear,(byte)0);}
         }catch(Exception e){throw new GrokCore.Failure("Grok storage is unreadable. Unlink Grok before linking again.",true);}
     }
@@ -55,32 +72,51 @@ final class GrokVault implements GrokCore.Store {
         // The caller supplies the complete replacement. In particular, explicit unlink/reset
         // must not read a corrupt legacy credential before it can replace local state.
         File parent=file.getBaseFile().getParentFile();
-        if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Could not open private work storage.");
+        boolean parentCreated=!parent.isDirectory();
+        if(parentCreated&&!parent.mkdirs())throw new IOException("Could not open private work storage.");
         String serialized=value.toString();byte[] clear=serialized.getBytes(StandardCharsets.UTF_8);FileOutputStream out=null;
         try {
             if(clear.length>1900000)throw new IOException();
-            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key(true));c.updateAAD(AAD);
+            Cipher c=encryptCipher();
             out=file.startWrite();out.write(c.getIV());out.write(c.doFinal(clear));out.getFD().sync();file.finishWrite(out);out=null;
-            for(File dir=parent;dir!=null;dir=dir.getParentFile()){
-                syncDirectory(dir);if(dir.equals(root))break;
+            syncDirectory(parent);
+            if(parentCreated){
+                for(File dir=parent.getParentFile();dir!=null;dir=dir.getParentFile()){
+                    syncDirectory(dir);if(dir.equals(root))break;
+                }
             }
             FileVersion verifiedVersion=version();
-            if(!readFile(file).toString().equals(serialized))throw new IOException();
+            // Full authenticated readback from disk, verifying exact plaintext bytes without re-parsing JSON.
+            byte[] verified=decryptFile(file);
+            try{if(!Arrays.equals(clear,verified))throw new IOException();}finally{Arrays.fill(verified,(byte)0);}
             // The old copy remains recoverable until the new file and its directory links verify.
-            legacy.delete();
-            if(legacy.getBaseFile().exists()||new File(legacy.getBaseFile()+".bak").exists()
-                    ||new File(legacy.getBaseFile()+".new").exists())throw new IOException();
-            syncDirectory(root);
-            FileVersion savedVersion=version();
-            if(verifiedVersion.primary!=null&&savedVersion.primary!=null&&!verifiedVersion.primary.equals(savedVersion.primary))throw new IOException();
+            FileVersion savedVersion=verifiedVersion;
+            if(hasLegacyFiles()){
+                legacy.delete();
+                if(hasLegacyFiles())throw new IOException();
+                syncDirectory(root);
+                savedVersion=version();
+                if(verifiedVersion.primary!=null&&savedVersion.primary!=null&&!verifiedVersion.primary.equals(savedVersion.primary))throw new IOException();
+            }
             // Publish only after encryption, fsync, authenticated readback and legacy cleanup.
             // Unknown/replaced metadata disables caching rather than trusting an old snapshot.
             String stamp=verifiedVersion.primary!=null&&verifiedVersion.primary.equals(savedVersion.primary)?savedVersion.cacheVersion:null;
-            return new VaultSnapshotCache.Saved(stamp,serialized);
+            return new VaultSnapshotCache.Saved(stamp,serialized.length(),SameJson.copy(value));
         }catch(Exception e){if(out!=null)file.failWrite(out);throw new GrokCore.Failure("Could not save Grok state. Check Grok before sending again.",true);}
         finally{Arrays.fill(clear,(byte)0);}
         });
         }
+    }
+    private Cipher encryptCipher()throws Exception {
+        try {
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key(true,true));c.updateAAD(AAD);return c;
+        } catch(Exception retryable) {
+            if(KEYS.remove(alias)==null)throw retryable;
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key(true,false));c.updateAAD(AAD);return c;
+        }
+    }
+    private boolean hasLegacyFiles(){
+        return legacy.getBaseFile().exists()||new File(legacy.getBaseFile()+".bak").exists()||new File(legacy.getBaseFile()+".new").exists();
     }
     private static final class FileVersion {
         final String primary,cacheVersion;
@@ -110,11 +146,14 @@ final class GrokVault implements GrokCore.Store {
         java.io.FileDescriptor descriptor=android.system.Os.open(directory.getAbsolutePath(),android.system.OsConstants.O_RDONLY,0);
         try{android.system.Os.fsync(descriptor);}finally{android.system.Os.close(descriptor);}
     }
-    private javax.crypto.SecretKey key(boolean create)throws Exception {
+    private javax.crypto.SecretKey key(boolean create,boolean allowCache)throws Exception {
+        if(allowCache){SecretKey cached=KEYS.get(alias);if(cached!=null)return cached;}
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);javax.crypto.SecretKey k=(javax.crypto.SecretKey)ks.getKey(alias,null);
-        if(k!=null)return k;if(!create)throw new IOException();
+        if(k!=null){KEYS.put(alias,k);return k;}
+        if(!create)throw new IOException();
         KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");gen.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());return gen.generateKey();
+                .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        k=gen.generateKey();KEYS.put(alias,k);return k;
     }
     static byte[] readBounded(InputStream in,int max)throws IOException {
         ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] block=new byte[4096];int n;

@@ -702,4 +702,25 @@ public class GrokAuthCoreTest {
         Fixture f=new Fixture();f.core.begin();f.poll=new GrokAuthCore.Reply(200,login("owner",NOW-1000));refused(()->f.core.poll());
         assertFalse(f.core.state().getBoolean("linked"));
     }
+    @Test public void bootstrapCommitUsesSingleWriteAndGatewayDueHandlesJwtAndOpaqueTokens()throws Exception {
+        int[] writes={0};
+        Memory mem=new Memory();
+        GrokAuthCore.Store counting=new GrokAuthCore.Store(){
+            public JSONObject read()throws Exception{return mem.read();}
+            public void write(JSONObject next)throws Exception{writes[0]++;mem.write(next);}
+        };
+        GrokAuthCore.forgetRecoveries();
+        GrokAuthCore core=new GrokAuthCore(counting,(op,in)->op.equals(GrokAuthCore.POLL)
+            ?new GrokAuthCore.Reply(200,login("owner",NOW+3_600_000))
+            :new GrokAuthCore.Reply(200,new JSONObject().put("gatewayUrl","https://watch.cursorvm.com").put("gatewayToken","opaque-token").put("networkToken","net")),()->NOW);
+        core.begin();core.poll();
+        writes[0]=0;core.currentConfig();
+        assertEquals("mark operation + single commit write",2,writes[0]);
+        JSONObject opaque=new JSONObject().put("gatewayToken","opaque-non-jwt");
+        assertFalse(GrokAuthCore.gatewayDue(opaque,NOW,NOW+1000));
+        JSONObject jwt=new JSONObject().put("gatewayToken",token("owner",NOW+GrokAuthCore.REFRESH_LEAD_MS-1000));
+        assertTrue(GrokAuthCore.gatewayDue(jwt,NOW,NOW));
+        JSONObject freshJwt=new JSONObject().put("gatewayToken",token("owner",NOW+GrokAuthCore.REFRESH_LEAD_MS+60_000));
+        assertFalse(GrokAuthCore.gatewayDue(freshJwt,NOW,NOW));
+    }
 }

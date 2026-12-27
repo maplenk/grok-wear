@@ -44,8 +44,8 @@ public final class ComplicationSetupActivity extends Activity {
         scroll.requestFocus();
         TextView title=text(getString(R.string.complication_setup_title),17,Look.onSurface);title.setTypeface(Typeface.create(Typeface.DEFAULT,600,false));title.setAccessibilityHeading(true);
         list.addView(title,new LinearLayout.LayoutParams(-2,-2));
-        // The saved list is an encrypted file: read the tiny photo-free summary off the main thread.
-        new Thread(()->{JSONObject roster=null;try{roster=GrokTileService.readSummary(getApplicationContext());}catch(Exception signedOutOrUnread){}
+        // The saved list is an encrypted file: read off the main thread.
+        new Thread(()->{JSONObject roster=null;try{roster=new BotAccount(getApplicationContext()).rosterSummary();}catch(Exception signedOutOrUnread){}
             JSONObject found=roster;runOnUiThread(()->{if(!isFinishing())options(found);});},"grok-complication-setup").start();
     }
 

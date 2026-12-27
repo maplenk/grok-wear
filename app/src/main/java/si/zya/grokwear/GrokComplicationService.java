@@ -36,7 +36,7 @@ public final class GrokComplicationService extends ComplicationDataSourceService
     @Override public void onComplicationRequest(ComplicationRequest request,ComplicationRequestListener listener){
         int instance=request.getComplicationInstanceId();
         READ.execute(()->{String name="",call=null;
-            try{JSONObject roster=GrokTileService.readSummary(getApplicationContext());SharedPreferences prefs=prefs(this);
+            try{JSONObject roster=new BotAccount(getApplicationContext()).rosterSummary();SharedPreferences prefs=prefs(this);
                 JSONObject primary=GrokTileService.pick(roster).optJSONObject("primary");
                 JSONObject target=ComplicationChoice.target(prefs.getString(ComplicationChoice.key(instance),ComplicationChoice.MAIN),prefs.getString(ComplicationChoice.LAST_CALLED,""),roster);
                 if(target!=null){name=target.optString("name","");String id=target.optString("id","");

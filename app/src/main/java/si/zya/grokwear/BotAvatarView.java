@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Cached shipped avatar outlines and eye expressions, sampled with original motion keyframes. */
@@ -112,9 +111,16 @@ public final class BotAvatarView extends View {
         if(d!=null)return d;
         synchronized(BotAvatarView.class){if(shared==null)shared=new Designs(context.getApplicationContext()==null?context:context.getApplicationContext());return shared;}
     }
-    /** Preloads the indexed avatar header off the UI thread so the first screen does no asset I/O on the main thread. */
-    static void preload(Context context){try{designs(context);}catch(Exception ignored){}}
-    /** Dark-theme accent colour for a Bot colour token, reusing the shared avatar header (never re-reading assets). */
+    /** Reads the precompiled binary face designs off the main thread, so the first screen with a face doesn't wait for them. */
+    static void preload(Context context){
+        if(shared!=null)return;
+        Context app=context.getApplicationContext()==null?context:context.getApplicationContext();
+        Thread reader=new Thread(()->{try{designs(app);}catch(Exception invalid){/* the first face tries again and says so */}},"grokwear-faces");
+        reader.setDaemon(true);reader.start();
+    }
+    /** Each avatar colour's dark-theme screen accents (ARGB ints), from the same binary designs the faces use. */
+    static Map<String,Integer> themeColors(Context context)throws Exception{return designs(context).themeDark;}
+    /** Dark-theme accent colour for a Bot colour token, reusing the shared binary avatar header (never re-reading assets). */
     static int themeColor(Context context,String token,int fallback){
         if(token==null||token.isEmpty())return fallback;
         try{Integer c=designs(context).themeDark.get(token);return c==null?fallback:c;}catch(Exception ignored){return fallback;}
@@ -130,14 +136,6 @@ public final class BotAvatarView extends View {
         // From the dimensions, which a bitmap keeps even if recycled: LruCache needs the same size back on removal.
         @Override protected int sizeOf(String key,Bitmap bitmap){return bitmap.getWidth()*bitmap.getHeight()*4+key.length()*2;}
     };
-    /** Idle animation epochs kept per Bot across list rebuilds so settled faces do not restart 6 s of 20 fps drawing. */
-    private static final Map<String,Long> IDLE_EPOCHS=new LinkedHashMap<String,Long>(32,0.75f,true){
-        @Override protected boolean removeEldestEntry(Map.Entry<String,Long> eldest){return size()>200;}
-    };
-    private static long idleEpochFor(String key){
-        if(key==null||key.isEmpty())return SystemClock.uptimeMillis();
-        synchronized(IDLE_EPOCHS){Long existing=IDLE_EPOCHS.get(key);if(existing!=null)return existing;long now=SystemClock.uptimeMillis();IDLE_EPOCHS.put(key,now);return now;}
-    }
 
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final Rect visibleRect=new Rect();private final RectF ring=new RectF();
     private Designs designs;private ShapeBody body;private EyeSet eyes;private AvatarMotion motion;
@@ -145,6 +143,8 @@ public final class BotAvatarView extends View {
     private final Matrix photoMatrix=new Matrix();
     private boolean playing,attached,scheduled,reduced,preview;private String state="idle",shape="blob",name="",color="";
     private double frozenTime;
+    /** Which Bot this face stands for, so a rebuilt screen can match it to the one it replaces. */
+    String botKey;
     // Full-screen call face: the shipped clips at their own scale, with the Bot's voice level nudging the body.
     private boolean lively,bridging;private float fill=.76f,level,shownLevel;private String baseMood="neutral",liveMood;private EyeSet liveEyes;
     /** grow, squash x, squash y, hop x, hop y, pitch, yaw, roll: the last drawn pose, so a new clip eases in from it. */
@@ -166,7 +166,7 @@ public final class BotAvatarView extends View {
         try{designs=designs(context);if(!deferRefresh)refresh();}catch(Exception invalid){setContentDescription("Bot face unavailable");}
     }
     /** Configures all Bot properties in one pass so view creation refreshes once instead of 4-5 times. */
-    void configure(boolean isPreview,String botId,String botName,String avatarShape,String avatarColor,String photoUrl){
+    void configure(boolean isPreview,String botName,String avatarShape,String avatarColor,String photoUrl){
         preview=isPreview;
         String nextName=botName==null?"":botName;
         if(!nextName.equals(name)){releasePhoto();photoDataUrl=null;}
@@ -176,8 +176,6 @@ public final class BotAvatarView extends View {
             shape=designs.hasShape(avatarShape)?avatarShape:"blob";
             color=avatarColor!=null&&designs.colors.containsKey(avatarColor)?avatarColor:"";
         }else{shape="blob";color="";}
-        String epochKey=(botId!=null&&!botId.isEmpty())?botId:name;
-        if(!lively&&state.equals("idle"))epoch=idleEpochFor(epochKey);
         if(!preview&&photoUrl!=null&&!photoUrl.isEmpty()){
             if(!photoUrl.equals(photoDataUrl)||photo==null){
                 releasePhoto();photoDataUrl=null;
@@ -218,8 +216,8 @@ public final class BotAvatarView extends View {
         Bitmap hit=PHOTOS.get(value);if(hit!=null&&!hit.isRecycled())return hit;
         Bitmap decoded=decodePhoto(value);if(decoded!=null)PHOTOS.put(value,decoded);return decoded;
     }
-    /** Sign-out: the previous account's photos and idle epochs leave memory with the rest of its data. */
-    static void forgetPhotos(){PHOTOS.evictAll();synchronized(IDLE_EPOCHS){IDLE_EPOCHS.clear();}}
+    /** Sign-out: the previous account's photos leave memory with the rest of its data. */
+    static void forgetPhotos(){PHOTOS.evictAll();}
     /** Memory pressure / backgrounded UI: release cached photo bitmaps; visible views retain their own reference until detached. */
     static void trimPhotos(){PHOTOS.evictAll();}
     /** Tests: bytes the cache holds now. */
@@ -261,6 +259,15 @@ public final class BotAvatarView extends View {
     /** The face fills this share of the view and plays the original clips; list-sized faces keep the lighter motion. */
     public void setLively(boolean value,float share){lively=value;fill=share;bridging=false;if(value)epoch=SystemClock.uptimeMillis();updateSchedule();}
     public void running(boolean value){if(playing==value)return;if(!value)frozenTime=(SystemClock.uptimeMillis()-epoch)/1000.0;else epoch=SystemClock.uptimeMillis()-(long)(frozenTime*1000);playing=value;updateSchedule();}
+    /** Seconds into this list-sized face's idle motion, for the face that replaces it; -1 when it isn't idle. */
+    double idleSeconds(){return lively||!state.equals("idle")?-1:playing?(SystemClock.uptimeMillis()-epoch)/1000.0:frozenTime;}
+    /**
+     * Takes over from the face this Bot had before the screen was rebuilt, so a face that has settled stays at rest:
+     * otherwise every change to any Bot's row set the whole list blinking again. Call before state() and running().
+     */
+    void continueIdle(double seconds){if(seconds>=0&&!lively&&state.equals("idle"))frozenTime=seconds;}
+    /** Coming back to the app: idle faces breathe and blink again, as on a fresh screen. */
+    void greet(){if(!lively&&state.equals("idle")){frozenTime=0;epoch=SystemClock.uptimeMillis();}}
     public void setReducedMotion(boolean value){reduced=value;updateSchedule();}
     boolean animationScheduled(){return scheduled;}
     private boolean canAnimate(){boolean live=body!=null&&eyes!=null&&playing&&attached&&!reduced&&ValueAnimator.areAnimatorsEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getGlobalVisibleRect(visibleRect);

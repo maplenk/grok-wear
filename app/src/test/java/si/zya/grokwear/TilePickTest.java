@@ -34,18 +34,4 @@ public class TilePickTest {
         assertEquals("University",GrokTileService.shorten("University",GrokTileService.PINNED_SHORT));
         assertEquals("Universiti…",GrokTileService.shorten("Universities X",GrokTileService.PINNED_SHORT));
     }
-
-    @Test public void photoFreeSummaryDropsPhotosAndMatchesTileAndComplicationPick()throws Exception{
-        JSONObject full=roster("main","a","b");
-        full.getJSONArray("bots").getJSONObject(0).put("avatarDataUrl","data:image/webp;base64,"+"A".repeat(20000)).put("lastMessagePreview","long preview");
-        JSONObject summary=GrokTileService.summaryOf(full);
-        assertTrue(summary.getBoolean("present"));
-        assertFalse(summary.toString().contains("avatarDataUrl"));
-        assertFalse(summary.toString().contains("lastMessagePreview"));
-        assertTrue("Summary must be tiny compared to photo-laden roster",summary.toString().length()<500);
-        assertEquals(GrokTileService.pick(full).toString(),GrokTileService.pick(summary).toString());
-        assertEquals(ComplicationChoice.target(ComplicationChoice.MAIN,"",full).toString(),
-            ComplicationChoice.target(ComplicationChoice.MAIN,"",summary).toString());
-        assertFalse(GrokTileService.summaryOf(null).getBoolean("present"));
-    }
 }

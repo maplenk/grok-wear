@@ -13,18 +13,15 @@ import okhttp3.Response;
 
 /** Fixed vendor destinations only. Calls must run on GrokClient's background worker. */
 final class GrokAuthClient {
-    private static volatile boolean netReady;
-    private static final class Net {
-        static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
-                .readTimeout(20,TimeUnit.SECONDS).writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS)
-                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+    /** Shares BotAccount's HTTP/2 pool and TLS session cache to api2.cursor.sh, initialized lazily off the UI thread. */
+    private static final class Clients {
+        static final OkHttpClient HTTP=BotAccount.sharedHttp();
         // EnsureSandBox answers once the Bot's sandbox is running, which can take a while when it was asleep.
         static final OkHttpClient SANDBOX=HTTP.newBuilder().readTimeout(45,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build();
         // The official clients give the access check 10 s.
         static final OkHttpClient ACCESS=HTTP.newBuilder().callTimeout(10,TimeUnit.SECONDS).build();
-        static { netReady=true; }
     }
-    static void networkChanged(){if(!netReady)return;try{Net.HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}}
+    static void networkChanged(){}
     final GrokAuthCore core;
     // A newer client version learned from Grok's update feed, kept across restarts. Not account data, so
     // signing out keeps it; an app update with a newer built-in version replaces it.
@@ -104,7 +101,7 @@ final class GrokAuthClient {
                     .header("x-cursor-client-version",GrokAuthCore.clientVersion()).header("x-sand-box-namespace","prod");
             if(input.has("selectedTeamId"))request.header("x-cursor-team-id",Long.toString(input.getLong("selectedTeamId")));
         } else throw new GrokCore.Failure("This Grok sign-in operation is not enabled.",true);
-        OkHttpClient client=GrokAuthCore.BOOTSTRAP.equals(operation)?Net.SANDBOX:GrokAuthCore.ACCESS.equals(operation)?Net.ACCESS:Net.HTTP;
+        OkHttpClient client=GrokAuthCore.BOOTSTRAP.equals(operation)?Clients.SANDBOX:GrokAuthCore.ACCESS.equals(operation)?Clients.ACCESS:Clients.HTTP;
         try(Response response=client.newCall(request.build()).execute()) {
             // Error bodies can contain account data: only the status, Connect code, failure hint and scope reason are kept.
             if(response.code()!=200)return new GrokAuthCore.Reply(response.code(),new JSONObject(),refusal(response));

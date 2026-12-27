@@ -15,6 +15,8 @@ final class Look {
         surfaceLow,surface,surfaceHigh,onSurface,onSurfaceVariant,outline,outlineVariant,
         error,onError,errorContainer,onErrorContainer;
     static final int BACKGROUND=0xff000000;
+    // Home and calls, measured on the Apple Watch app. Hang up and the star carry icons, never text.
+    static final int GLASS_FILL=0x26ffffff,GLASS_RIM=0x2effffff,HANG_UP=0xfffd5558,STAR=0xffdb941e;
     static boolean dynamic;
     static{baseline();}
 
@@ -62,6 +64,8 @@ final class Look {
         return 0xff000000|Math.round(ar+(br-ar)*t)<<16|Math.round(ag+(bg-ag)*t)<<8|Math.round(ab+(bb-ab)*t);
     }
     static int alpha(int color,float a){return (Math.round(a*255)<<24)|(color&0xffffff);}
+    /** The Bot's colour as text on the black screen: lightened only as far as it needs to read (4.5:1). */
+    static int botText(int bot){int color=bot|0xff000000;for(int i=0;i<=20;i++){int tried=mix(color,0xffffffff,i/20f);if(contrast(tried,BACKGROUND)>=5.5)return tried;}return 0xffffffff;}
     /** WCAG contrast ratio of two opaque colours. */
     static double contrast(int a,int b){double la=luminance(a),lb=luminance(b);return (Math.max(la,lb)+.05)/(Math.min(la,lb)+.05);}
     static double luminance(int color){

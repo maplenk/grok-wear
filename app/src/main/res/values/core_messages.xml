@@ -13,6 +13,7 @@
     <string name="core_allow_to_run_a_command_on">Allow %1$s to run a command on your computer?</string>
     <string name="core_allow_to_run_a_command">Allow %1$s to run a command?</string>
     <string name="core_allow_to_use_a_connected_app">Allow %1$s to use a connected app?</string>
+    <string name="core_allow_once">Allow once</string>
     <string name="core_allow">Allow</string>
     <string name="core_answer_on_your_computer">Answer on your computer</string>
     <string name="core_approved_to_send">Approved to send</string>
@@ -249,6 +250,7 @@
         <item>@string/action_call</item>
         <item>@string/action_send</item>
         <item>@string/action_cancel</item>
+        <item>@string/core_allow_once</item>
         <item>@string/core_allow</item>
         <item>@string/approval_deny</item>
         <item>@string/core_answer_on_your_computer</item>

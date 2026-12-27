@@ -18,13 +18,23 @@ final class VoiceStartup implements AutoCloseable {
         Result(HistoryCoordinator.Context history,JSONObject plan,JSONObject credential){this.history=history;this.plan=plan;this.credential=credential;}
     }
     interface TransportReady {void accept(JSONObject plan,JSONObject credential)throws Exception;}
+    /** Fires as soon as the voice credential arrives so WebSocket dial overlaps with harness setup. */
+    interface CredentialReady {void accept(JSONObject credential,JSONObject planOrNull)throws Exception;}
+    /** Fires when the harness plan arrives after the credential already opened the transport. */
+    interface PlanReady {void accept(JSONObject plan)throws Exception;}
     Result prepare(Callable<HistoryCoordinator.Context> history,Callable<JSONObject> harness,Callable<JSONObject> mint)throws Exception {
         return prepare(history,harness,mint,(plan,credential)->{});
     }
     Result prepare(Callable<HistoryCoordinator.Context> history,Callable<JSONObject> harness,Callable<JSONObject> mint,TransportReady transport)throws Exception {
+        JSONObject[] cred={null};
+        return prepare(history,harness,mint,
+            (credential,planOrNull)->{cred[0]=credential;if(planOrNull!=null)transport.accept(planOrNull,credential);},
+            plan->transport.accept(plan,cred[0]));
+    }
+    Result prepare(Callable<HistoryCoordinator.Context> history,Callable<JSONObject> harness,Callable<JSONObject> mint,CredentialReady onCredential,PlanReady onPlan)throws Exception {
         joining=Thread.currentThread();
         CompletionService<Part> completed=new ExecutorCompletionService<>(workers);
-        Object[] values=new Object[3];boolean announced=false;
+        Object[] values=new Object[3];boolean dialed=false,planDelivered=false;
         try {
             submit(completed,0,history);submit(completed,1,harness);submit(completed,2,mint);
             for(int i=0;i<3;i++){
@@ -33,8 +43,12 @@ final class VoiceStartup implements AutoCloseable {
                 Future<Part> next=completed.poll(remaining,TimeUnit.NANOSECONDS);
                 if(next==null)throw new TimeoutException("Voice startup deadline exceeded");
                 Part part=next.get();values[part.index]=part.value;
-                if(!announced&&values[1]!=null&&values[2]!=null){
-                    check();announced=true;transport.accept((JSONObject)values[1],(JSONObject)values[2]);
+                if(!dialed&&values[2]!=null){
+                    check();dialed=true;planDelivered=values[1]!=null;
+                    onCredential.accept((JSONObject)values[2],(JSONObject)values[1]);
+                }else if(dialed&&!planDelivered&&values[1]!=null){
+                    check();planDelivered=true;
+                    onPlan.accept((JSONObject)values[1]);
                 }
             }
             check();return new Result((HistoryCoordinator.Context)values[0],(JSONObject)values[1],(JSONObject)values[2]);
