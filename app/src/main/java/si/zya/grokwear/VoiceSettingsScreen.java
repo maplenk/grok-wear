@@ -87,7 +87,7 @@ final class VoiceSettingsScreen {
      * there is no Bot. Each row opens its list, and choosing or Back returns to the screen that holds the rows.
      */
     View rows(JSONObject bot){
-        if(bot.optString("id").isEmpty())return new View(ui.context());
+        if(!preview&&bot.optString("id").isEmpty())return new View(ui.context());
         if(!preview&&(!botId.equals(bot.optString("id"))||SystemClock.elapsedRealtime()-loadedAt>FRESH_MS))open(bot);
         list="";
         return views();
