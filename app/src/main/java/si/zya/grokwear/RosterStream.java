@@ -56,7 +56,7 @@ final class RosterStream {
         Bytes out=new Bytes(16384),string=new Bytes(4096);
         byte[] block=new byte[16384];long total=0;int photoBytes=0,limit=0,n;
         // key: the member name the next value belongs to; last: the latest short string, a key if ':' follows.
-        boolean inString=false,escaped=false,dropped=false,photo=false,sawBackslash=false;String key="",last="";
+        boolean inString=false,escaped=false,dropped=false,photo=false,sawBackslash=false,budgetFull=false;String key="",last="";
         while((n=in.read(block))!=-1){
             total+=n;raw[0]=total;if(total>maxRaw)throw new GrokVault.ResponseTooLarge("Bot list",maxRaw);
             int i=0;
@@ -65,9 +65,9 @@ final class RosterStream {
                     byte c=block[i++];
                     if(c=='"'){
                         inString=true;escaped=false;sawBackslash=false;string.reset();
-                        // Past the longest string that could be used (or once the photo budget cannot fit another photo), stop holding it.
+                        // Past the longest string that could be used (or once the photo budget is full), stop holding it.
                         photo="avatarDataUrl".equals(key);
-                        dropped=photo&&photoBytes+MIN_PHOTO_BYTES>PHOTOS;
+                        dropped=photo&&(budgetFull||photoBytes+MIN_PHOTO_BYTES>PHOTOS);
                         limit=photo?PHOTO_IN:PREVIEW;
                         continue;
                     }
@@ -99,9 +99,11 @@ final class RosterStream {
                     // JSON may escape "/" as "\/", which base64 uses.
                     else if(photo){
                         String small=photos.shrink(string.utf8Photo(sawBackslash));
-                        if(!small.isEmpty()&&small.length()<=PREVIEW&&photoBytes+small.length()<=PHOTOS){
-                            byte[] smallBytes=small.getBytes(StandardCharsets.UTF_8);
-                            out.write(smallBytes,0,smallBytes.length);photoBytes+=small.length();
+                        if(!small.isEmpty()&&small.length()<=PREVIEW){
+                            if(photoBytes+small.length()<=PHOTOS){
+                                byte[] smallBytes=small.getBytes(StandardCharsets.UTF_8);
+                                out.write(smallBytes,0,smallBytes.length);photoBytes+=small.length();
+                            }else budgetFull=true;
                         }
                     }else if(size<=SHORT||"lastMessagePreview".equals(key)&&size<=PREVIEW){
                         out.write(string.buf,0,size);
