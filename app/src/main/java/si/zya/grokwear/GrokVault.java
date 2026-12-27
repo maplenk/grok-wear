@@ -39,6 +39,9 @@ final class GrokVault implements GrokCore.Store {
     public synchronized JSONObject read() throws Exception {
         synchronized(LOCK){return CACHE.read(cacheKey,()->version().cacheVersion,()->{migrate();return readFile(file);});}
     }
+    public synchronized <T> T readProjection(String projectionKey,VaultSnapshotCache.Projector<T> projector) throws Exception {
+        synchronized(LOCK){return CACHE.readProjection(cacheKey,()->version().cacheVersion,()->{migrate();return readFile(file);},projectionKey,projector);}
+    }
     private JSONObject readFile(AtomicFile source) throws Exception {
         if(!source.getBaseFile().exists()&&!new File(source.getBaseFile()+".bak").exists())return new JSONObject();
         try(InputStream in=source.openRead()) {

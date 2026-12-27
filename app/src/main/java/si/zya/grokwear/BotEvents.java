@@ -36,7 +36,11 @@ final class BotEvents {
     }
     /** Reads one frame; anything else (other channels, malformed data) is null. */
     static Event parse(String data){
-        try{JSONObject frame=new JSONObject(data),payload=frame.optJSONObject("payload");if(payload==null)return null;
+        try{return parse(new JSONObject(data));}catch(Exception malformed){return null;}
+    }
+    /** Reads an already-parsed frame without serializing and re-parsing it. */
+    static Event parse(JSONObject frame){
+        try{if(frame==null)return null;JSONObject payload=frame.optJSONObject("payload");if(payload==null)return null;
             String channel=GrokCore.text(frame,"channel");
             if(channel.equals("agent-upserted")){
                 // The same reduction as listAgents rows. Live rows come without photos; callers keep the saved one.

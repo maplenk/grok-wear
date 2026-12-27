@@ -211,4 +211,22 @@ public class RosterCacheTest {
         try{core.select("first");fail("Selected from another link's list");}catch(GrokCore.Failure expected){}
         assertEquals("",core.harnessOf("first"));
     }
+    @Test public void rosterIndexOmitsPhotosAndRespectsLinkBinding()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();
+        GrokCore core=linked(store,(config,method,body)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","srv").put("name","Server").put("harness","temporal").put("avatarDataUrl","data:image/webp;base64,AAAA"))
+            .put(new JSONObject().put("id","box").put("name","Box").put("harness","box"))));
+        core.bots();
+        GrokCore.RosterIndex idx=core.rosterIndex(ACCOUNT,GENERATION);
+        assertTrue(idx.present);assertTrue(idx.hasServerBots);assertEquals(2,idx.byId.size());
+        assertFalse("photo omitted from live index",idx.byId.get("srv").has("avatarDataUrl"));
+        assertEquals("temporal",core.harnessOf("srv"));assertEquals("box",core.harnessOf("box"));
+        // States.over(Map, ids, now) returns updated row without touching unrelated bots.
+        ServerTranscripts.States states=new ServerTranscripts.States();
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","srv").put("unreadCount",3))));
+        java.util.List<JSONObject> rows=states.over(idx.byId,java.util.Collections.singleton("srv"),1000L);
+        assertEquals(1,rows.size());assertEquals(3,rows.get(0).getInt("unreadCount"));assertFalse(rows.get(0).has("avatarDataUrl"));
+        // Unlink invalidates index for old account.
+        core.unlink();try{core.rosterIndex(ACCOUNT,GENERATION);fail();}catch(GrokCore.Failure expected){}
+    }
 }

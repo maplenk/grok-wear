@@ -91,4 +91,19 @@ public final class VaultSnapshotCacheTest {
         for(int i=0;i<5;i++){r.read();c.read();}
         assertEquals(1,roster.reads);assertEquals(1,continuity.reads);
     }
+    @Test public void projectionsReuseCachedValueAndInvalidateOnWriteOrReplacement()throws Exception {
+        VaultSnapshotCache cache=new VaultSnapshotCache(8,2000);Disk disk=new Disk();
+        int[] builds={0};
+        VaultSnapshotCache.Projector<String> proj=s->{builds[0]++;return s.getJSONObject("bot").getString("name");};
+        assertEquals("Saved",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals("Saved",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(1,disk.reads);assertEquals(1,builds[0]);
+        Vault v=new Vault(cache,disk,"p");
+        v.write(new JSONObject().put("bot",new JSONObject().put("name","Updated")));
+        assertEquals("Updated",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(1,disk.reads);assertEquals(2,builds[0]);
+        disk.json="{\"bot\":{\"name\":\"External\"}}";disk.version="external-inode";
+        assertEquals("External",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(2,disk.reads);assertEquals(3,builds[0]);
+    }
 }

@@ -1235,6 +1235,7 @@ public class MainActivity extends Activity {
     /** Live roster and chat events while the app is open. They only update what's shown; reads stay the source. */
     private final EventStream.Listener live=new EventStream.Listener(){
         public void bot(String identity,JSONObject row){if(liveCurrent(identity))liveBot(row);}
+        public void bots(String identity,java.util.List<JSONObject> rows){if(liveCurrent(identity))liveBots(rows);}
         // Your message or the Bot's reply; tool steps and other entries don't change the chat.
         public void entry(String identity,String botId,JSONObject entry){if(liveCurrent(identity)&&(entry.optBoolean("reply")||entry.optBoolean("user")||entry.has("approval")||entry.has("call")||entry.has("question")||entry.has("widget")||entry.has("phoneTool")))liveEntry(botId);}
         public void connected(String identity,boolean again){
@@ -1267,6 +1268,24 @@ public class MainActivity extends Activity {
         // with a count, only the chat's own unread messages count.
         long now=android.os.SystemClock.elapsedRealtime(),count=row.optLong("unreadCount",-1);
         if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+        if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
+    }
+    /** Applies a whole frame of live Bot rows in O(N) using a single id -> row index and at most one render. */
+    private void liveBots(java.util.List<JSONObject> rows){
+        if(rows.size()==1){liveBot(rows.get(0));return;}
+        java.util.Map<String,JSONObject> byId=new java.util.HashMap<>(Math.max(4,bots.length()*2));
+        for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null)byId.put(b.optString("id"),b);}
+        boolean changed=false,missing=false;String selectedId=selectedMetadata.optString("id");
+        long now=android.os.SystemClock.elapsedRealtime();
+        try{for(JSONObject row:rows){
+            String id=row.optString("id");JSONObject b=byId.get(id);
+            if(b==null){missing=true;continue;}
+            changed|=merge(b,row);
+            if(id.equals(selectedId))merge(selectedMetadata,row);
+            long count=row.optLong("unreadCount",-1);
+            if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+        }}catch(Exception ignored){}
+        if(missing&&screen.equals("bots"))refreshBots(false);
         if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
     }
     /** Copies a live row's fields; returns whether a Bot row would look different. */
@@ -2344,7 +2363,7 @@ public class MainActivity extends Activity {
         final int request=++botRequest;activeRosterRequest=request;final String expected=botsAccountBinding;
         rosterWorker.execute(()->{try{
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
-            JSONArray found=account.bots();JSONObject saved=account.cachedRoster();
+            JSONArray found=account.bots();long fetchedAt=account.rosterFetchedAtMs();
             long took=android.os.SystemClock.elapsedRealtime()-elapsed;
             // Every load is logged; a run of them keeps one line, the latest, so failures stay in view. Where the time
             // went: setup (sign-in and the Bot's sandbox), the server's wait, and the download.
@@ -2354,7 +2373,7 @@ public class MainActivity extends Activity {
             ProblemReport.event(getApplicationContext(),"Bot list: ok · "+found.length()+" Bots"+timing+" · "+ProblemReport.network(getApplicationContext()),"Bot list: ok");
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
             // bots() saves the full sanitized roster before this UI callback, even if navigation changed.
-            main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;applyBotRefresh(request,expected,found);if(currentBotRefresh(request,expected))botsFetchedAtMs=saved.optLong("fetchedAtMs");});
+            main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;applyBotRefresh(request,expected,found);if(currentBotRefresh(request,expected))botsFetchedAtMs=fetchedAt;});
             preferencesWorker.execute(()->{try{
                 if(!expected.equals(accountIdentity(account.authState())))return;
                 JSONObject prefs=account.botPreferences();

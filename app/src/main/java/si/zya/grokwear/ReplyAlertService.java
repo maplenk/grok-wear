@@ -158,10 +158,7 @@ public final class ReplyAlertService extends Service {
      * saved roster is older, or there is none.
      */
     private static JSONArray savedRows(BotAccount account)throws Exception {
-        JSONObject saved=account.cachedRoster();JSONArray rows=saved.optJSONArray("bots");
-        long fetched=saved.optLong("fetchedAtMs"),age=System.currentTimeMillis()-fetched;
-        if(!saved.optBoolean("present")||rows==null||fetched<=0||age<0||age>=ROSTER_FRESH_MS)return null;
-        return BotEvents.Waits.activityOnly(rows);
+        return account.savedActivity(ROSTER_FRESH_MS);
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){ProblemReport.watchCrashes(this);

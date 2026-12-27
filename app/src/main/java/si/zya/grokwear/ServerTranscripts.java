@@ -259,7 +259,12 @@ final class ServerTranscripts {
         synchronized List<JSONObject> over(JSONArray saved,Iterable<String> ids,long now)throws Exception {
             Map<String,JSONObject> byId=new HashMap<>();
             for(int i=0;i<saved.length();i++){JSONObject row=saved.optJSONObject(i);if(row!=null)byId.putIfAbsent(row.optString("id"),row);}
+            return over(byId,ids,now);
+        }
+        /** Applies live state only to the named Bots using an already-built photo-free id -> row index: O(|ids|). */
+        synchronized List<JSONObject> over(Map<String,JSONObject> byId,Iterable<String> ids,long now)throws Exception {
             List<JSONObject> rows=new ArrayList<>();
+            if(byId==null||byId.isEmpty())return rows;
             for(String id:ids){JSONObject row=byId.get(id);if(row!=null)rows.add(over(row,now));}
             return rows;
         }

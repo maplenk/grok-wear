@@ -754,37 +754,53 @@ final class BotAccount {
         }
         return new JSONObject().put("accepted",true);
     }
-    /** Whether any listed Bot runs on Grok's server, from the saved Bot list (no network). */
+    /** Whether any listed Bot runs on Grok's server, from the photo-free roster index (no network). */
     boolean hasServerBots() throws Exception {
-        JSONObject state=auth.state();if(!state.optBoolean("linked"))return false;
-        JSONArray rows=core.cachedRoster(state.getString("account_key"),state.getString("auth_generation")).optJSONArray("bots");
-        if(rows!=null)for(int i=0;i<rows.length();i++)if(GrokCore.SERVER_HARNESS.equals(rows.getJSONObject(i).optString("harness")))return true;
-        return false;
+        GrokCore.RosterIndex index=rosterIndex();
+        return index!=null&&index.hasServerBots;
     }
     /** A saved Bot row with the live stream's state over it, for a live update; null for a Bot not listed yet. */
     JSONObject serverRow(String botId,JSONObject changed) throws Exception {
-        JSONArray rows=savedRows();
-        if(rows==null)return null;
-        for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(!botId.equals(row.optString("id")))continue;
-            if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
-                if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
-            return SERVER_STATES.over(row,System.currentTimeMillis());}
-        return null;
+        GrokCore.RosterIndex index=rosterIndex();
+        if(index==null||!index.present)return null;
+        JSONObject base=index.byId.get(botId);if(base==null)return null;
+        JSONObject row=SameJson.copy(base);
+        if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
+            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
+        return SERVER_STATES.over(row,System.currentTimeMillis());
     }
     /**
      * The saved rows for these Bots with the live stream's state over them, for one agentState frame; Bots not listed
-     * yet are left out. The saved list holds every Bot's photo, so it is read once for the frame, not once per Bot:
-     * a snapshot frame names them all.
+     * yet are left out. Uses the photo-free RosterIndex in O(|botIds|) instead of re-parsing the photo-laden roster.
      */
     java.util.List<JSONObject> serverRows(java.util.Collection<String> botIds) throws Exception {
         if(botIds.isEmpty())return new java.util.ArrayList<>();
-        JSONArray rows=savedRows();
-        return rows==null?new java.util.ArrayList<>():SERVER_STATES.over(rows,botIds,System.currentTimeMillis());
+        GrokCore.RosterIndex index=rosterIndex();
+        return index==null||!index.present?new java.util.ArrayList<>():SERVER_STATES.over(index.byId,botIds,System.currentTimeMillis());
     }
-    /** The saved Bot list for the signed-in account (disk only), or null when signed out or never loaded. */
-    private JSONArray savedRows() throws Exception {
+    /** Timestamp of the cached roster for the signed-in account, without parsing or copying any Bot rows. */
+    long rosterFetchedAtMs() throws Exception {
+        GrokCore.RosterIndex index=rosterIndex();
+        return index==null?0:index.fetchedAtMs;
+    }
+    /** Activity-only rows for reply-alert catch-up if the saved roster is fresher than freshMs, else null. */
+    JSONArray savedActivity(long freshMs) throws Exception {
+        GrokCore.RosterIndex index=rosterIndex();
+        if(index==null||!index.present)return null;
+        long age=System.currentTimeMillis()-index.fetchedAtMs;
+        if(index.fetchedAtMs<=0||age<0||age>=freshMs)return null;
+        JSONArray activity=new JSONArray();
+        for(JSONObject row:index.byId.values()){
+            JSONObject kept=new JSONObject().put("id",row.optString("id"));
+            for(String key:new String[]{"isRunning","isRunningTurn","isComposingMessage"})if(row.has(key))kept.put(key,row.opt(key));
+            activity.put(kept);
+        }
+        return activity;
+    }
+    /** The photo-free roster index for the signed-in account (disk/cache only), or null when signed out. */
+    private GrokCore.RosterIndex rosterIndex() throws Exception {
         JSONObject state=auth.state();if(!state.optBoolean("linked"))return null;
-        return core.cachedRoster(state.getString("account_key"),state.getString("auth_generation")).optJSONArray("bots");
+        return core.rosterIndex(state.getString("account_key"),state.getString("auth_generation"));
     }
     interface ServerSink {
         void opened(okhttp3.Call call);

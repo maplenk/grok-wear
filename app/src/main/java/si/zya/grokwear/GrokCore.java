@@ -9,7 +9,11 @@ import java.util.function.BooleanSupplier;
 
 /** Watch-owned messaging state. No account discovery, retries of sends, or approvals. */
 final class GrokCore {
-    interface Store { JSONObject read() throws Exception; void write(JSONObject value) throws Exception; }
+    interface Store {
+        JSONObject read() throws Exception;
+        void write(JSONObject value) throws Exception;
+        default <T> T readProjection(String projectionKey,VaultSnapshotCache.Projector<T> projector) throws Exception {return projector.project(read());}
+    }
     interface Transport { JSONObject post(JSONObject config, String method, JSONObject body) throws Exception; }
     interface ConfigProvider {
         JSONObject current(JSONObject root) throws Exception;
@@ -75,6 +79,59 @@ final class GrokCore {
     private static JSONObject bound(JSONObject saved,JSONObject root) throws Exception {
         for(String key:BINDING){if(root.has(key))saved.put(key,root.getString(key));else saved.remove(key);}
         return saved;
+    }
+    /**
+     * Photo-free in-memory index of the saved roster, cached inside VaultSnapshotCache under the exact
+     * verified file version. Live updates, harness lookups, and reply-alert activity checks read this in O(1)
+     * without parsing or copying up to 1 MB of Base64 Bot photos.
+     */
+    static final class RosterIndex {
+        static final RosterIndex EMPTY=new RosterIndex("","","",false,false,0,java.util.Collections.emptyMap());
+        final String profile,authAccount,authGeneration;
+        final boolean present,hasServerBots;
+        final long fetchedAtMs;
+        final java.util.Map<String,JSONObject> byId;
+        private RosterIndex(String profile,String authAccount,String authGeneration,boolean present,boolean hasServerBots,long fetchedAtMs,java.util.Map<String,JSONObject> byId){
+            this.profile=profile;this.authAccount=authAccount;this.authGeneration=authGeneration;
+            this.present=present;this.hasServerBots=hasServerBots;this.fetchedAtMs=fetchedAtMs;this.byId=byId;
+        }
+        boolean matches(JSONObject root){
+            return root.optString("profile").equals(profile)&&root.optString("auth_account").equals(authAccount)&&root.optString("auth_generation").equals(authGeneration);
+        }
+        static RosterIndex from(JSONObject saved)throws Exception {
+            if(saved==null)return EMPTY;
+            String profile=saved.optString("profile"),account=saved.optString("auth_account"),generation=saved.optString("auth_generation");
+            JSONArray bots=saved.optJSONArray("candidates");
+            if(bots==null)return new RosterIndex(profile,account,generation,false,false,Math.max(0,saved.optLong("roster_fetched_at_ms")),java.util.Collections.emptyMap());
+            java.util.Map<String,JSONObject> map=new java.util.HashMap<>(Math.max(4,bots.length()*2));
+            boolean server=false;
+            for(int i=0;i<bots.length();i++){
+                JSONObject row=bots.optJSONObject(i);if(row==null)continue;
+                String id=row.optString("id");if(id.isEmpty())continue;
+                if(SERVER_HARNESS.equals(row.optString("harness")))server=true;
+                if(!map.containsKey(id))map.put(id,copyWithoutPhoto(row));
+            }
+            return new RosterIndex(profile,account,generation,true,server,Math.max(0,saved.optLong("roster_fetched_at_ms")),java.util.Collections.unmodifiableMap(map));
+        }
+        private static JSONObject copyWithoutPhoto(JSONObject row)throws Exception {
+            JSONObject out=new JSONObject();
+            for(Iterator<String> keys=row.keys();keys.hasNext();){
+                String key=keys.next();
+                if("avatarDataUrl".equals(key))continue;
+                out.put(key,row.opt(key));
+            }
+            return out;
+        }
+    }
+    /** Photo-free index of the saved roster for this account state; migrates legacy account-embedded lists first. */
+    private RosterIndex rosterIndexOf(JSONObject root)throws Exception {
+        for(String key:ROSTER_KEYS)if(root.has(key)){rosterOf(root);break;}
+        RosterIndex index=roster.readProjection("roster_index",RosterIndex::from);
+        return index.matches(root)?index:RosterIndex.EMPTY;
+    }
+    /** Photo-free index for the signed-in account and generation, or null if sign-in changed. */
+    synchronized RosterIndex rosterIndex(String account,String generation)throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){return rosterIndexOf(rosterRoot(account,generation));}
     }
 
     static JSONObject validateConfig(JSONObject input) throws Exception {
@@ -637,9 +694,8 @@ final class GrokCore {
         synchronized(ACCOUNT_STATE_LOCK){
             JSONObject root=linked(),bot=root.optJSONObject("bot");
             if(bot!=null&&botId.equals(bot.optString("id")))return bot.optString("harness","");
-            JSONArray rows=rosterOf(root).optJSONArray("candidates");
-            if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&botId.equals(row.optString("id")))return row.optString("harness","");}
-            return "";
+            JSONObject row=rosterIndexOf(root).byId.get(botId);
+            return row==null?"":row.optString("harness","");
         }
     }
     /** Bots on this harness keep their chat state on Grok's server (Grok Bot Android 1.25.0's server routing). */
