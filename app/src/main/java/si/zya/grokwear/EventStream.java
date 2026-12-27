@@ -19,6 +19,8 @@ final class EventStream {
     interface Listener {
         /** identity is the account ("account_key/auth_generation") the stream was opened for. */
         void bot(String identity,JSONObject row);
+        /** A batch of Bot rows from one frame (for example a snapshot); default dispatches each to bot(). */
+        default void bots(String identity,java.util.List<JSONObject> rows){for(JSONObject row:rows)bot(identity,row);}
         void entry(String identity,String botId,JSONObject entry);
         /** The stream opened; after a gap (again) events may have been missed, so read once the usual way. */
         default void connected(String identity,boolean again){}

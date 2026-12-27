@@ -9,6 +9,9 @@ public class CaptionPaceTest {
         assertEquals(11*CaptionPace.PER_WORD_MS,CaptionPace.readMs("Your next meeting is at ten with the design team today."));
         assertEquals(CaptionPace.MAX_MS,CaptionPace.readMs("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one"));
         assertEquals(CaptionPace.MIN_MS,CaptionPace.readMs(""));
+        assertEquals(CaptionPace.MIN_MS,CaptionPace.readMs(null));
+        assertEquals(CaptionPace.MIN_MS,CaptionPace.readMs("   \t\n  "));
+        assertEquals(6*CaptionPace.PER_WORD_MS,CaptionPace.readMs("  one   two\tthree\nfour   five six  "));
     }
     @Test public void eachSentenceStaysUpUntilItCanBeRead(){
         String first="Your next meeting is at ten with the design team today.";

@@ -71,7 +71,7 @@ final class ServerEvents {
                     if(!activated[0])return true;
                     if(BuildConfig.DEBUG){java.util.Iterator<String> keys=frame.keys();String kind=keys.hasNext()?keys.next():"empty";String shape=BotAccount.shapeOf(frame,"");android.util.Log.i("GrokWearServer","frame "+kind+" "+shape.substring(0,Math.min(1500,shape.length())));}
                     JSONObject state=frame.optJSONObject("agentState");
-                    if(state!=null){for(JSONObject row:account.serverRows(BotAccount.SERVER_STATES.apply(state)))publish(mine,identity[0],row);return true;}
+                    if(state!=null){publishBatch(mine,identity[0],account.serverRows(BotAccount.SERVER_STATES.apply(state)));return true;}
                     JSONObject roster=frame.optJSONObject("rosterChanged");
                     if(roster!=null){String id=GrokCore.text(roster,"agentId");if(!id.isEmpty())publish(mine,identity[0],account.serverRow(id,roster.optJSONObject("agent")));return true;}
                     // A followed chat's new or changed entries, handed on like the gateway's transcript events.
@@ -111,7 +111,7 @@ final class ServerEvents {
             JSONObject entry=ServerTranscripts.entryOf(row);if(entry==null)continue;
             String type=SCOPES.row(id,generation,row);if(type==null)continue;
             BotEvents.Event event=BotEvents.parse(new JSONObject().put("channel","transcript")
-                .put("payload",new JSONObject().put("type",type).put("agentId",id).put("entry",entry)).toString());
+                .put("payload",new JSONObject().put("type",type).put("agentId",id).put("entry",entry)));
             if(BuildConfig.DEBUG)android.util.Log.i("GrokWearServer","row "+type+" kind="+GrokCore.text(entry,"kind")+" event="+(event==null?"none":event.kind+(event.value.optBoolean("reply")?" reply":event.value.optBoolean("user")?" user":"")));
             if(event==null||identity.isEmpty())continue;
             MAIN.post(()->{if(!current(mine))return;for(EventStream.Listener l:EventStream.listeners())l.entry(identity,event.botId,event.value);});
@@ -126,6 +126,11 @@ final class ServerEvents {
     private static void publish(long mine,String identity,JSONObject row){
         if(row==null||identity.isEmpty())return;
         MAIN.post(()->{if(!current(mine))return;ReplyAlertService.viewed(app,row);for(EventStream.Listener l:EventStream.listeners())l.bot(identity,row);});
+    }
+    /** Hands a whole agentState frame's rows in one main-thread message so snapshot frames don't post N runnables. */
+    private static void publishBatch(long mine,String identity,java.util.List<JSONObject> rows){
+        if(rows==null||rows.isEmpty()||identity.isEmpty())return;
+        MAIN.post(()->{if(!current(mine))return;for(JSONObject row:rows)ReplyAlertService.viewed(app,row);for(EventStream.Listener l:EventStream.listeners())l.bots(identity,rows);});
     }
     /** Keeps a usage-limit notice (UsageTrays) and, if it's news, tells EventStream's listeners on the main thread. */
     private static void usage(long mine,String identity,BotEvents.Event event){

@@ -6,6 +6,11 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * A Bot photo shrunk to the size the watch shows it. The official apps save a custom Bot photo as a
@@ -16,8 +21,58 @@ import java.io.ByteArrayOutputStream;
 final class PhotoShrink implements RosterStream.Photos {
     static final PhotoShrink INSTANCE=new PhotoShrink();
     static final int SIDE=160;
+    private static final int CACHE_MAX_ENTRIES=256,CACHE_MAX_CHARS=1_500_000;
+    private static final Cache CACHE=new Cache(PhotoShrink::shrinkUncached,CACHE_MAX_ENTRIES,CACHE_MAX_CHARS);
     private PhotoShrink(){}
-    @Override public String shrink(String value){
+    @Override public String shrink(String value){return CACHE.shrink(value);}
+    /** Signing out forgets cached shrunk photos from memory. */
+    static void forget(){CACHE.clear();}
+
+    /**
+     * Bounded process-memory LRU cache keyed by SHA-256 of the raw photo data URL so repeated 60 s roster
+     * refreshes reuse shrunk WebPs instead of re-decoding and re-encoding 20–200 PNGs on every refresh.
+     */
+    static final class Cache implements RosterStream.Photos {
+        private static final class DigestKey {
+            final int length,hash;final byte[] sha256;
+            DigestKey(int length,byte[] sha256){this.length=length;this.sha256=sha256;this.hash=31*length+Arrays.hashCode(sha256);}
+            @Override public int hashCode(){return hash;}
+            @Override public boolean equals(Object o){if(this==o)return true;if(!(o instanceof DigestKey))return false;DigestKey k=(DigestKey)o;return length==k.length&&Arrays.equals(sha256,k.sha256);}
+        }
+        private final RosterStream.Photos delegate;
+        private final int maxEntries,maxChars;
+        private int chars;
+        private final LinkedHashMap<DigestKey,String> entries=new LinkedHashMap<>(32,.75f,true);
+        Cache(RosterStream.Photos delegate,int maxEntries,int maxChars){this.delegate=delegate;this.maxEntries=maxEntries;this.maxChars=maxChars;}
+        @Override public String shrink(String value){
+            if(value==null||value.isEmpty())return "";
+            DigestKey key=keyOf(value);
+            if(key!=null){
+                synchronized(this){String hit=entries.get(key);if(hit!=null)return hit;}
+            }
+            String result=delegate.shrink(value);
+            if(result==null)result="";
+            if(key!=null&&result.length()<=maxChars&&maxEntries>0){
+                synchronized(this){
+                    String prev=entries.put(key,result);
+                    if(prev!=null)chars-=prev.length();
+                    chars+=result.length();
+                    while(entries.size()>maxEntries||chars>maxChars){
+                        Map.Entry<DigestKey,String> oldest=entries.entrySet().iterator().next();
+                        entries.remove(oldest.getKey());chars-=oldest.getValue().length();
+                    }
+                }
+            }
+            return result;
+        }
+        synchronized void clear(){entries.clear();chars=0;}
+        private static DigestKey keyOf(String value){
+            try{return new DigestKey(value.length(),MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}
+            catch(Exception unavailable){return null;}
+        }
+    }
+
+    private static String shrinkUncached(String value){
         Bitmap source=null,square=null;
         try{int comma=value.indexOf(',');if(comma<0)return "";
             String header=value.substring(0,comma);

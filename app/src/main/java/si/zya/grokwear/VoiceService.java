@@ -149,7 +149,8 @@ public final class VoiceService extends Service {
             VoiceStartup.Result prepared=pipeline.prepare(()->new HistoryCoordinator.Context(binding,new org.json.JSONArray()),
                 ()->{JSONObject plan=lease.request("VoiceCallHarnessSession",NativeVoiceSession.sessionRequest(bot.getString("id"),bot.getString("name")));planMs=sinceTalk();return plan;},
                 ()->{JSONObject credential=lease.request("MintSandVoiceCallSecret",new JSONObject());mintMs=sinceTalk();return credential;},
-                (plan,credential)->post(mine,()->openPreparedSession(mine,account,bot,binding,plan,credential,pipeline)));
+                (credential,planOrNull)->post(mine,()->openPreparedSession(mine,account,bot,binding,planOrNull,credential,pipeline)),
+                plan->post(mine,()->deliverPreparedPlan(mine,account,bot,binding,plan)));
             account.verifyHistoryBinding(binding,true);
             post(mine,()->{
                 try{
@@ -195,15 +196,24 @@ public final class VoiceService extends Service {
                     public void onDisconnected(String safe){post(mine,()->finish("Call dropped",safe));}
                 },pipeline.remainingMillis());
             session.redialBackend=account::redialBackend;
-            session.preparedStartup(plan,credential,()->account.verifyHistoryBinding(binding,true));
+            if(plan!=null)session.preparedStartup(plan,credential,()->account.verifyHistoryBinding(binding,true));
+            else session.preparedCredential(credential,()->account.verifyHistoryBinding(binding,true));
             emit();notifyCall();session.start();prepareAudio(mine);
-            // Like the official app, for every harness: the Bot's gateway learns this call's id, and its finished work
-            // for the call comes back over the live event stream.
-            presenceAccount=account;presenceBinding=binding;
-            presenceBody=new JSONObject().put("id",bot.getString("id")).put("callId",session.callId()).put("isOnTheLine",true).put("acceptsOverheard",plan.optBoolean("hasOverheard",false));
-            tellHost(account,binding,new JSONObject(presenceBody.toString()));
-            callIdentity=binding.optString("accountKey")+"/"+binding.optString("authGeneration");hearingNudges=true;EventStream.add(this,nudges);
+            if(plan!=null)registerPresence(account,bot,binding,plan);
         }catch(Exception invalid){finish("Call stopped","Voice could not start safely. Try again.");}
+    }
+    private void deliverPreparedPlan(long mine,BotAccount account,JSONObject bot,JSONObject binding,JSONObject plan){
+        if(!valid(mine)||session==null)return;
+        try{session.providePlan(plan);registerPresence(account,bot,binding,plan);}
+        catch(Exception invalid){finish("Call stopped","Voice could not start safely. Try again.");}
+    }
+    private void registerPresence(BotAccount account,JSONObject bot,JSONObject binding,JSONObject plan)throws Exception {
+        // Like the official app, for every harness: the Bot's gateway learns this call's id, and its finished work
+        // for the call comes back over the live event stream.
+        presenceAccount=account;presenceBinding=binding;
+        presenceBody=new JSONObject().put("id",bot.getString("id")).put("callId",session.callId()).put("isOnTheLine",true).put("acceptsOverheard",plan.optBoolean("hasOverheard",false));
+        tellHost(account,binding,new JSONObject(presenceBody.toString()));
+        callIdentity=binding.optString("accountKey")+"/"+binding.optString("authGeneration");hearingNudges=true;EventStream.add(this,nudges);
     }
     /** Fixed local messages only: a Failure carries a safe sentence; anything else may hold private detail. */
     private String setupReason(Exception failed){
@@ -279,7 +289,7 @@ public final class VoiceService extends Service {
     private String spokenLine(){
         String text=replyText;NativeAudio playing=audio;
         if(text.isEmpty()||"You".equals(speaker))return caption;
-        if(NativeAudio.silentReplies(this))return pacedLine(text);
+        if(playing!=null?playing.isSilent():NativeAudio.silentReplies(this))return pacedLine(text);
         // Between and after answers keep the last sentence heard, never jump back to the start.
         if(playing==null||!"Speaking".equals(state))return lastSpoken.isEmpty()?MessageText.sentenceAt(text,0):lastSpoken;
         long queued=playing.queuedFrames()-replyStartFrame,played=playing.playedFrames()-replyStartFrame;

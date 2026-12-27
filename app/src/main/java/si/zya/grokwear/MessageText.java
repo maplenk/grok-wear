@@ -1,5 +1,7 @@
 package si.zya.grokwear;
 
+import java.util.regex.Pattern;
+
 /**
  * Small, non-HTML display normalizer. Stored and model-facing messages are never changed.
  * Every pattern runs in linear time, since replies can be long and are shown on the main thread: line-start
@@ -7,19 +9,31 @@ package si.zya.grokwear;
  */
 final class MessageText {
     private MessageText() {}
+    private static final Pattern CODE_FENCE = Pattern.compile("(?m)^\\s{0,32}```[^\\n]*\\n?");
+    private static final Pattern BOLD_STAR = Pattern.compile("(?s)\\*\\*(.+?)\\*\\*");
+    private static final Pattern BOLD_UNDER = Pattern.compile("(?s)__(.+?)__");
+    private static final Pattern STRIKE = Pattern.compile("(?s)~~(.+?)~~");
+    private static final Pattern INLINE_CODE = Pattern.compile("`([^`\\n]+)`");
+    private static final Pattern HEADING_PLAIN = Pattern.compile("(?m)^\\s{0,3}#{1,6}\\s+");
+    private static final Pattern HEADING_STYLED = Pattern.compile("(?m)^\\s{0,3}#{1,6}\\s+(.+)$");
+    private static final Pattern BLOCKQUOTE = Pattern.compile("(?m)^\\s{0,32}>\\s?");
+    private static final Pattern BULLET = Pattern.compile("(?m)^\\s{0,32}[-*]\\s+");
+    private static final Pattern ITALIC_STAR = Pattern.compile("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)");
+    private static final Pattern ITALIC_UNDER = Pattern.compile("(?<![\\w_])_([^_\\n]+)_(?!\\w)");
+
     static String plain(String value) {
         if (value == null || value.isEmpty()) return "";
-        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
-        text = text.replaceAll("(?s)\\*\\*(.+?)\\*\\*", "$1")
-            .replaceAll("(?s)__(.+?)__", "$1")
-            .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1");
-        text = unlink(text)
-            .replaceAll("(?m)^\\s{0,3}#{1,6}\\s+", "")
-            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
-            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
-            .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
-            .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
+        String text = CODE_FENCE.matcher(value).replaceAll("");
+        text = BOLD_STAR.matcher(text).replaceAll("$1");
+        text = BOLD_UNDER.matcher(text).replaceAll("$1");
+        text = STRIKE.matcher(text).replaceAll("$1");
+        text = INLINE_CODE.matcher(text).replaceAll("$1");
+        text = unlink(text);
+        text = HEADING_PLAIN.matcher(text).replaceAll("");
+        text = BLOCKQUOTE.matcher(text).replaceAll("");
+        text = BULLET.matcher(text).replaceAll("• ");
+        text = ITALIC_STAR.matcher(text).replaceAll("$1");
+        text = ITALIC_UNDER.matcher(text).replaceAll("$1");
         return text.trim();
     }
     /** Display text plus bold ranges (start, end pairs), so key words and numbers stay bold on the watch. */
@@ -30,16 +44,16 @@ final class MessageText {
     /** Like {@link #plain}, but **bold**, __bold__ and headings become bold ranges instead of disappearing. */
     static Styled styled(String value) {
         if (value == null || value.isEmpty()) return new Styled("", new int[0]);
-        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
-        text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s+(.+)$", "**$1**")
-            .replaceAll("(?s)__(.+?)__", "**$1**")
-            .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1");
-        text = unlink(text)
-            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
-            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
-            .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
-            .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
+        String text = CODE_FENCE.matcher(value).replaceAll("");
+        text = HEADING_STYLED.matcher(text).replaceAll("**$1**");
+        text = BOLD_UNDER.matcher(text).replaceAll("**$1**");
+        text = STRIKE.matcher(text).replaceAll("$1");
+        text = INLINE_CODE.matcher(text).replaceAll("$1");
+        text = unlink(text);
+        text = BLOCKQUOTE.matcher(text).replaceAll("");
+        text = BULLET.matcher(text).replaceAll("• ");
+        text = ITALIC_STAR.matcher(text).replaceAll("$1");
+        text = ITALIC_UNDER.matcher(text).replaceAll("$1");
         StringBuilder out = new StringBuilder();java.util.ArrayList<Integer> ranges = new java.util.ArrayList<>();
         int at = 0;
         while (at < text.length()) {

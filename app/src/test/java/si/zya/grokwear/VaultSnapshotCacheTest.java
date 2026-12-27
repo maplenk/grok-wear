@@ -82,4 +82,28 @@ public final class VaultSnapshotCacheTest {
         Disk large=new Disk();large.json=new JSONObject().put("large","x".repeat(101)).toString();Vault oversize=new Vault(cache,large,"large");
         oversize.read();oversize.read();assertEquals(2,large.reads);
     }
+    @Test public void fourMegabyteBudgetHoldsRosterAndContinuityWithoutEvictingEachOther()throws Exception {
+        VaultSnapshotCache cache=new VaultSnapshotCache(8,4_000_000);
+        Disk roster=new Disk(),continuity=new Disk();
+        roster.json=new JSONObject().put("blob","r".repeat(1_200_000)).toString();
+        continuity.json=new JSONObject().put("blob","c".repeat(1_500_000)).toString();
+        Vault r=new Vault(cache,roster,"roster"),c=new Vault(cache,continuity,"continuity");
+        for(int i=0;i<5;i++){r.read();c.read();}
+        assertEquals(1,roster.reads);assertEquals(1,continuity.reads);
+    }
+    @Test public void projectionsReuseCachedValueAndInvalidateOnWriteOrReplacement()throws Exception {
+        VaultSnapshotCache cache=new VaultSnapshotCache(8,2000);Disk disk=new Disk();
+        int[] builds={0};
+        VaultSnapshotCache.Projector<String> proj=s->{builds[0]++;return s.getJSONObject("bot").getString("name");};
+        assertEquals("Saved",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals("Saved",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(1,disk.reads);assertEquals(1,builds[0]);
+        Vault v=new Vault(cache,disk,"p");
+        v.write(new JSONObject().put("bot",new JSONObject().put("name","Updated")));
+        assertEquals("Updated",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(1,disk.reads);assertEquals(2,builds[0]);
+        disk.json="{\"bot\":{\"name\":\"External\"}}";disk.version="external-inode";
+        assertEquals("External",cache.readProjection("p",()->disk.version,disk::load,"name",proj));
+        assertEquals(2,disk.reads);assertEquals(3,builds[0]);
+    }
 }

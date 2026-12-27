@@ -17,7 +17,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
 import com.google.zxing.BarcodeFormat;
-import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.common.BitMatrix;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
         if(status.active||isCall()||screen.equals("done")||screen.equals("error")||screen.equals("dropped"))renderVoice();
         else if(screen.equals("ready")||screen.equals("ended"))render(); // A save completion must not navigate Settings or the picker.
         if(takeOwnHistoryRefresh(status.active,historyStaging()))loadBotChat();
+        if(assistUntil!=0&&!historyStaging())continueAssist();
     };
     private final Runnable pollTick=()->pollLogin();
     @Override public void onCreate(Bundle state){super.onCreate(state);ProblemReport.watchCrashes(this);
@@ -267,15 +268,32 @@ public class MainActivity extends Activity {
         assistNavigation=navigation;assistUntil=android.os.SystemClock.elapsedRealtime()+30000;main.removeCallbacks(assistTalk);main.post(assistTalk);
     }
     /** Starts the call once the Bot is open and the watch is awake and unlocked; a tap elsewhere cancels it. */
+    private android.content.BroadcastReceiver assistUnlock;
+    private final Runnable assistTimeout=()->cancelAssist();
+    private void cancelAssist(){
+        assistUntil=0;main.removeCallbacks(assistTalk);main.removeCallbacks(assistTimeout);
+        if(assistUnlock!=null){try{unregisterReceiver(assistUnlock);}catch(RuntimeException ignored){}assistUnlock=null;}
+    }
+    private void watchAssistUnlock(){
+        if(assistUnlock!=null)return;
+        assistUnlock=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(assistTalk);}};
+        android.content.IntentFilter filter=new android.content.IntentFilter();
+        filter.addAction(Intent.ACTION_USER_PRESENT);filter.addAction(Intent.ACTION_SCREEN_ON);
+        if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(assistUnlock,filter,android.content.Context.RECEIVER_NOT_EXPORTED);else registerReceiver(assistUnlock,filter);
+    }
     private void continueAssist(){
         if(assistUntil==0)return;
+        long now=android.os.SystemClock.elapsedRealtime();
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
         boolean locked=keyguard!=null&&keyguard.isKeyguardLocked();
-        if(navigation!=assistNavigation||android.os.SystemClock.elapsedRealtime()>assistUntil||VoiceService.snapshot().active||(!visible&&!locked)){assistUntil=0;return;}
-        // Behind the lock screen, wait for the unlock, then talk.
-        if(locked||!visible||botSelectionPending||!screen.equals("ready")||historyStaging()||!hasWindowFocus()||power==null||!power.isInteractive()){main.postDelayed(assistTalk,100);return;}
-        assistUntil=0;talk();
+        if(navigation!=assistNavigation||now>assistUntil||VoiceService.snapshot().active||(!visible&&!locked)){cancelAssist();return;}
+        // Behind the lock screen or waiting for focus/selection/staging: wake on unlock, focus, resume, or completion instead of polling at 10 Hz.
+        if(locked||!visible||botSelectionPending||!screen.equals("ready")||historyStaging()||!hasWindowFocus()||power==null||!power.isInteractive()){
+            if(locked||power==null||!power.isInteractive())watchAssistUnlock();
+            main.removeCallbacks(assistTimeout);main.postDelayed(assistTimeout,Math.max(1,assistUntil-now));return;}
+        cancelAssist();talk();
     }
+    @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&assistUntil!=0)continueAssist();}
     private static String openBotExtra(Intent intent){String id=intent==null?null:intent.getStringExtra(ReplyAlertService.OPEN_BOT);return id==null||id.length()>512?"":id;}
     @Override protected void onResume(){super.onResume();visible=true;if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars)face.running(true);if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
         if(!preview&&NativeAudio.matchWatchSound(this)){soundLayout=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(()->matchCallLayout());}};
@@ -289,12 +307,13 @@ public class MainActivity extends Activity {
             if(screen.equals("ended")&&!AfterCall.fresh(endedAtElapsed,android.os.SystemClock.elapsedRealtime()))screen="ready";
             // A notification tap is used now or not at all: it never switches Bots on some later resume.
             boolean loads=!(VoiceService.snapshot().active||isCall())&&!(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))&&!awaitingMicrophonePermission&&!pendingTalkGranted;if(!loads){pendingOpenBot="";pendingDraft="";pendingDraftBot="";pendingTalkBot="";}
-            if(VoiceService.snapshot().active||isCall())renderVoice();else if(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))render();else if(loads)loadAccount();}
+            if(VoiceService.snapshot().active||isCall())renderVoice();else if(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))render();else if(loads)loadAccount();
+            if(assistUntil!=0)continueAssist();}
     }
     @Override protected void onPause(){cancelRosterRetry();main.removeCallbacks(loadingTick);if(pendingTalkGranted)clearPendingTalk();visible=false;epoch++;historyRequest++;historyLoading=false;polling=false;main.removeCallbacks(pollTick);for(BotAvatarView face:avatars)face.running(false);if(waveform!=null)waveform.running(false);main.removeCallbacks(callClock);if(soundLayout!=null){try{unregisterReceiver(soundLayout);}catch(RuntimeException ignored){}soundLayout=null;}
         if(!preview){VoiceService.removeListener(voiceListener);EventStream.remove(live);}openChat="";main.removeCallbacks(liveChat);main.removeCallbacks(liveRender);super.onPause();}
     @Override protected void onStop(){if(!awaitingMicrophonePermission)clearPendingTalk();super.onStop();}
-    @Override protected void onDestroy(){if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){cancelAssist();if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
     // API30–32 fallback; API33+ uses the platform gesture dispatcher above.
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("GestureBackNavigation")
@@ -582,7 +601,7 @@ public class MainActivity extends Activity {
         label(getString(preview?R.string.qr_demo_note:R.string.qr_scan),12,SECONDARY);
         action(getString(R.string.action_new_code),()->beginLogin());qrCancel=action(getString(R.string.action_cancel),()->cancelLogin());qrCancel.setEnabled(preview||!loginAttempt.isEmpty());
     }
-    private void drawQr(ImageView image,String data){try{BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription(getString(R.string.qr_unavailable));}}
+    private void drawQr(ImageView image,String data){try{BitMatrix bits=new QRCodeWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription(getString(R.string.qr_unavailable));}}
     private void loadQr(ImageView image){task(()->account.pendingLogin(),value->{String url=value.optString("login_url","");loginAttempt=value.optString("login_attempt","");if(qrCancel!=null)qrCancel.setEnabled(!loginAttempt.isEmpty());if(!url.isEmpty())drawQr(image,url);else{screen="expired";render();}});}
     private java.util.List<JSONObject> orderedBots(){java.util.ArrayList<JSONObject> result=new java.util.ArrayList<>();java.util.HashSet<String> added=new java.util.HashSet<>();JSONArray pins=botPreferences.optJSONArray("pinnedAgentIds");if(pins!=null)for(int p=0;p<pins.length();p++)for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&pins.optString(p).equals(b.optString("id"))&&added.add(b.optString("id")))result.add(b);}for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&added.add(b.optString("id")))result.add(b);}return result;}
     private JSONObject primaryBot(){String id=botPreferences.optString("mainAgentId","");if(id.isEmpty())return null;for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&id.equals(b.optString("id")))return b;}return null;}
@@ -1235,6 +1254,7 @@ public class MainActivity extends Activity {
     /** Live roster and chat events while the app is open. They only update what's shown; reads stay the source. */
     private final EventStream.Listener live=new EventStream.Listener(){
         public void bot(String identity,JSONObject row){if(liveCurrent(identity))liveBot(row);}
+        public void bots(String identity,java.util.List<JSONObject> rows){if(liveCurrent(identity))liveBots(rows);}
         // Your message or the Bot's reply; tool steps and other entries don't change the chat.
         public void entry(String identity,String botId,JSONObject entry){if(liveCurrent(identity)&&(entry.optBoolean("reply")||entry.optBoolean("user")||entry.has("approval")||entry.has("call")||entry.has("question")||entry.has("widget")||entry.has("phoneTool")))liveEntry(botId);}
         public void connected(String identity,boolean again){
@@ -1267,6 +1287,24 @@ public class MainActivity extends Activity {
         // with a count, only the chat's own unread messages count.
         long now=android.os.SystemClock.elapsedRealtime(),count=row.optLong("unreadCount",-1);
         if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+        if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
+    }
+    /** Applies a whole frame of live Bot rows in O(N) using a single id -> row index and at most one render. */
+    private void liveBots(java.util.List<JSONObject> rows){
+        if(rows.size()==1){liveBot(rows.get(0));return;}
+        java.util.Map<String,JSONObject> byId=new java.util.HashMap<>(Math.max(4,bots.length()*2));
+        for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null)byId.put(b.optString("id"),b);}
+        boolean changed=false,missing=false;String selectedId=selectedMetadata.optString("id");
+        long now=android.os.SystemClock.elapsedRealtime();
+        try{for(JSONObject row:rows){
+            String id=row.optString("id");JSONObject b=byId.get(id);
+            if(b==null){missing=true;continue;}
+            changed|=merge(b,row);
+            if(id.equals(selectedId))merge(selectedMetadata,row);
+            long count=row.optLong("unreadCount",-1);
+            if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+        }}catch(Exception ignored){}
+        if(missing&&screen.equals("bots"))refreshBots(false);
         if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
     }
     /** Copies a live row's fields; returns whether a Bot row would look different. */
@@ -2015,7 +2053,7 @@ public class MainActivity extends Activity {
     private int drawDenseQr(ImageView image,String data,int most){
         try{java.util.Map<com.google.zxing.EncodeHintType,Object> hints=new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
             hints.put(com.google.zxing.EncodeHintType.MARGIN,2);hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
-            BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,0,0,hints);int modules=bits.getWidth();
+            BitMatrix bits=new QRCodeWriter().encode(data,BarcodeFormat.QR_CODE,0,0,hints);int modules=bits.getWidth();
             Bitmap bitmap=Bitmap.createBitmap(modules,modules,Bitmap.Config.ARGB_8888);
             for(int y=0;y<modules;y++)for(int x=0;x<modules;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);
             android.graphics.drawable.BitmapDrawable sharp=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);sharp.setFilterBitmap(false);
@@ -2342,9 +2380,15 @@ public class MainActivity extends Activity {
         if(explicit)refreshShown=true;
         if(!botsCached||hadError||explicit)renderBotListPreservingScroll();
         final int request=++botRequest;activeRosterRequest=request;final String expected=botsAccountBinding;
+        preferencesWorker.execute(()->{try{
+            if(!expected.equals(accountIdentity(account.authState())))return;
+            JSONObject prefs=account.botPreferences();
+            if(!expected.equals(accountIdentity(account.authState())))return;
+            main.post(()->applyBotPreferences(request,expected,prefs));
+        }catch(Exception optionalUnavailable){}});
         rosterWorker.execute(()->{try{
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
-            JSONArray found=account.bots();JSONObject saved=account.cachedRoster();
+            JSONArray found=account.bots();long fetchedAt=account.rosterFetchedAtMs();
             long took=android.os.SystemClock.elapsedRealtime()-elapsed;
             // Every load is logged; a run of them keeps one line, the latest, so failures stay in view. Where the time
             // went: setup (sign-in and the Bot's sandbox), the server's wait, and the download.
@@ -2354,13 +2398,7 @@ public class MainActivity extends Activity {
             ProblemReport.event(getApplicationContext(),"Bot list: ok · "+found.length()+" Bots"+timing+" · "+ProblemReport.network(getApplicationContext()),"Bot list: ok");
             if(!expected.equals(accountIdentity(account.authState())))throw new IllegalStateException();
             // bots() saves the full sanitized roster before this UI callback, even if navigation changed.
-            main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;applyBotRefresh(request,expected,found);if(currentBotRefresh(request,expected))botsFetchedAtMs=saved.optLong("fetchedAtMs");});
-            preferencesWorker.execute(()->{try{
-                if(!expected.equals(accountIdentity(account.authState())))return;
-                JSONObject prefs=account.botPreferences();
-                if(!expected.equals(accountIdentity(account.authState())))return;
-                main.post(()->applyBotPreferences(request,expected,prefs));
-            }catch(Exception optionalUnavailable){}});
+            main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;applyBotRefresh(request,expected,found);if(currentBotRefresh(request,expected))botsFetchedAtMs=fetchedAt;});
         }catch(Exception failure){ProblemReport.note(getApplicationContext(),"Bot list",failure,"after "+ProblemReport.seconds(android.os.SystemClock.elapsedRealtime()-elapsed)+" · "+ProblemReport.network(getApplicationContext()));String why=ProblemReport.offline(failure)?"offline":ProblemReport.code(failure);
             GrokCore.Failure refused=failure instanceof GrokCore.Failure?(GrokCore.Failure)failure:null;
             main.post(()->{if(activeRosterRequest==request)rosterFetchActive=false;
@@ -2381,8 +2419,9 @@ public class MainActivity extends Activity {
     private boolean refreshShown;
     private void applyBotPreferences(int request,String expected,JSONObject prefs){
         if(!currentBotRefresh(request,expected))return;
-        boolean changed=!botPreferences.toString().equals(prefs.toString())||!preferencesKnown;botPreferences=prefs;preferencesKnown=true;if(changed)GrokTileService.refresh(this);
-        if(changed)renderBotListPreservingScroll();
+        boolean changed=!SameJson.same(botPreferences,prefs);boolean wasKnown=preferencesKnown;
+        botPreferences=prefs;preferencesKnown=true;if(changed)GrokTileService.refresh(this);
+        if(changed||(!wasKnown&&!prefs.has("mainAgentId")))renderBotListPreservingScroll();
     }
     /** why: a status or error type, shown so a screenshot of a stuck list says what failed. */
     private void applyBotRefreshFailure(int request,String expected,String why){
@@ -2410,7 +2449,7 @@ public class MainActivity extends Activity {
             if(VoiceService.snapshot().active)throw new IllegalStateException();
             JSONObject chosen=account.chooseBot(id);
             main.post(()->{botSelectionPending=false;if(!visible||mine!=epoch)return;
-                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name",getString(R.string.bot_your_bot));if(screen.equals("bots")||screen.equals("ready")){goHome();if(id.equals(pendingDraftBot)&&route==navigation)reviewPendingDraft();else if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();}else render();});
+                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name",getString(R.string.bot_your_bot));if(screen.equals("bots")||screen.equals("ready")){goHome();if(id.equals(pendingDraftBot)&&route==navigation)reviewPendingDraft();else if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();if(assistUntil!=0)continueAssist();}else render();});
         }catch(Exception ignored){main.post(()->{botSelectionPending=false;if(id.equals(pendingDraftBot)){pendingDraft="";pendingDraftBot="";}if(!visible||mine!=epoch)return;
             if(VoiceService.snapshot().active){renderVoice();return;}botListError="Couldn’t switch Bots. Try again.";render();});}});
     }
