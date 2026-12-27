@@ -208,7 +208,7 @@ final class BotAccount {
         }}
     }
     JSONObject chooseBot(String id) throws Exception {bound();core.select(id);return selectedBot();}
-    JSONObject selectedBot() throws Exception {bound();JSONObject bot=core.view().optJSONObject("bot");return bot==null?new JSONObject():new JSONObject(bot.toString());}
+    JSONObject selectedBot() throws Exception {bound();JSONObject bot=core.view().optJSONObject("bot");return bot==null?new JSONObject():SameJson.copy(bot);}
     private void bound() throws Exception {verify(core.store.read(),auth.state());}
     private static void verify(JSONObject root,JSONObject state) throws Exception {
         if(!state.optBoolean("linked")||!root.optString("auth_account").equals(state.optString("account_key"))

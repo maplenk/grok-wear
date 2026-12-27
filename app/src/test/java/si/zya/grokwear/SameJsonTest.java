@@ -40,4 +40,16 @@ public final class SameJsonTest {
         assertTrue(SameJson.same(new JSONObject().put("n",JSONObject.NULL),new JSONObject().put("n",JSONObject.NULL)));
         assertFalse(SameJson.same(new JSONObject(),new JSONArray()));
     }
+    @Test public void structuralCopyIsolatesNestedContainersAndPreservesNulls()throws Exception{
+        JSONObject original=new JSONObject().put("bots",roster("Hi",2)).put("meta",new JSONObject().put("empty",JSONObject.NULL).put("count",7L));
+        JSONObject cloned=SameJson.copy(original);
+        assertTrue(SameJson.same(original,cloned));
+        assertSame(JSONObject.NULL,cloned.getJSONObject("meta").get("empty"));
+        cloned.getJSONArray("bots").getJSONObject(0).put("name","Mutated");
+        cloned.getJSONArray("bots").getJSONObject(0).getJSONArray("awaiting").put("mutated");
+        cloned.getJSONObject("meta").put("count",99L);
+        assertEquals("Ava",original.getJSONArray("bots").getJSONObject(0).getString("name"));
+        assertEquals(1,original.getJSONArray("bots").getJSONObject(0).getJSONArray("awaiting").length());
+        assertEquals(7L,original.getJSONObject("meta").getLong("count"));
+    }
 }

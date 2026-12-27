@@ -272,7 +272,7 @@ final class HistoryCoordinator {
     private static long number(JSONObject o,String key)throws Exception{Long value=cursor(o.opt(key));if(value==null)throw fail("Unsupported history timestamp.");return value;}
     private static Long cursor(Object value)throws Exception{if(value==null||value==JSONObject.NULL)return null;if(!(value instanceof Number))throw fail("Unsupported history cursor.");double n=((Number)value).doubleValue();if(!Double.isFinite(n)||n<0||n>9_007_199_254_740_991L||Math.floor(n)!=n)throw fail("Unsupported history cursor.");return ((Number)value).longValue();}
     private static String voiceChannel(String channel){return channel.startsWith("voice:")?channel.substring(6):"";}
-    private static JSONObject copy(JSONObject value)throws Exception{return new JSONObject(value.toString());}
+    private static JSONObject copy(JSONObject value)throws Exception{return SameJson.copy(value);}
     private static String digest(String text)throws Exception{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));StringBuilder result=new StringBuilder();for(byte b:bytes)result.append(String.format(Locale.ROOT,"%02x",b&255));return result.toString();}
     private static GrokCore.Failure fail(String safe){return new GrokCore.Failure(safe,true);}
 }

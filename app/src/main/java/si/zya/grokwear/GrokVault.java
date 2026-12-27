@@ -17,7 +17,7 @@ final class GrokVault implements GrokCore.Store {
     private static final String ALIAS="si.zya.grokwear.credentials.v1";
     private static final byte[] AAD="grokwear/grok/v1".getBytes(StandardCharsets.UTF_8);
     private static final Object LOCK=new Object();
-    private static final VaultSnapshotCache CACHE=new VaultSnapshotCache(8,2_000_000);
+    private static final VaultSnapshotCache CACHE=new VaultSnapshotCache(8,4_000_000);
     private final AtomicFile file, legacy;
     private final File root;
     private final String alias,cacheKey;
@@ -76,7 +76,7 @@ final class GrokVault implements GrokCore.Store {
             // Publish only after encryption, fsync, authenticated readback and legacy cleanup.
             // Unknown/replaced metadata disables caching rather than trusting an old snapshot.
             String stamp=verifiedVersion.primary!=null&&verifiedVersion.primary.equals(savedVersion.primary)?savedVersion.cacheVersion:null;
-            return new VaultSnapshotCache.Saved(stamp,serialized);
+            return new VaultSnapshotCache.Saved(stamp,serialized.length(),SameJson.copy(value));
         }catch(Exception e){if(out!=null)file.failWrite(out);throw new GrokCore.Failure("Could not save Grok state. Check Grok before sending again.",true);}
         finally{Arrays.fill(clear,(byte)0);}
         });

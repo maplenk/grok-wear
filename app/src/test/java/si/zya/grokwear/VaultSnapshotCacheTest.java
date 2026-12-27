@@ -82,4 +82,13 @@ public final class VaultSnapshotCacheTest {
         Disk large=new Disk();large.json=new JSONObject().put("large","x".repeat(101)).toString();Vault oversize=new Vault(cache,large,"large");
         oversize.read();oversize.read();assertEquals(2,large.reads);
     }
+    @Test public void fourMegabyteBudgetHoldsRosterAndContinuityWithoutEvictingEachOther()throws Exception {
+        VaultSnapshotCache cache=new VaultSnapshotCache(8,4_000_000);
+        Disk roster=new Disk(),continuity=new Disk();
+        roster.json=new JSONObject().put("blob","r".repeat(1_200_000)).toString();
+        continuity.json=new JSONObject().put("blob","c".repeat(1_500_000)).toString();
+        Vault r=new Vault(cache,roster,"roster"),c=new Vault(cache,continuity,"continuity");
+        for(int i=0;i<5;i++){r.read();c.read();}
+        assertEquals(1,roster.reads);assertEquals(1,continuity.reads);
+    }
 }

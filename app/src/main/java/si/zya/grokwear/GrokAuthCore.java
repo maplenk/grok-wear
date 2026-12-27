@@ -595,6 +595,6 @@ final class GrokAuthCore {
         byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
         StringBuilder out=new StringBuilder();for(byte b:digest)out.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return out.toString();
     }
-    private static JSONObject copy(JSONObject value) throws Exception{return new JSONObject(value.toString());}
+    private static JSONObject copy(JSONObject value) throws Exception{return SameJson.copy(value);}
     private static GrokCore.Failure failure(String message){return new GrokCore.Failure(message,true);}
 }

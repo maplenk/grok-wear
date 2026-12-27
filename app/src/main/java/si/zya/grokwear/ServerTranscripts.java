@@ -178,8 +178,8 @@ final class ServerTranscripts {
             JSONObject row=server.optJSONObject(i);String id=GrokCore.text(row,"agentId");if(id.isEmpty())id=GrokCore.text(row,"legacyAgentId");
             if(id.isEmpty()||!listed.add(id))continue;
             JSONObject b=byId.get(id);
-            if(!GrokCore.SERVER_HARNESS.equals(GrokCore.text(row,"harness"))){merged.put(b!=null?withVoice(b,row):new JSONObject(row.toString()).put("id",id));continue;}
-            JSONObject mine=new JSONObject(row.toString()).put("id",id);
+            if(!GrokCore.SERVER_HARNESS.equals(GrokCore.text(row,"harness"))){merged.put(b!=null?withVoice(b,row):SameJson.copy(row).put("id",id));continue;}
+            JSONObject mine=SameJson.copy(row).put("id",id);
             if(b!=null)for(String key:extras)if(b.has(key)&&!mine.has(key))mine.put(key,b.get(key));
             merged.put(states==null?mine:states.over(mine,now));
         }
@@ -198,7 +198,7 @@ final class ServerTranscripts {
         JSONObject out=box;
         for(String key:VOICE){Object value=server.opt(key);
             if(value==null||value==JSONObject.NULL||"".equals(value))continue;
-            if(out==box)out=new JSONObject(box.toString());
+            if(out==box)out=SameJson.copy(box);
             out.put(key,value);}
         return out;
     }
@@ -228,7 +228,7 @@ final class ServerTranscripts {
          * (true while the Bot waits for you) in place of the gateway's awaitingUserResponse. Unknown Bots come back unchanged.
          */
         synchronized JSONObject over(JSONObject base,long now)throws Exception {
-            JSONObject row=new JSONObject(base.toString());String id=GrokCore.text(row,"id");
+            JSONObject row=SameJson.copy(base);String id=GrokCore.text(row,"id");
             JSONObject c=client.get(id);
             if(c!=null){
                 long unread=Math.max(0,c.optLong("unreadCount",0)),threads=Math.max(0,c.optLong("unreadThreadCount",0));

@@ -288,7 +288,7 @@ final class GrokCore {
         JSONObject root=rosterOf(rosterRoot(account,generation));
         JSONArray bots=root.optJSONArray("candidates");JSONObject preferences=root.optJSONObject("bot_preferences");
         return new JSONObject().put("present",bots!=null)
-            .put("bots",bots==null?new JSONArray():new JSONArray(bots.toString()))
+            .put("bots",bots==null?new JSONArray():SameJson.copy(bots))
             .put("preferences",preferences==null?new JSONObject():copy(preferences))
             .put("fetchedAtMs",Math.max(0,root.optLong("roster_fetched_at_ms")));
         }
@@ -669,6 +669,6 @@ final class GrokCore {
         JSONArray jobs=r.getJSONArray("jobs");for(int i=0;i<jobs.length();i++)if(id.equals(jobs.getJSONObject(i).getString("id")))return jobs.getJSONObject(i);
         throw new Failure("This request is no longer in the Grok inbox.",true);
     }
-    static JSONObject copy(JSONObject o) throws Exception {return new JSONObject(o.toString());}
+    static JSONObject copy(JSONObject o) throws Exception {return SameJson.copy(o);}
     static String safe(Exception e) {return e instanceof Failure?e.getMessage():"Grok is unavailable. Check the connection or link again.";}
 }
