@@ -279,6 +279,24 @@
     <string name="tile_all_bots">All Bots</string>
     <string name="tile_open">Open</string>
     <string name="complication_open">Open Grok Wear</string>
+    <!-- The "Needs you" complication. The short ones fit about seven characters. -->
+    <plurals name="needs_face_count">
+        <item quantity="one">%d needs you</item>
+        <item quantity="other">%d need you</item>
+    </plurals>
+    <plurals name="needs_face_short_count">
+        <item quantity="one">%d waits</item>
+        <item quantity="other">%d wait</item>
+    </plurals>
+    <string name="needs_face_short_one">Waiting</string>
+    <string name="needs_face_none">Nothing waiting</string>
+    <string name="needs_face_short_none">All set</string>
+    <string name="needs_face_one_description">%1$s needs you. Open chat</string>
+    <plurals name="needs_face_many_description">
+        <item quantity="one">%1$d Bot needs you. Open %2$s</item>
+        <item quantity="other">%1$d Bots need you. Open %2$s</item>
+    </plurals>
+    <string name="needs_face_none_description">No Bot needs you. Open Grok Wear</string>
 
     <!-- After a call -->
     <string name="after_call_ended">Call ended</string>

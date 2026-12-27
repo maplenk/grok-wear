@@ -101,7 +101,9 @@ final class EventStream {
                     if(event.kind.equals("tray")&&!UsageTrays.ALL.apply(account,event))return true;
                     MAIN.post(()->{if(!current(mine))return;
                         // Read on another device: the watch's notice for that Bot goes too.
-                        if(event.kind.equals("bot"))ReplyAlertService.viewed(app,event.value);
+                        if(event.kind.equals("bot")){ReplyAlertService.viewed(app,event.value);
+                            // A server Bot's waiting state comes from the server's stream (ServerEvents), not this copy.
+                            if(!GrokCore.SERVER_HARNESS.equals(event.value.optString("harness")))NeedsFace.live(app,account,java.util.Collections.singletonList(event.value));}
                         for(Listener l:LISTENERS){if(event.kind.equals("bot"))l.bot(account,event.value);
                             else if(event.kind.equals("tray"))l.usage(account,event.value.optJSONObject("tray"));
                             else if(event.kind.equals("nudge"))l.nudge(account,event.value);else l.entry(account,event.botId,event.value);}});

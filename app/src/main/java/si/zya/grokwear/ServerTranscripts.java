@@ -209,6 +209,10 @@ final class ServerTranscripts {
             if(value==null||value==JSONObject.NULL||"".equals(value))continue;
             if(out==box)out=SameJson.copy(box);
             out.put(key,value);}
+        if(!box.has("isHiddenFromSidebar")&&!box.has("hiddenFromSidebar")&&server.opt("hiddenFromSidebar") instanceof Boolean){
+            if(out==box)out=SameJson.copy(box);
+            out.put("hiddenFromSidebar",server.getBoolean("hiddenFromSidebar"));
+        }
         return out;
     }
 
@@ -242,6 +246,7 @@ final class ServerTranscripts {
             if(c!=null){
                 long unread=Math.max(0,c.optLong("unreadCount",0)),threads=Math.max(0,c.optLong("unreadThreadCount",0));
                 row.put("unreadCount",unread).put("hasUnread",unread>0||threads>0);
+                row.put("hiddenFromSidebar",Boolean.TRUE.equals(c.opt("hiddenFromSidebar")));
                 long viewed=msOf(c.opt("lastViewedAtMs")),activity=msOf(c.opt("lastActivityAtMs"));
                 if(viewed>0)row.put("lastViewedAt",viewed);else row.remove("lastViewedAt");
                 if(activity>0)row.put("lastActivityAt",activity);else row.remove("lastActivityAt");

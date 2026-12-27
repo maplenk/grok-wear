@@ -125,12 +125,12 @@ final class ServerEvents {
     /** Hands a Bot row to EventStream's listeners on the main thread, as a gateway row would be (and clears a notice read elsewhere). */
     private static void publish(long mine,String identity,JSONObject row){
         if(row==null||identity.isEmpty())return;
-        MAIN.post(()->{if(!current(mine))return;ReplyAlertService.viewed(app,row);for(EventStream.Listener l:EventStream.listeners())l.bot(identity,row);});
+        MAIN.post(()->{if(!current(mine))return;ReplyAlertService.viewed(app,row);NeedsFace.live(app,identity,java.util.Collections.singletonList(row));for(EventStream.Listener l:EventStream.listeners())l.bot(identity,row);});
     }
     /** Hands a whole agentState frame's rows in one main-thread message so snapshot frames don't post N runnables. */
     private static void publishBatch(long mine,String identity,java.util.List<JSONObject> rows){
         if(rows==null||rows.isEmpty()||identity.isEmpty())return;
-        MAIN.post(()->{if(!current(mine))return;for(JSONObject row:rows)ReplyAlertService.viewed(app,row);for(EventStream.Listener l:EventStream.listeners())l.bots(identity,rows);});
+        MAIN.post(()->{if(!current(mine))return;for(JSONObject row:rows)ReplyAlertService.viewed(app,row);NeedsFace.live(app,identity,rows);for(EventStream.Listener l:EventStream.listeners())l.bots(identity,rows);});
     }
     /** Keeps a usage-limit notice (UsageTrays) and, if it's news, tells EventStream's listeners on the main thread. */
     private static void usage(long mine,String identity,BotEvents.Event event){

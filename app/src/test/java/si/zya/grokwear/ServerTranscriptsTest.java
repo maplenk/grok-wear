@@ -227,4 +227,21 @@ public class ServerTranscriptsTest {
         for(int i=0;i<ServerTranscripts.Scopes.MAX+2;i++)scopes.adopt("bot"+i,marks);
         assertEquals(ServerTranscripts.Scopes.MAX,scopes.cursors().length());assertFalse("the least recently read goes first",scopes.has("A"));
     }
+    @Test public void hiddenFromSidebarUpdatesLiveFromClientStateAndCarriesThroughRoster()throws Exception {
+        ServerTranscripts.States states=new ServerTranscripts.States();long now=1_800_000_000_000L;
+        JSONArray server=new JSONArray().put(serverRow("i1","A","temporal","Ann").put("hiddenFromSidebar",true))
+            .put(serverRow("i2","B","box","Bob").put("hiddenFromSidebar",true));
+        JSONArray box=new JSONArray().put(boxRow("B","box","Bob (box)"));
+        JSONArray merged=ServerTranscripts.roster(server,box,EXTRAS,states,now);
+        assertTrue(GrokCore.rosterRow(merged.getJSONObject(0),0).getBoolean("hiddenFromSidebar"));
+        assertTrue("box row without local flag inherits server hiddenFromSidebar",GrokCore.rosterRow(merged.getJSONObject(1),0).getBoolean("hiddenFromSidebar"));
+        // Live agentState.client hides and unhides (proto3 omits false).
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("hiddenFromSidebar",true))));
+        assertTrue(states.over(new JSONObject().put("id","A"),now).getBoolean("hiddenFromSidebar"));
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("unreadCount",0))));
+        assertFalse("omitted false in proto3 client state unhides",states.over(new JSONObject().put("id","A").put("hiddenFromSidebar",true),now).getBoolean("hiddenFromSidebar"));
+        // Malformed client hiddenFromSidebar does not hide.
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("hiddenFromSidebar","true"))));
+        assertFalse(states.over(new JSONObject().put("id","A"),now).getBoolean("hiddenFromSidebar"));
+    }
 }
