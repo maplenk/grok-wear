@@ -15,7 +15,7 @@ screens=(
   welcome alerts_setup button_setup
   bots home_primary home_pinned home_overflow home_sections bot_actions bot_details
   ready ready_long ready_question reader compose_review compose_edit
-  listening thinking speaking muted paused last_minute call_transcript ended done dropped
+  listening thinking speaking muted paused last_minute call_transcript audio_route ended done dropped
   settings microphone signout_confirm report update
 )
 adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
