@@ -129,6 +129,8 @@ public final class MainActivity extends Activity {
     private LinearLayout body;
     private BotAvatarView orb;
     private final java.util.ArrayList<BotAvatarView> avatars=new java.util.ArrayList<>();
+    /** How far into its idle motion each face was when a render replaced it on the same screen, by Bot. */
+    private final java.util.HashMap<String,Double> idleSeconds=new java.util.HashMap<>();
     private ScrollView currentScroll;
     private final CrownSteps crownSteps=new CrownSteps(),scrollSteps=new CrownSteps();
     private android.animation.ValueAnimator crownGlide;private ScrollView crownGlideView;private int crownTarget;
@@ -157,7 +159,7 @@ public final class MainActivity extends Activity {
         if(takeOwnHistoryRefresh(status.active,historyStaging()))loadBotChat();
     };
     private final Runnable pollTick=()->pollLogin();
-    @Override public void onCreate(Bundle state){super.onCreate(state);ProblemReport.watchCrashes(this);
+    @Override public void onCreate(Bundle state){super.onCreate(state);ProblemReport.watchCrashes(this);BotAvatarView.preload(this);
         preview=BuildConfig.DEBUG&&getIntent().getBooleanExtra("ui_preview",false);
         // Launch-media captures: no preview label, a short demo chat per Bot. Synthetic data only.
         previewMedia=preview&&getIntent().getBooleanExtra("preview_media",false);
@@ -277,7 +279,7 @@ public final class MainActivity extends Activity {
         assistUntil=0;talk();
     }
     private static String openBotExtra(Intent intent){String id=intent==null?null:intent.getStringExtra(ReplyAlertService.OPEN_BOT);return id==null||id.length()>512?"":id;}
-    @Override protected void onResume(){super.onResume();visible=true;if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars)face.running(true);if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
+    @Override protected void onResume(){super.onResume();visible=true;if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars){face.greet();face.running(true);}if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
         if(!preview&&NativeAudio.matchWatchSound(this)){soundLayout=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(()->matchCallLayout());}};
             android.content.IntentFilter ringer=new android.content.IntentFilter(android.media.AudioManager.RINGER_MODE_CHANGED_ACTION);
             if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(soundLayout,ringer,android.content.Context.RECEIVER_NOT_EXPORTED);else registerReceiver(soundLayout,ringer);}
@@ -392,7 +394,9 @@ public final class MainActivity extends Activity {
     private void render(){
         syncCallVolume();
         // Re-rendering the same screen (history refresh, sync status) keeps the reader's place.
-        final int keepY=currentScroll!=null&&screen.equals(renderedScreen)&&!isCall()?currentScroll.getScrollY():0;renderedScreen=screen;bottomAction=false;
+        final int keepY=currentScroll!=null&&screen.equals(renderedScreen)&&!isCall()?currentScroll.getScrollY():0;
+        idleSeconds.clear();if(screen.equals(renderedScreen))for(BotAvatarView face:avatars)if(face.botKey!=null)idleSeconds.put(face.botKey,face.idleSeconds());
+        renderedScreen=screen;bottomAction=false;
         if(!screen.equals("bots"))pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
@@ -922,6 +926,8 @@ public final class MainActivity extends Activity {
     }
     private void applyAvatar(BotAvatarView face,String name,JSONObject metadata){
         face.setPreview(preview);face.setBotName(name);
+        String id=metadata==null?"":metadata.optString("id","");face.botKey=id.isEmpty()?"name:"+name:id;
+        Double before=idleSeconds.get(face.botKey);if(before!=null)face.continueIdle(before);
         if(!preview&&metadata!=null&&(metadata.has("avatarShape")||metadata.has("avatarColor")))face.setAvatar(metadata.optString("avatarShape",""),metadata.optString("avatarColor",""));
         if(!preview&&metadata!=null&&metadata.has("avatarDataUrl"))face.setPhotoDataUrl(metadata.optString("avatarDataUrl",""));
     }
@@ -932,7 +938,7 @@ public final class MainActivity extends Activity {
         screen="ready";render();}
     private static String previewDraft(String bot){if(bot.equals("Notes Bot"))return "Next meeting?";return bot.equals("Travel Bot")?"Find the cheapest flight to Tokyo next week":"Use three sentences to introduce yourself";}
     private static String previewReply(String bot){if(bot.equals("Notes Bot"))return "Design review at **10 AM**.";return bot.equals("Travel Bot")?"Cheapest next week: **Thu Oct 29, NT$3,430**, the lowest this month. Want me to hold a seat?":"Hi! I'm your Bot. Ask me anything from your watch and I'll take care of it.";}
-    private int accent(){try{if(avatarTheme==null){try(java.io.InputStream input=getAssets().open("bot-avatar.json")){java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] block=new byte[4096];int count;while((count=input.read(block))!=-1){bytes.write(block,0,count);}avatarTheme=new JSONObject(bytes.toString("UTF-8")).getJSONObject("themeColors");}}String token=preview?BotAvatarView.previewLook(botName)[1]:selectedMetadata.optString("avatarColor","");JSONObject theme=avatarTheme.optJSONObject(token);return theme==null?WHITE:Color.parseColor(theme.getString("dark"));}catch(Exception ignored){return WHITE;}}
+    private int accent(){try{if(avatarTheme==null)avatarTheme=BotAvatarView.themeColors(this);String token=preview?BotAvatarView.previewLook(botName)[1]:selectedMetadata.optString("avatarColor","");JSONObject theme=avatarTheme.optJSONObject(token);return theme==null?WHITE:Color.parseColor(theme.getString("dark"));}catch(Exception ignored){return WHITE;}}
     private String currentConversationIdentity(){String id=selectedMetadata.optString("id","");if(id.isEmpty()||botsAccountBinding.isEmpty())return "";return new JSONArray().put(botsAccountBinding).put(id).put(selectedMetadata.optBoolean("viewerIsOwner",true)?"":selectedMetadata.optString("viewerSessionId","")).toString();}
     private boolean hasCurrentReceipt(){return !receiptIdentity.isEmpty()&&receiptIdentity.equals(currentConversationIdentity());}
     private boolean takeOwnHistoryRefresh(boolean active,boolean staging){if(active||staging||historyLoading||!receiptRefreshPending||!screen.equals("ready")||!hasCurrentReceipt())return false;receiptRefreshPending=false;return true;}
