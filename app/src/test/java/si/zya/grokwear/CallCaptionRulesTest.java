@@ -20,7 +20,7 @@ public final class CallCaptionRulesTest {
     }
     @Test public void statusWordsAreGrokBots(){
         assertEquals(Line.CALLING,line("connecting",false,false));assertEquals(Line.LOADING_CHAT,line("connecting",true,false));
-        assertEquals(Line.CALLING,line("reconnecting",false,true));assertEquals(Line.ENDING,line("ending",false,true));
+        assertEquals(Line.RECONNECTING,line("reconnecting",false,true));assertEquals(Line.ENDING,line("ending",false,true));
         assertEquals(Line.PAUSED,line("paused",false,false));assertEquals(Line.TIME_LIMIT,line("paused",false,true));
         for(String live:new String[]{"listening","thinking","speaking","muted"}){assertEquals(Line.NONE,line(live,false,false));assertEquals(Line.TIME_LIMIT,line(live,false,true));}
     }

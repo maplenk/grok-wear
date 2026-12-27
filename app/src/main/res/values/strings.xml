@@ -225,6 +225,7 @@
     <string name="call_paused_short">Paused</string>
 <string name="call_interrupt">Interrupt %1$s</string>
 <string name="captions_latest">Latest captions</string>
+<string name="call_reconnecting">Reconnecting…</string>
 <string name="call_ending">Ending…</string>
     <!-- %1$s: the rest of the status, such as 1:42 -->
     <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->

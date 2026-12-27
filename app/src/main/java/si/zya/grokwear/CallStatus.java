@@ -1,16 +1,16 @@
 package si.zya.grokwear;
 
 /**
- * The call's one status line, in Grok Bot for Android's words: "Calling…" while connecting and while reconnecting,
- * and nothing while the call is live and normal.
+ * The call's one status line: "Calling…" until it connects, "Reconnecting…" after a drop, and nothing while the call is
+ * live and normal.
  */
 final class CallStatus {
     private CallStatus(){}
-    enum Line{NONE,CALLING,LOADING_CHAT,PAUSED,ENDING,TIME_LIMIT}
+    enum Line{NONE,CALLING,RECONNECTING,LOADING_CHAT,PAUSED,ENDING,TIME_LIMIT}
     static Line line(String phase,boolean loadingChat,boolean nearLimit){
         if(phase.equals("ending"))return Line.ENDING;
         if(phase.equals("connecting"))return loadingChat?Line.LOADING_CHAT:Line.CALLING;
-        if(phase.equals("reconnecting"))return Line.CALLING;
+        if(phase.equals("reconnecting"))return Line.RECONNECTING;
         if(nearLimit)return Line.TIME_LIMIT;
         return phase.equals("paused")?Line.PAUSED:Line.NONE;
     }

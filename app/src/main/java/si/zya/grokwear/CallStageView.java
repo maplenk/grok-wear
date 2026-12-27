@@ -37,7 +37,7 @@ final class CallStageView extends FrameLayout {
     /** The shipped outlines fill 92 of the 100-unit artwork. */
     private static final float ART=.92f,BOX=1.4f,CALLING=.82f;
     private static final long MOVE_MS=250,ENTER_MS=300;
-    private final float density,side,faceSize;private final boolean rtl;
+    private final float density,side,faceSize,nameY;private final boolean rtl;
     private final Rings rings;private final BotAvatarView face;private final View faceTap;private final TextView name,status;
     private final CaptionPane captions;private final StageButton calling,mute,hang,audio,latest;
     private boolean first=true,captionsShown;private int muteLook=-1;private float[] from;
@@ -45,7 +45,7 @@ final class CallStageView extends FrameLayout {
     /** from is where the face was on the last screen (see faceOn), so it travels from there; null to start in place. */
     CallStageView(Context context,int sideDp,int botColor,BotAvatarView face,float[] from,Actions actions){
         super(context);density=getResources().getDisplayMetrics().density;side=sideDp;this.face=face;this.from=from;
-        rtl=getResources().getConfiguration().getLayoutDirection()==LAYOUT_DIRECTION_RTL;faceSize=RoundStage.callFace(side);
+        rtl=getResources().getConfiguration().getLayoutDirection()==LAYOUT_DIRECTION_RTL;faceSize=RoundStage.callFace(side);nameY=RoundStage.callNameY(side,getResources().getConfiguration().fontScale);
         View glow=new View(context);glow.setBackground(new GlowDrawable(GlowDrawable.Kind.CALL,botColor));addView(glow,new LayoutParams(-1,-1));
         rings=new Rings(context,botColor);addView(rings,new LayoutParams(-1,-1));
         // A box wider than the body leaves room for the clips' growth and hops, which the view would otherwise clip.
@@ -61,14 +61,15 @@ final class CallStageView extends FrameLayout {
         // Home's Call button, seen only while it slides over and turns into Hang up.
         calling=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,22);calling.place(this,side/2,RoundStage.hangUpY(side));
         calling.setVisibility(GONE);calling.setClickable(false);calling.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Under Hang up, so where their touch circles meet, Hang up's own circle stays Hang up.
+        latest=new StageButton(context,RoundStage.LATEST,RoundStage.TOUCH).fill(0xf2303033).icon(R.drawable.ic_m_chevron_down,18);
+        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side/2,RoundStage.latestY(side));
+        latest.setVisibility(GONE);
         hang=new StageButton(context,end,end).fill(Look.HANG_UP).icon(R.drawable.ic_m_call_end,end*.5f);
         // No haptic here: ending the call gives its own, and one action vibrates once.
         hang.setContentDescription(context.getString(R.string.call_hang_up));hang.setOnClickListener(v->actions.hangUp());hang.place(this,side/2,RoundStage.hangUpY(side));
         audio=new StageButton(context,visual,RoundStage.TOUCH);audio.setOnClickListener(v->{tick(v);actions.audio();});audio.place(this,side-sideX,sideY);refreshAudio();
-        // At the end side above the audio button, as on the Apple Watch.
-        latest=new StageButton(context,32,RoundStage.TOUCH).fill(0xf2303033).icon(R.drawable.ic_m_chevron_down,18);
-        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side-sideX,bottom-RoundStage.TOUCH/2);
-        latest.setVisibility(GONE);captions.onFollowChanged(this::showLatest);
+        captions.onFollowChanged(this::showLatest);
         for(View control:new View[]{mute,hang,audio,latest})tapOnly(control);
         // A screen reader's order: name, status, words, Mute, Hang up, Audio.
         View[] order={name,faceTap,status,captions,latest,mute,hang,audio};
@@ -83,7 +84,7 @@ final class CallStageView extends FrameLayout {
         TextView view=new TextView(getContext());view.setTextSize(size);view.setTextColor(color);view.setTypeface(type);view.setGravity(Gravity.CENTER);view.setIncludeFontPadding(false);
         view.setSingleLine(true);view.setEllipsize(android.text.TextUtils.TruncateAt.END);view.setHorizontallyScrolling(false);view.setMaxLines(1);
         float height=size*Math.max(1,getResources().getConfiguration().fontScale)*1.35f;
-        LayoutParams p=new LayoutParams(-2,px(height),Gravity.TOP|Gravity.CENTER_HORIZONTAL);p.topMargin=px(RoundStage.callNameY(side)-height/2);addView(view,p);return view;
+        LayoutParams p=new LayoutParams(-2,px(height),Gravity.TOP|Gravity.CENTER_HORIZONTAL);p.topMargin=px(nameY-height/2);addView(view,p);return view;
     }
     /** A drag that starts on a control, or on the face, is not a tap: scrolling never interrupts, mutes or hangs up. */
     @android.annotation.SuppressLint("ClickableViewAccessibility") // A tap still reaches onTouchEvent, which clicks.
@@ -129,7 +130,7 @@ final class CallStageView extends FrameLayout {
 
         // Name and status. The status goes under the face if it fits there, else it takes the name's line.
         float gap=6,header=words?RoundStage.captionFace(side)+gap:0;
-        float nameRoom=RoundStage.width(side,RoundStage.callNameY(side)-10,RoundStage.callNameY(side)+10,6)-header;
+        float nameRoom=RoundStage.width(side,nameY-10,nameY+10,6)-header;
         // While calling the line stands where Home had the name, with no side buttons to squeeze it.
         float underY=s.connecting?RoundStage.homeNameY(side):RoundStage.statusY(side);
         float underRoom=s.connecting?RoundStage.width(side,underY-9,underY+9,6):side-2*RoundStage.callSideX(side)-RoundStage.sideVisual(side)-6;
@@ -150,13 +151,13 @@ final class CallStageView extends FrameLayout {
         fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);fade(audio,!s.connecting,animate);
         float headerShift=px(header/2)*(rtl?-1:1);
         move(name,headerShift,0,1,animate);
-        if(place!=null)move(status,onName?headerShift:0,onName?0:px(underY-RoundStage.callNameY(side)),1,animate);
+        if(place!=null)move(status,onName?headerShift:0,onName?0:px(underY-nameY),1,animate);
 
         // The face: into the rings while calling, up beside the header's text once the Bot speaks.
         float scale=s.connecting?CALLING:1,x=0,y=0;
         if(words){
             float text=Math.min(px(nameRoom),onName?measure(status,s.status,status.getTextSize()/sp(1)):name.getPaint().measureText(s.bot));
-            scale=RoundStage.captionFace(side)/faceSize;x=-(text+px(gap))/2*(rtl?-1:1);y=px(RoundStage.callNameY(side)-RoundStage.callFaceY(side));
+            scale=RoundStage.captionFace(side)/faceSize;x=-(text+px(gap))/2*(rtl?-1:1);y=px(nameY-RoundStage.callFaceY(side));
         }
         if(from!=null&&ValueAnimator.areAnimatorsEnabled()){
             float s0=from[2]/faceSize,x0=px(from[0]-side/2),y0=px(from[1]-RoundStage.callFaceY(side));

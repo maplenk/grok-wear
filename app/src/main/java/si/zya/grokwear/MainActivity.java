@@ -469,7 +469,7 @@ public class MainActivity extends Activity {
     private final class TimeArc extends View {
         private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);private final android.graphics.Path path=new android.graphics.Path();
         private final Runnable minute=new Runnable(){public void run(){invalidate();postDelayed(this,60000-System.currentTimeMillis()%60000);}};
-        TimeArc(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);}
+        TimeArc(){super(MainActivity.this);paint.setTypeface(font(500));paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13,getResources().getDisplayMetrics()));if(isCall())paint.setTextSize(dp(13)*Math.min(getResources().getConfiguration().fontScale,RoundStage.CALL_CLOCK_MAX_SCALE));paint.setColor(WHITE);paint.setTextAlign(android.graphics.Paint.Align.CENTER);}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(minute);}
         @Override protected void onDetachedFromWindow(){removeCallbacks(minute);super.onDetachedFromWindow();}
         @Override protected void onDraw(android.graphics.Canvas canvas){
@@ -1602,6 +1602,7 @@ public class MainActivity extends Activity {
         long budgetElapsed=preview?previewElapsed():snap.deadlineElapsedMs>0?300000-Math.max(0,snap.deadlineElapsedMs-android.os.SystemClock.elapsedRealtime()):0;String warning=callLimitNotice(budgetElapsed);
         switch(CallStatus.line(phase,!preview&&snap.syncStatus.equals("Loading shared history"),!warning.isEmpty())){
             case CALLING:state.status=getString(R.string.call_calling);break;
+            case RECONNECTING:state.status=getString(R.string.call_reconnecting);break;
             case LOADING_CHAT:state.status=getString(R.string.call_loading_chat);break;
             case ENDING:state.status=getString(R.string.call_ending);break;
             case PAUSED:state.status=getString(R.string.call_paused_short);break;
