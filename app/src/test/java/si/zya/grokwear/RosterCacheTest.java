@@ -229,4 +229,17 @@ public class RosterCacheTest {
         // Unlink invalidates index for old account.
         core.unlink();try{core.rosterIndex(ACCOUNT,GENERATION);fail();}catch(GrokCore.Failure expected){}
     }
+    @Test public void unchangedRefreshAndPreferencesDoNotRewriteVaults()throws Exception {
+        GrokCoreTest.Memory mem=new GrokCoreTest.Memory();
+        int[] writes={0,0};
+        GrokCore.Store account=new GrokCore.Store(){public JSONObject read()throws Exception{return mem.read();}public void write(JSONObject v)throws Exception{writes[0]++;mem.write(v);}};
+        GrokCore.Store rosterStore=new GrokCore.Store(){public JSONObject read()throws Exception{return mem.roster.read();}public void write(JSONObject v)throws Exception{writes[1]++;mem.roster.write(v);}};
+        GrokCore core=new GrokCore(account,rosterStore,(config,method,body)->roster("saved"));
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);
+        core.bots();core.select("first");core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        writes[0]=0;writes[1]=0;
+        core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        assertEquals("unchanged selected Bot must not rewrite account vault",0,writes[0]);
+        assertEquals("unchanged roster and preferences must not rewrite roster vault",0,writes[1]);
+    }
 }

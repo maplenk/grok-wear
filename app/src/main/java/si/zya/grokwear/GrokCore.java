@@ -44,6 +44,13 @@ final class GrokCore {
     // Activities and the voice service own separate core instances over the same vault.
     // Serialize their local roster/account transactions, never renewal or transport calls.
     private static final Object ACCOUNT_STATE_LOCK=new Object();
+    /** Latest in-process roster fetch timestamps per link binding so unchanged refreshes can skip rewriting the 1 MB vault. */
+    private static final java.util.concurrent.ConcurrentHashMap<String,Long> ROSTER_FETCHED_AT=new java.util.concurrent.ConcurrentHashMap<>();
+    private static String bindingKey(JSONObject root){return root.optString("profile")+"\n"+root.optString("auth_account")+"\n"+root.optString("auth_generation");}
+    private static long effectiveFetchedAt(JSONObject root,long stored){
+        Long recent=ROSTER_FETCHED_AT.get(bindingKey(root));
+        return recent==null?Math.max(0,stored):Math.max(Math.max(0,stored),recent);
+    }
     final Store store;
     /**
      * The saved Bot list, apart from the account state: it carries every Bot's photo (up to RosterStream.PHOTOS), so
@@ -131,7 +138,13 @@ final class GrokCore {
     }
     /** Photo-free index for the signed-in account and generation, or null if sign-in changed. */
     synchronized RosterIndex rosterIndex(String account,String generation)throws Exception {
-        synchronized(ACCOUNT_STATE_LOCK){return rosterIndexOf(rosterRoot(account,generation));}
+        synchronized(ACCOUNT_STATE_LOCK){
+            JSONObject root=rosterRoot(account,generation);
+            RosterIndex index=rosterIndexOf(root);
+            if(!index.present)return index;
+            long fetched=effectiveFetchedAt(root,index.fetchedAtMs);
+            return fetched==index.fetchedAtMs?index:new RosterIndex(index.profile,index.authAccount,index.authGeneration,index.present,index.hasServerBots,fetched,index.byId);
+        }
     }
 
     static JSONObject validateConfig(JSONObject input) throws Exception {
@@ -204,7 +217,7 @@ final class GrokCore {
         if (draft != null) root.put("draft", draft);
         store.write(root);roster.write(new JSONObject());
     }
-    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){store.write(new JSONObject());roster.write(new JSONObject());} }
+    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){JSONObject old=store.read();ROSTER_FETCHED_AT.remove(bindingKey(old));store.write(new JSONObject());roster.write(new JSONObject());} }
     synchronized void linkBrowser(JSONObject config, String account, String generation) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         if (account == null || account.isEmpty() || generation == null || generation.isEmpty())
@@ -271,12 +284,17 @@ final class GrokCore {
                     throw new Failure("Grok sign-in changed. Refresh Bots.",true);
             // Merge into current local state, preserving a Bot selected while the fetch ran.
             // Only select a Bot actually returned by this connection, with an explicit tap.
+            long now=System.currentTimeMillis();
             JSONObject saved=rosterOf(current);
-            saved.put("candidates",safe).put("roster_fetched_at_ms",System.currentTimeMillis());saveRoster(current,saved);
+            JSONArray previousCandidates=saved.optJSONArray("candidates");
+            if(previousCandidates==null||saved.optLong("roster_fetched_at_ms")<=0||!SameJson.same(previousCandidates,safe)){
+                saved.put("candidates",safe).put("roster_fetched_at_ms",now);saveRoster(current,saved);
+            }
+            ROSTER_FETCHED_AT.put(bindingKey(current),now);
             JSONObject previous=current.optJSONObject("bot");
             if(previous!=null){JSONObject refreshed=null;for(int i=0;i<safe.length();i++){JSONObject candidate=safe.getJSONObject(i);if(previous.optString("id").equals(candidate.optString("id"))){refreshed=candidate;break;}}
-                if(refreshed==null)current.remove("bot");else current.put("bot",refreshed);
-                store.write(current);
+                if(refreshed==null){current.remove("bot");store.write(current);}
+                else if(!SameJson.same(previous,refreshed)){current.put("bot",refreshed);store.write(current);}
             }
         }}
         return safe;
@@ -342,17 +360,21 @@ final class GrokCore {
     /** Local-only view; candidates from older app versions are already a valid saved roster. */
     synchronized JSONObject cachedRoster(String account,String generation)throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
-        JSONObject root=rosterOf(rosterRoot(account,generation));
+        JSONObject accountRoot=rosterRoot(account,generation);
+        JSONObject root=rosterOf(accountRoot);
         JSONArray bots=root.optJSONArray("candidates");JSONObject preferences=root.optJSONObject("bot_preferences");
+        long fetched=bots==null?0:effectiveFetchedAt(accountRoot,root.optLong("roster_fetched_at_ms"));
         return new JSONObject().put("present",bots!=null)
             .put("bots",bots==null?new JSONArray():SameJson.copy(bots))
             .put("preferences",preferences==null?new JSONObject():copy(preferences))
-            .put("fetchedAtMs",Math.max(0,root.optLong("roster_fetched_at_ms")));
+            .put("fetchedAtMs",fetched);
         }
     }
     synchronized void saveBotPreferences(JSONObject preferences,String account,String generation)throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=rosterRoot(account,generation),saved=rosterOf(root);
+        JSONObject previous=saved.optJSONObject("bot_preferences");
+        if(previous!=null&&SameJson.same(previous,preferences))return;
         saved.put("bot_preferences",copy(preferences)).put("preferences_fetched_at_ms",System.currentTimeMillis());
         saveRoster(root,saved);
         }

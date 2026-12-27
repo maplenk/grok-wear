@@ -43,9 +43,13 @@ final class BotAccount {
             public void stale(JSONObject config)throws Exception{RETRYING.set(true);auth.forgetConfig(GrokCore.configKey(config));}
         });
         GrokVault privateHistory=new GrokVault(context,".continuity-v1");
+        GrokVault privateOutbox=new GrokVault(context,".outbox-v1");
         continuity=new HistoryCoordinator(new HistoryCoordinator.Store(){
             public JSONObject read()throws Exception{return privateHistory.read();}
             public void write(JSONObject root)throws Exception{privateHistory.write(root);}
+        },new HistoryCoordinator.Store(){
+            public JSONObject read()throws Exception{return privateOutbox.read();}
+            public void write(JSONObject root)throws Exception{privateOutbox.write(root);}
         },this::historyGateway,this::verifyHistoryBinding,System::currentTimeMillis);
     }
     JSONObject beginLogin() throws Exception {return auth.begin();}

@@ -24,8 +24,12 @@ final class HistoryCoordinator {
     private static final int MAX_STORE=1500*1024,MAX_CALL=128*1024,MAX_TEXT=8192;
     /** How old a saved page may be and still seed a call when the network cannot refresh it. */
     static final long SAVED_CONTEXT_MS=15*60_000L;
-    private final Store store;private final Transport transport;private final Guard guard;private final Clock clock;
-    HistoryCoordinator(Store store,Transport transport,Guard guard,Clock clock){this.store=store;this.transport=transport;this.guard=guard;this.clock=clock;}
+    private final Store store,outboxStore;private final Transport transport;private final Guard guard;private final Clock clock;
+    HistoryCoordinator(Store store,Transport transport,Guard guard,Clock clock){this(store,null,transport,guard,clock);}
+    /** Split-store mode: cached chat pages (up to 1.5 MB) live apart from the tiny call outbox (a few KB). */
+    HistoryCoordinator(Store pagesStore,Store outboxStore,Transport transport,Guard guard,Clock clock){
+        this.store=pagesStore;this.outboxStore=outboxStore;this.transport=transport;this.guard=guard;this.clock=clock;
+    }
     static Context prepare(BotAccount account,JSONObject bot)throws Exception {
         JSONObject binding=account.historyBinding();if(!binding.getString("agentId").equals(bot.optString("id")))throw fail("Grok Bot changed. Start the call again.");
         return account.continuity.prepare(binding);
@@ -69,11 +73,16 @@ final class HistoryCoordinator {
         guard.check(binding,true);
         try {synchronized(LOCK){
             guard.check(binding,true);JSONObject root=active(binding,batch.revision),pages=root.getJSONObject("pages");
+            JSONObject outRoot=outboxView(root,binding);int pendingNow=pending(outRoot,binding);
+            boolean dirty=false;
             for(Map.Entry<String,JSONObject> entry:batch.pages.entrySet()){
                 JSONObject current=pages.optJSONObject(entry.getKey()),incoming=entry.getValue();
-                if(current==null||current.optLong("fetchedAtMs")<=incoming.optLong("fetchedAtMs"))pages.put(entry.getKey(),copy(incoming).put("pendingCount",pending(root,binding)));
+                if(current==null||current.optLong("fetchedAtMs")<=incoming.optLong("fetchedAtMs")){
+                    if(current!=null&&sameCachedPage(current,incoming,pendingNow))continue;
+                    pages.put(entry.getKey(),copy(incoming).put("pendingCount",pendingNow));dirty=true;
+                }
             }
-            trimPages(pages);write(root);
+            if(dirty){trimPages(pages);write(root);}
         }}catch(GrokCore.Failure safe){throw safe;}
         catch(Exception ignored){throw fail("Could not save shared history safely. Try again before starting voice.");}
         guard.check(binding,true);return new Context(binding,turns);
@@ -102,30 +111,53 @@ final class HistoryCoordinator {
             JSONObject raw=(JSONObject)reply;JSONArray rawEntries=raw.optJSONArray("entries");if(rawEntries==null)throw fail("Grok returned an unsupported history page.");
             boolean[] incomplete={false};JSONArray entries=normalize(rawEntries,requestBinding,incomplete,voiceRecords);if(clock.now()>deadline)throw fail("Shared history took too long to load.");Long cursor=cursor(raw.opt("nextBeforeSeq"));if(before!=null&&cursor!=null&&cursor>=before)throw fail("Grok returned a repeated history cursor.");
             JSONObject page=new JSONObject().put("binding",copy(binding)).put("entries",entries).put("nextBeforeSeq",cursor==null?JSONObject.NULL:cursor).put("hasMore",cursor!=null).put("stale",false).put("syncStatus",incomplete[0]?"partial":"synced").put("fetchedAtMs",clock.now());
-            guard.check(binding,true);synchronized(LOCK){JSONObject root=active(binding,revision);page.put("pendingCount",pending(root,binding));
+            guard.check(binding,true);synchronized(LOCK){JSONObject root=active(binding,revision);JSONObject outRoot=outboxView(root,binding);int pendingNow=pending(outRoot,binding);page.put("pendingCount",pendingNow);
                 // Keep only the remote baseline: local pending turns are merged for
                 // this caller, never embedded in a later cached/offline baseline.
-                if(batch==null){JSONObject pages=root.getJSONObject("pages");pages.put(pageKey(binding,before,limit),copy(page));trimPages(pages);write(root);}
-                else batch.pages.put(pageKey(binding,before,limit),copy(page));
-                if(before==null)mergeLocal(page,binding,root);
+                String key=pageKey(binding,before,limit);
+                if(batch==null){
+                    JSONObject pages=root.getJSONObject("pages"),existing=pages.optJSONObject(key);
+                    if(existing==null||!sameCachedPage(existing,page,pendingNow)){pages.put(key,copy(page));trimPages(pages);write(root);}
+                } else batch.pages.put(key,copy(page));
+                if(before==null)mergeLocal(page,binding,outRoot);
             }
             return copy(page);
-        }catch(Exception problem){guard.check(binding,true);synchronized(LOCK){JSONObject root=active(binding,revision);if(cached!=null){JSONObject fallback=copy(cached).put("stale",true).put("syncStatus","offline").put("pendingCount",pending(root,binding));if(before==null)mergeLocal(fallback,binding,root);return fallback;}
-                JSONObject local=new JSONObject().put("binding",copy(binding)).put("entries",new JSONArray()).put("nextBeforeSeq",JSONObject.NULL).put("hasMore",false).put("stale",true).put("syncStatus","offline").put("pendingCount",pending(root,binding));
-                if(before==null){mergeLocal(local,binding,root);if(local.getJSONArray("entries").length()>0)return local;}
+        }catch(Exception problem){guard.check(binding,true);synchronized(LOCK){JSONObject root=active(binding,revision);JSONObject outRoot=outboxView(root,binding);if(cached!=null){JSONObject fallback=copy(cached).put("stale",true).put("syncStatus","offline").put("pendingCount",pending(outRoot,binding));if(before==null)mergeLocal(fallback,binding,outRoot);return fallback;}
+                JSONObject local=new JSONObject().put("binding",copy(binding)).put("entries",new JSONArray()).put("nextBeforeSeq",JSONObject.NULL).put("hasMore",false).put("stale",true).put("syncStatus","offline").put("pendingCount",pending(outRoot,binding));
+                if(before==null){mergeLocal(local,binding,outRoot);if(local.getJSONArray("entries").length()>0)return local;}
             }throw fail("Could not load shared history. Check the connection and try again.");}
+    }
+    /** True when an already-cached page matches content and is fresh enough that rewriting up to 1.5 MB adds nothing. */
+    private static boolean sameCachedPage(JSONObject existing,JSONObject incoming,int pendingNow){
+        long age=incoming.optLong("fetchedAtMs")-existing.optLong("fetchedAtMs");
+        if(age<0||age>=SAVED_CONTEXT_MS/2)return false;
+        return existing.optInt("pendingCount",-1)==pendingNow
+            &&existing.optBoolean("hasMore")==incoming.optBoolean("hasMore")
+            &&existing.optString("syncStatus").equals(incoming.optString("syncStatus"))
+            &&SameJson.same(existing.opt("nextBeforeSeq"),incoming.opt("nextBeforeSeq"))
+            &&SameJson.same(existing.opt("binding"),incoming.opt("binding"))
+            &&SameJson.same(existing.opt("entries"),incoming.opt("entries"));
     }
     private void recoverOne(JSONObject binding)throws Exception {
         JSONObject record=null,owner=null;
-        synchronized(LOCK){guard.check(binding,true);JSONObject root=store.read();if(!same(root.optJSONObject("binding"),binding))return;JSONObject out=root.optJSONObject("outbox");if(out==null)return;Iterator<String> ids=out.keys();JSONObject chosen=null;long oldest=Long.MAX_VALUE;
+        synchronized(LOCK){guard.check(binding,true);JSONObject root=outboxReadForRecovery(binding);if(root==null||!same(root.optJSONObject("binding"),binding))return;JSONObject out=root.optJSONObject("outbox");if(out==null)return;Iterator<String> ids=out.keys();JSONObject chosen=null;long oldest=Long.MAX_VALUE;
             while(ids.hasNext()){JSONObject item=out.getJSONObject(ids.next()),candidate=item.getJSONObject("binding");if(item.optString("state").equals("confirmed")||!candidate.optString("agentId").equals(binding.optString("agentId"))||!candidate.optString("sessionId").equals(binding.optString("sessionId")))continue;long order=item.optLong("recoveryOrder");if(order<oldest){oldest=order;chosen=item;}}
-            if(chosen!=null){long order=root.optLong("recoveryCounter")+1;root.put("recoveryCounter",order);chosen.put("recoveryOrder",order);write(root);record=copy(chosen.getJSONObject("record"));owner=copy(chosen.getJSONObject("binding")).put("deadlineMs",binding.optLong("deadlineMs"));}}
+            if(chosen!=null){long order=root.optLong("recoveryCounter")+1;root.put("recoveryCounter",order);chosen.put("recoveryOrder",order);writeOutbox(root);record=copy(chosen.getJSONObject("record"));owner=copy(chosen.getJSONObject("binding")).put("deadlineMs",binding.optLong("deadlineMs"));}}
         if(record!=null)record(new Context(owner,new JSONArray()),record);
     }
     private static void mergeLocal(JSONObject page,JSONObject binding,JSONObject root)throws Exception {
+        JSONObject out=root==null?null:root.optJSONObject("outbox");
+        if(out==null||out.length()==0)return;
+        String agentId=binding.optString("agentId"),sessionId=binding.optString("sessionId");
+        boolean any=false;
+        for(Iterator<String> check=out.keys();check.hasNext();){
+            JSONObject item=out.optJSONObject(check.next()),owner=item==null?null:item.optJSONObject("binding");
+            if(owner!=null&&same(owner,binding)&&owner.optString("agentId").equals(agentId)&&owner.optString("sessionId").equals(sessionId)){any=true;break;}
+        }
+        if(!any)return;
         JSONArray entries=page.getJSONArray("entries");Set<String> ids=new HashSet<>();List<JSONObject> rows=new ArrayList<>();for(int i=0;i<entries.length();i++){JSONObject row=entries.getJSONObject(i);rows.add(row);ids.add(row.getString("id"));}
-        JSONObject out=root.getJSONObject("outbox");Iterator<String> names=out.keys();while(names.hasNext()){
-            JSONObject item=out.getJSONObject(names.next()),owner=item.getJSONObject("binding");if(!same(owner,binding)||!owner.optString("agentId").equals(binding.optString("agentId"))||!owner.optString("sessionId").equals(binding.optString("sessionId")))continue;
+        Iterator<String> names=out.keys();while(names.hasNext()){
+            JSONObject item=out.getJSONObject(names.next()),owner=item.getJSONObject("binding");if(!same(owner,binding)||!owner.optString("agentId").equals(agentId)||!owner.optString("sessionId").equals(sessionId))continue;
             JSONObject record=item.getJSONObject("record");String call=record.getString("callId");JSONArray turns=record.getJSONArray("turns");for(int i=0;i<turns.length();i++){JSONObject turn=turns.getJSONObject(i);String id=call+"/"+turn.getString("id");if(ids.add(id))rows.add(new JSONObject().put("id",id).put("role",turn.getString("speaker")).put("text",turn.getString("text")).put("atMs",turn.getLong("atMs")).put("source","voice").put("callId",call).put("syncStatus",item.optString("state").equals("confirmed")?"synced":"pending"));}
         }
         rows.sort((a,b)->Long.compare(a.optLong("atMs"),b.optLong("atMs")));JSONArray merged=new JSONArray();for(JSONObject row:rows)merged.put(row);page.put("entries",merged);
@@ -200,28 +232,28 @@ final class HistoryCoordinator {
     }
     JSONObject stage(Context context,JSONObject input)throws Exception {
         JSONObject binding=context.binding();validateBinding(binding);guard.check(binding,false);JSONObject record=canonicalRecord(binding,input);String call=record.getString("callId"),digest=digest(record.toString());
-        synchronized(LOCK){guard.check(binding,false);JSONObject root=scope(binding);JSONObject out=root.getJSONObject("outbox"),old=out.optJSONObject(call);
+        synchronized(LOCK){guard.check(binding,false);JSONObject root=outboxScope(binding);JSONObject out=root.getJSONObject("outbox"),old=out.optJSONObject(call);
             if(old!=null){if(!digest.equals(old.optString("digest")))throw fail("This call already has a different saved transcript.");return status(root,call,old.optString("state").equals("confirmed")?"synced":old.optString("state").equals("uncertain")?"uncertain":"pending",binding);}
-            out.put(call,new JSONObject().put("binding",copy(binding)).put("record",record).put("digest",digest).put("state","staged"));write(root);return status(root,call,"pending",binding);
+            out.put(call,new JSONObject().put("binding",copy(binding)).put("record",record).put("digest",digest).put("state","staged"));writeOutbox(root);return status(root,call,"pending",binding);
         }
     }
     JSONObject record(Context context,JSONObject input)throws Exception {
-        stage(context,input);JSONObject binding=context.binding();validateBinding(binding);guard.check(binding,false);JSONObject record=canonicalRecord(binding,input);String call=record.getString("callId"),digest=digest(record.toString()),revision,inflightKey=binding.getString("accountKey")+"/"+binding.getString("authGeneration")+"/"+call;boolean reconcile=false;
-        synchronized(LOCK){guard.check(binding,false);JSONObject root=scope(binding);revision=root.getString("revision");JSONObject out=root.getJSONObject("outbox"),existing=out.optJSONObject(call);
-            if(existing!=null){if(!digest.equals(existing.optString("digest")))throw fail("This call already has a different saved transcript.");String state=existing.optString("state");if(state.equals("confirmed"))return status(root,call,"synced",binding);if(state.equals("attempting")&&INFLIGHT.contains(inflightKey))return status(root,call,"pending",binding);if(!state.equals("staged")){existing.put("state","uncertain");write(root);reconcile=true;}}
-            else{out.put(call,new JSONObject().put("binding",copy(binding)).put("record",record).put("digest",digest).put("state","staged"));write(root);}
-            if(!reconcile){out.getJSONObject(call).put("state","attempting");write(root);INFLIGHT.add(inflightKey);}
+        JSONObject binding=context.binding();validateBinding(binding);guard.check(binding,false);JSONObject record=canonicalRecord(binding,input);String call=record.getString("callId"),digest=digest(record.toString()),revision,inflightKey=binding.getString("accountKey")+"/"+binding.getString("authGeneration")+"/"+call;boolean reconcile=false;
+        synchronized(LOCK){guard.check(binding,false);JSONObject root=outboxScope(binding);revision=root.getString("revision");JSONObject out=root.getJSONObject("outbox"),existing=out.optJSONObject(call);
+            if(existing!=null){if(!digest.equals(existing.optString("digest")))throw fail("This call already has a different saved transcript.");String state=existing.optString("state");if(state.equals("confirmed"))return status(root,call,"synced",binding);if(state.equals("attempting")&&INFLIGHT.contains(inflightKey))return status(root,call,"pending",binding);if(!state.equals("staged")){existing.put("state","uncertain");writeOutbox(root);reconcile=true;}}
+            else{out.put(call,new JSONObject().put("binding",copy(binding)).put("record",record).put("digest",digest).put("state","staged"));}
+            if(!reconcile){out.getJSONObject(call).put("state","attempting");writeOutbox(root);INFLIGHT.add(inflightKey);}
         }
         if(reconcile)return reconcile(binding,revision,call,record);
         String state="uncertain";
         try{guard.check(binding,false);transport.request("recordVoiceCall",new JSONObject().put("record",record),copy(binding));guard.check(binding,false);state="confirmed";}
         catch(Exception ignored){/* Once attempting is durable, every ambiguous failure remains uncertain. */}
         finally{synchronized(LOCK){INFLIGHT.remove(inflightKey);}}
-        synchronized(LOCK){JSONObject root=active(binding,revision);root.getJSONObject("outbox").getJSONObject(call).put("state",state);write(root);return status(root,call,state.equals("confirmed")?"synced":"uncertain",binding);}
+        synchronized(LOCK){JSONObject root=activeOutbox(binding,revision);root.getJSONObject("outbox").getJSONObject(call).put("state",state);writeOutbox(root);return status(root,call,state.equals("confirmed")?"synced":"uncertain",binding);}
     }
     private JSONObject reconcile(JSONObject binding,String revision,String call,JSONObject expected)throws Exception {
         boolean confirmed=false;try{guard.check(binding,false);Object remote=transport.request("getVoiceCall",new JSONObject().put("id",binding.getString("agentId")).put("callId",call),copy(binding));guard.check(binding,false);confirmed=remote instanceof JSONObject&&containsFinalTurns(expected,(JSONObject)remote);}catch(Exception ignored){guard.check(binding,false);}
-        synchronized(LOCK){JSONObject root=active(binding,revision);root.getJSONObject("outbox").getJSONObject(call).put("state",confirmed?"confirmed":"uncertain");write(root);return status(root,call,confirmed?"synced":"uncertain",binding);}
+        synchronized(LOCK){JSONObject root=activeOutbox(binding,revision);root.getJSONObject("outbox").getJSONObject(call).put("state",confirmed?"confirmed":"uncertain");writeOutbox(root);return status(root,call,confirmed?"synced":"uncertain",binding);}
     }
     private static boolean containsFinalTurns(JSONObject expected,JSONObject remote)throws Exception {
         if(!expected.getString("callId").equals(remote.optString("callId"))||!expected.getString("agentId").equals(remote.optString("agentId")))return false;
@@ -239,9 +271,48 @@ final class HistoryCoordinator {
         if(input.opt("realtimeConversationId") instanceof String)record.put("realtimeConversationId",required(input,"realtimeConversationId",1024));
         if(record.toString().getBytes(StandardCharsets.UTF_8).length>MAX_CALL)throw fail("Call transcript is too large to save safely.");return record;
     }
-    void clear()throws Exception{synchronized(LOCK){store.write(new JSONObject().put("revision",UUID.randomUUID().toString()));}}
+    void clear()throws Exception{synchronized(LOCK){if(outboxStore!=null)outboxStore.write(new JSONObject().put("revision",UUID.randomUUID().toString()));store.write(new JSONObject().put("revision",UUID.randomUUID().toString()));}}
     private JSONObject scope(JSONObject binding)throws Exception {JSONObject root=store.read();if(!same(root.optJSONObject("binding"),binding)){root=new JSONObject().put("schema",1).put("revision",UUID.randomUUID().toString()).put("binding",copy(binding)).put("pages",new JSONObject()).put("outbox",new JSONObject());write(root);}return root;}
     private JSONObject active(JSONObject binding,String revision)throws Exception{JSONObject root=store.read();if(!same(root.optJSONObject("binding"),binding)||!revision.equals(root.optString("revision")))throw fail("Grok account changed. Nothing else was synced.");return root;}
+    private JSONObject outboxScope(JSONObject binding)throws Exception {
+        if(outboxStore==null)return scope(binding);
+        JSONObject root=outboxStore.read();
+        if(!same(root.optJSONObject("binding"),binding)){
+            // One-time crash-safe migration of any legacy outbox entries from the pages vault into the outbox vault.
+            JSONObject migratedOutbox=new JSONObject();long counter=0;
+            JSONObject pagesRoot=store.read();boolean hasLegacy=false;
+            if(same(pagesRoot.optJSONObject("binding"),binding)){
+                JSONObject legacy=pagesRoot.optJSONObject("outbox");
+                if(legacy!=null&&legacy.length()>0){migratedOutbox=copy(legacy);counter=pagesRoot.optLong("recoveryCounter");hasLegacy=true;}
+            }
+            root=new JSONObject().put("schema",1).put("revision",UUID.randomUUID().toString()).put("binding",copy(binding)).put("outbox",migratedOutbox);
+            if(counter>0)root.put("recoveryCounter",counter);
+            writeOutbox(root);
+            if(hasLegacy){pagesRoot.put("outbox",new JSONObject());write(pagesRoot);}
+        }
+        return root;
+    }
+    private JSONObject activeOutbox(JSONObject binding,String revision)throws Exception {
+        if(outboxStore==null)return active(binding,revision);
+        JSONObject root=outboxStore.read();
+        if(!same(root.optJSONObject("binding"),binding)||!revision.equals(root.optString("revision")))throw fail("Grok account changed. Nothing else was synced.");
+        return root;
+    }
+    private JSONObject outboxReadForRecovery(JSONObject binding)throws Exception {
+        if(outboxStore==null)return store.read();
+        JSONObject root=outboxStore.read();
+        if(same(root.optJSONObject("binding"),binding))return root;
+        // Check for legacy unmigrated outbox before giving up on recovery.
+        JSONObject pagesRoot=store.read();
+        if(same(pagesRoot.optJSONObject("binding"),binding)&&pagesRoot.optJSONObject("outbox")!=null&&pagesRoot.optJSONObject("outbox").length()>0)return outboxScope(binding);
+        return root;
+    }
+    private JSONObject outboxView(JSONObject pagesRoot,JSONObject binding)throws Exception {
+        if(outboxStore==null)return pagesRoot;
+        JSONObject outRoot=outboxStore.read();
+        if(same(outRoot.optJSONObject("binding"),binding))return outRoot;
+        return pagesRoot.optJSONObject("outbox")!=null&&pagesRoot.optJSONObject("outbox").length()>0?pagesRoot:null;
+    }
     private static boolean same(JSONObject a,JSONObject b){return a!=null&&a.optString("accountKey").equals(b.optString("accountKey"))&&a.optString("authGeneration").equals(b.optString("authGeneration"));}
     private static String pageKey(JSONObject b,Long before,int limit){return b.optString("agentId")+"\n"+b.optString("sessionId")+"\n"+(before==null?"tail":before)+"/"+limit;}
     private static JSONObject cached(JSONObject root,JSONObject binding,Long before,int limit)throws Exception{return root.getJSONObject("pages").optJSONObject(pageKey(binding,before,limit));}
@@ -256,15 +327,31 @@ final class HistoryCoordinator {
         validateBinding(binding);guard.check(binding,true);
         synchronized(LOCK){JSONObject root=store.read();if(!same(root.optJSONObject("binding"),binding)||root.optJSONObject("pages")==null)return null;
             JSONObject page=newest(root,binding);if(page==null)return null;
-            JSONObject view=copy(page).put("stale",true).put("syncStatus","saved").put("pendingCount",pending(root,binding));mergeLocal(view,binding,root);return view;}
+            JSONObject outRoot=outboxView(root,binding);
+            JSONObject view=copy(page).put("stale",true).put("syncStatus","saved").put("pendingCount",pending(outRoot,binding));mergeLocal(view,binding,outRoot);return view;}
     }
     private static void trimPages(JSONObject pages){while(pages.length()>6){Iterator<String> keys=pages.keys();String oldest=null;long time=Long.MAX_VALUE;while(keys.hasNext()){String key=keys.next();JSONObject page=pages.optJSONObject(key);if(page!=null&&page.optLong("fetchedAtMs")<time){oldest=key;time=page.optLong("fetchedAtMs");}}if(oldest==null)break;pages.remove(oldest);}}
     private static void pruneConfirmed(JSONObject root)throws Exception {
         JSONObject out=root.optJSONObject("outbox");if(out==null)return;
         while(true){int count=0;String oldest=null;long earliest=Long.MAX_VALUE;Iterator<String> keys=out.keys();while(keys.hasNext()){String key=keys.next();JSONObject item=out.getJSONObject(key);if(!item.optString("state").equals("confirmed"))continue;count++;long ended=item.getJSONObject("record").optLong("endedAtMs");if(ended<earliest){earliest=ended;oldest=key;}}if(count<=8||oldest==null)return;out.remove(oldest);}
     }
-    private void write(JSONObject root)throws Exception {pruneConfirmed(root);while(root.toString().getBytes(StandardCharsets.UTF_8).length>MAX_STORE&&root.optJSONObject("pages")!=null&&root.getJSONObject("pages").length()>0){Iterator<String> keys=root.getJSONObject("pages").keys();root.getJSONObject("pages").remove(keys.next());}if(root.toString().getBytes(StandardCharsets.UTF_8).length>MAX_STORE)throw fail("Watch history storage is full. Existing unsynced calls were kept.");store.write(root);}
-    private static int pending(JSONObject root,JSONObject binding){JSONObject out=root.optJSONObject("outbox");if(out==null)return 0;int count=0;Iterator<String> keys=out.keys();while(keys.hasNext()){JSONObject e=out.optJSONObject(keys.next());if(e!=null&&!e.optString("state").equals("confirmed")){JSONObject owner=e.optJSONObject("binding");if(owner!=null&&same(owner,binding)&&owner.optString("agentId").equals(binding.optString("agentId"))&&owner.optString("sessionId").equals(binding.optString("sessionId")))count++;}}return count;}
+    private void write(JSONObject root)throws Exception {
+        pruneConfirmed(root);
+        byte[] encoded=root.toString().getBytes(StandardCharsets.UTF_8);
+        while(encoded.length>MAX_STORE&&root.optJSONObject("pages")!=null&&root.getJSONObject("pages").length()>0){
+            Iterator<String> keys=root.getJSONObject("pages").keys();root.getJSONObject("pages").remove(keys.next());
+            encoded=root.toString().getBytes(StandardCharsets.UTF_8);
+        }
+        if(encoded.length>MAX_STORE)throw fail("Watch history storage is full. Existing unsynced calls were kept.");
+        store.write(root);
+    }
+    private void writeOutbox(JSONObject root)throws Exception {
+        if(outboxStore==null){write(root);return;}
+        pruneConfirmed(root);
+        if(root.toString().getBytes(StandardCharsets.UTF_8).length>MAX_STORE)throw fail("Watch history storage is full. Existing unsynced calls were kept.");
+        outboxStore.write(root);
+    }
+    private static int pending(JSONObject root,JSONObject binding){JSONObject out=root==null?null:root.optJSONObject("outbox");if(out==null)return 0;int count=0;Iterator<String> keys=out.keys();while(keys.hasNext()){JSONObject e=out.optJSONObject(keys.next());if(e!=null&&!e.optString("state").equals("confirmed")){JSONObject owner=e.optJSONObject("binding");if(owner!=null&&same(owner,binding)&&owner.optString("agentId").equals(binding.optString("agentId"))&&owner.optString("sessionId").equals(binding.optString("sessionId")))count++;}}return count;}
     private static JSONObject status(JSONObject root,String call,String state,JSONObject binding)throws Exception{return new JSONObject().put("callId",call).put("syncStatus",state).put("pendingCount",pending(root,binding));}
     private static void validateBinding(JSONObject b)throws Exception {required(b,"accountKey",128);required(b,"authGeneration",128);required(b,"agentId",512);Object session=b.opt("sessionId");if(session!=null&&(!(session instanceof String)||((String)session).length()>512||((String)session).contains("\n")))throw fail("Unsupported conversation binding.");}
     private static String required(JSONObject o,String key,int max)throws Exception {String value=string(o,key);if(value.trim().isEmpty()||value.length()>max||value.indexOf('\n')>=0&&(!key.equals("text")))throw fail("Unsupported history value.");return value;}

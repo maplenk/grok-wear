@@ -247,13 +247,16 @@ final class GrokAuthCore {
         synchronized(LOCK) {
             JSONObject root=active(epoch,id);
             // This operation is read/bootstrap, not a rotating-token request: it may be asked again.
-            root.remove("operation");store.write(root);
-            if(response.status!=200){attempt.refusal=response.refusal;
+            root.remove("operation");
+            if(response.status!=200){
+                store.write(root);attempt.refusal=response.refusal;
                 // Callers waiting on this request get a refusal that explains itself; one this caller may still
                 // recover from (a client version to update) reads to them as still connecting.
                 if(!response.refusal.hintMessage().isEmpty()&&!response.refusal.updateRequired())flight.failure=hintFailure(response.refusal);
                 return attempt;}
-            JSONObject config=configFrom(response.body);
+            JSONObject config;
+            try{config=configFrom(response.body);}
+            catch(Exception invalid){store.write(root);throw invalid;}
             root.put("config",config).put("config_saved_ms",clock.now());store.write(root);
             flight.succeeded=true;
             attempt.config=copy(config);return attempt;
