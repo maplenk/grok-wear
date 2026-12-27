@@ -41,7 +41,8 @@ public class ApprovalsTest {
         assertEquals("List files on Grok Bot's computer",box.getString("line"));assertEquals("Allow Concierge to run a command?",Approvals.headline(box,"Concierge"));
         JSONObject mcp=Approvals.of(entry("pending",copy("mcp",new JSONObject().put("serverDisplayName","Calendar").put("toolName","create_event").put("destinationHint","Work"))),"agt_A");
         assertEquals("Use Calendar tool create_event for Work",mcp.getString("line"));assertEquals("Allow Concierge to use a connected app?",Approvals.headline(mcp,"Concierge"));
-        assertArrayEquals(new String[]{"Allow","Deny"},Approvals.choices(mcp));
+        assertArrayEquals(new String[]{"Allow once","Deny"},Approvals.choices(mcp));
+        assertArrayEquals(new String[]{"Allow once","Deny"},Approvals.choices(shell));
         JSONObject plain=Approvals.of(entry("pending",null),"agt_A");
         assertEquals("no copy: the summary","Place a phone call to Luigi's Trattoria",plain.getString("line"));assertEquals("Approval needed",Approvals.headline(plain,"Concierge"));
         assertArrayEquals(new String[]{"Allow","Deny"},Approvals.choices(plain));

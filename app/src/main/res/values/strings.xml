@@ -75,7 +75,10 @@
     <string name="complication_any">Or always call</string>
     <string name="complication_signed_out">Sign in to Grok Wear to choose any of your Bots.</string>
     <string name="settings_help">Help</string>
-    <string name="settings_sign_out">Sign out…</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_demo_mode">Demo mode</string>
+    <string name="settings_sign_out">Sign out</string>
     <string name="settings_about">About</string>
     <!-- %1$s: this app’s version, e.g. 0.8.0 -->
     <string name="settings_version">Version %1$s</string>
@@ -115,7 +118,7 @@
     <!-- %1$s: Bot name -->
     <string name="compose_send_description">Send to %1$s</string>
     <string name="compose_send_answer_description">Send your answer</string>
-    <string name="outgoing_resend">Not sent · Tap to send again</string>
+    <string name="outgoing_resend">Not sent · Tap to retry</string>
     <string name="outgoing_not_sent">Not sent</string>
     <string name="outgoing_unconfirmed">Not confirmed · Tap to try again</string>
     <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
@@ -190,7 +193,7 @@
 
     <!-- Call dropped -->
     <string name="dropped_title">Call dropped</string>
-    <string name="action_talk_again">Talk again</string>
+    <string name="action_talk_again">Call again</string>
 
     <!-- Account problems -->
     <string name="account_offline_title">Can’t reach Grok</string>
@@ -251,8 +254,8 @@
     <string name="call_caption">Caption</string>
     <!-- Who said a line, before what they said -->
     <string name="speaker_you">You</string>
-    <string name="talk_unlock_first">Tap Talk while your watch is unlocked.</string>
-    <string name="talk_mic_needed">Microphone permission is needed. Enable it in watch settings, then tap Talk.</string>
+    <string name="talk_unlock_first">Tap Call while your watch is unlocked.</string>
+    <string name="talk_mic_needed">Microphone permission is needed. Enable it in watch settings, then tap Call.</string>
 
     <!-- Notifications, and their channels in the watch's settings -->
     <string name="channel_voice">Voice chat</string>
@@ -507,6 +510,11 @@
     <string name="action_message">Message</string>
     <!-- %1$s: Bot name -->
     <string name="message_description">Send a text message to %1$s</string>
+    <!-- %1$s: Bot name -->
+    <string name="chat_call_description">Call %1$s</string>
+    <string name="chat_time_today">Today</string>
+    <string name="chat_time_yesterday">Yesterday</string>
+    <string name="chat_new_messages">New messages</string>
     <string name="recent_title">Chats</string>
     <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
 </resources>

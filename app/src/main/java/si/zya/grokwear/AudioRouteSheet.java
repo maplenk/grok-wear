@@ -91,10 +91,10 @@ final class AudioRouteSheet {
             @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
                 super.onInitializeAccessibilityNodeInfo(info);info.setClassName(android.widget.Button.class.getName());}
         };
-        row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(Math.round(52*density));
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Math.round(14*density),Math.round(8*density),Math.round(12*density),Math.round(8*density));
-        GradientDrawable card=new GradientDrawable();card.setColor(Look.surface);card.setCornerRadius(26*density);
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40ffffff),card,null));
+        row.setMinimumHeight(SettingsRows.minHeightPx(activity));
+        row.setBackground(PagesLook.card(PagesLook.rowFill(false),PagesLook.rowRim(false),24*density,Math.max(1,Math.round(density))));
         android.widget.ImageView glyph=new android.widget.ImageView(activity);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(glyph,new LinearLayout.LayoutParams(Math.round(20*density),Math.round(20*density)));
         LinearLayout words=new LinearLayout(activity);words.setOrientation(LinearLayout.VERTICAL);
