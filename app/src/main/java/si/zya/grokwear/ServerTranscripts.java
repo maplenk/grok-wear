@@ -304,7 +304,7 @@ final class ServerTranscripts {
         }
         if(text.trim().isEmpty())text=GrokCore.text(c,"lastMessagePreview");
         text=text.replaceAll("[\\s\\p{Cc}]+"," ").trim();
-        return text.length()>4096?text.substring(0,4096):text;
+        return MessageText.cut(text,4096);
     }
     /** A Bot question's prompt in a preview; an empty one reads "Question", as the official preview words it. */
     private static String question(JSONObject widget){String prompt=GrokCore.text(widget,"prompt").trim();return prompt.isEmpty()?"Question":prompt;}

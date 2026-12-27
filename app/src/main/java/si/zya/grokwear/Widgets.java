@@ -52,7 +52,7 @@ final class Widgets {
             out.put("options",options).put("multiSelect",Boolean.TRUE.equals(widget.opt("multiSelect"))).put("allowCustom",Boolean.TRUE.equals(widget.opt("allowCustom")))
                 .put("dismissOnMoveOn",Boolean.TRUE.equals(widget.opt("dismissOnMoveOn")));
             for(String form:new String[]{"ruleChange","steps","order"})if(widget.opt(form)!=null&&widget.opt(form)!=JSONObject.NULL)out.put("special",true);
-            if(entry.opt("respondedValue") instanceof String){String answer=entry.getString("respondedValue");out.put("answer",answer.length()>4096?answer.substring(0,4096):answer);
+            if(entry.opt("respondedValue") instanceof String){String answer=entry.getString("respondedValue");out.put("answer",MessageText.cut(answer,4096));
                 if(Boolean.TRUE.equals(entry.opt("respondedValueEchoed")))out.put("echoed",true);}
             if(Boolean.TRUE.equals(entry.opt("widgetDismissed")))out.put("dismissed",true);
             return out;

@@ -378,7 +378,7 @@ final class GrokCore {
             JSONObject section=sections.optJSONObject(i);if(section==null)continue;
             String id=text(section,"id"),name=text(section,"name").trim();
             if(id.isEmpty()||id.length()>128||!seenSections.add(id))continue;
-            if(name.length()>80)name=name.substring(0,79)+"…";
+            if(name.length()>80)name=MessageText.cut(name,79)+"…";
             JSONArray ids=section.optJSONArray("agentIds"),safe=new JSONArray();java.util.HashSet<String> seen=new java.util.HashSet<>();
             if(ids!=null)for(int k=0;k<Math.min(500,ids.length());k++){Object agent=ids.opt(k);
                 if(agent instanceof String&&!((String)agent).isEmpty()&&safeSession((String)agent)&&seen.add((String)agent))safe.put(agent);}

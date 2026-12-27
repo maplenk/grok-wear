@@ -7,6 +7,14 @@ package si.zya.grokwear;
  */
 final class MessageText {
     private MessageText() {}
+    /**
+     * At most max characters, never ending in half an emoji: half of one has no UTF-8 form, so it can't be saved or
+     * sent as it is.
+     */
+    static String cut(String text, int max) {
+        if (text.length() <= max) return text;
+        return text.substring(0, max > 0 && Character.isHighSurrogate(text.charAt(max - 1)) ? max - 1 : max);
+    }
     static String plain(String value) {
         if (value == null || value.isEmpty()) return "";
         String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
