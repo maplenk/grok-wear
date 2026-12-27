@@ -15,9 +15,11 @@ import java.util.Map;
 /** Cached shipped avatar outlines and eye expressions, sampled with original motion keyframes. */
 public final class BotAvatarView extends View {
     private static final class Face {
-        final Path body;final Path[] eyes,painted;final RectF[] bounds;final int[] paints;
+        final Path body;final Path[] eyes,painted;final RectF[] bounds;final int[] paints;final int fill;
         Face(JSONObject shape,String expression)throws Exception {
             body=PathParser.createPathFromPathData(shape.getString("body"));JSONArray paths=shape.getJSONObject("eyes").getJSONArray(expression);
+            // The snowflake keeps its own colour whatever the Bot's colour is, as in Grok Bot. 0 means the Bot's colour.
+            fill=shape.has("fill")?Color.parseColor(shape.getString("fill")):0;
             // Fixed-colour parts drawn over the body, such as the pumpkin's stem.
             JSONArray parts=shape.optJSONArray("painted");painted=new Path[parts==null?0:parts.length()];paints=new int[painted.length];
             for(int i=0;i<painted.length;i++){JSONObject part=parts.getJSONObject(i);painted[i]=PathParser.createPathFromPathData(part.getString("d"));paints[i]=Color.parseColor(AvatarPolicy.colorHex(part.getString("fill")));}
@@ -128,7 +130,7 @@ public final class BotAvatarView extends View {
     // Happy and sad play once and hold; every other call state keeps moving.
     private boolean liveLoops(){return !state.equals("happy")&&!state.equals("sad");}
     private void updateSchedule(){if(frame!=null)removeCallbacks(frame);scheduled=false;invalidate();}
-    private void refresh(){if(designs==null)return;try{baseMood=state.equals("hearing")?"calm":AvatarPolicy.expression(state);face=designs.face(shape,baseMood);liveMood=null;motion=designs.motion.get(AvatarPolicy.clip(state));ink=designs.colors.containsKey(color)?designs.colors.get(color):0xffececec;if(color.equals("black"))ink=Color.parseColor(designs.source.getJSONObject("themeColors").getJSONObject("black").getString("dark"));
+    private void refresh(){if(designs==null)return;try{baseMood=state.equals("hearing")?"calm":AvatarPolicy.expression(state);face=designs.face(shape,baseMood);liveMood=null;motion=designs.motion.get(AvatarPolicy.clip(state));ink=designs.colors.containsKey(color)?designs.colors.get(color):0xffececec;if(color.equals("black"))ink=Color.parseColor(designs.source.getJSONObject("themeColors").getJSONObject("black").getString("dark"));if(face.fill!=0)ink=face.fill;
         setContentDescription("Bot face: "+state+(color.isEmpty()?". Placeholder avatar":"")+(name.isEmpty()?"":" for "+name)+(photo==null?"":". Photo avatar"));}catch(Exception invalid){face=null;setContentDescription("Bot face unavailable");}invalidate();}
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;if(photo==null&&photoDataUrl!=null){String retained=photoDataUrl;photoDataUrl=null;setPhotoDataUrl(retained);}updateSchedule();}
     @Override protected void onDetachedFromWindow(){attached=false;removeCallbacks(frame);scheduled=false;releasePhoto();super.onDetachedFromWindow();}
