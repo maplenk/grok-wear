@@ -141,6 +141,8 @@ final class BotEvents {
         static final long LIMIT_MS=10*60_000L,QUIET_MS=2*60_000L;
         private static final class Wait {
             final String name,message;final long since;long unread=-1,idleSince;
+            /** Grok has given this Bot's state since the send, so a roster saved before it has nothing to add. */
+            boolean live;
             /** A question from the Bot's phone call that Grok hasn't revealed yet. */
             JSONObject question;
             Wait(String name,String message,long since){this.name=name;this.message=message;this.since=since;}
@@ -195,7 +197,7 @@ final class BotEvents {
         }
         /** Tracks the Bot's working state and unread count; returns the alert when the count went up. */
         JSONObject bot(JSONObject row,long now)throws Exception {
-            String id=row.optString("id");Wait wait=waits.get(id);if(wait==null)return null;
+            String id=row.optString("id");Wait wait=waits.get(id);if(wait==null)return null;wait.live=true;
             if(row.optBoolean("isRunning")||row.optBoolean("isRunningTurn")||row.optBoolean("isComposingMessage"))wait.idleSince=0;
             else if(wait.idleSince==0)wait.idleSince=now;
             if(!row.has("unreadCount"))return null;long unread=row.optLong("unreadCount");
@@ -218,7 +220,15 @@ final class BotEvents {
             waits.remove(id);return alert(id,wait,USAGE_TEXT).put("usage",true);
         }
         /**
-         * A saved roster's rows cut to their id and working state, for bot(): it can tell a Bot is idle, but its unread
+         * A row from a saved roster (activityOnly), which may predate the send. It counts only until a live row comes:
+         * a Bot that has started on the message since must not look idle, or its wait would lapse while it works.
+         */
+        JSONObject saved(JSONObject row,long now)throws Exception {
+            Wait wait=waits.get(row.optString("id"));if(wait==null||wait.live)return null;
+            JSONObject alert=bot(row,now);wait.live=false;return alert;
+        }
+        /**
+         * A saved roster's rows cut to their id and working state, for saved(): it can tell a Bot is idle, but its unread
          * count may be older than the send, and as the baseline it could make an older message look like the reply.
          */
         static JSONArray activityOnly(JSONArray rows)throws Exception {
