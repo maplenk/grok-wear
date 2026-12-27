@@ -102,7 +102,13 @@ final class NativeAudio implements AutoCloseable {
     }
     private volatile long framesWritten,framesQueued; private volatile boolean hadOutput;
     /** Whether a call shows its replies as text only: Silent replies is on, or Match watch sound is on and the watch's sound is off. */
-    static boolean silentReplies(Context context){return repliesSilent(silentAlways(context),matchWatchSound(context),watchSoundOff(context));}
+    static boolean silentReplies(Context context){
+        if(silentAlways(context))return true;
+        if(!matchWatchSound(context))return false;
+        return watchSoundOff(context);
+    }
+    /** Cached silence state for the active call, updated immediately via RINGER_MODE_CHANGED_ACTION without per-frame Binder IPC. */
+    boolean isSilent(){return silent;}
     static boolean repliesSilent(boolean always,boolean match,boolean soundOff){return always||match&&soundOff;}
     /** Settings → Silent replies, as set: captions only, the Bot's voice muted on the watch. */
     static boolean silentAlways(Context context){try{return context.getSharedPreferences("grokwear_ui",Context.MODE_PRIVATE).getBoolean("silent_replies",false);}catch(RuntimeException unavailable){return false;}}

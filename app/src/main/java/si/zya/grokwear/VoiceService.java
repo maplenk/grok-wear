@@ -279,7 +279,7 @@ public final class VoiceService extends Service {
     private String spokenLine(){
         String text=replyText;NativeAudio playing=audio;
         if(text.isEmpty()||"You".equals(speaker))return caption;
-        if(NativeAudio.silentReplies(this))return pacedLine(text);
+        if(playing!=null?playing.isSilent():NativeAudio.silentReplies(this))return pacedLine(text);
         // Between and after answers keep the last sentence heard, never jump back to the start.
         if(playing==null||!"Speaking".equals(state))return lastSpoken.isEmpty()?MessageText.sentenceAt(text,0):lastSpoken;
         long queued=playing.queuedFrames()-replyStartFrame,played=playing.playedFrames()-replyStartFrame;

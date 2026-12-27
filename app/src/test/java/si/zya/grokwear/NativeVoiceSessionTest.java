@@ -778,4 +778,45 @@ public final class NativeVoiceSessionTest {
         assertEquals("session_output type=other rate=-1",NativeVoiceSession.outputFormat(new JSONObject(
             "{\"session\":{\"audio\":{\"output\":{\"format\":{\"type\":\"Some Unexpected Value\"}}}}}")));
     }
+
+    @Test public void fastPathAudioDeltaHandlesLargePayloadsEscapesAndIdentifierLimits()throws Exception{
+        try(Fixture f=new Fixture()){
+            f.ready();f.receive("response.created");
+            byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i*7+3);
+            String b64=Base64.getEncoder().encodeToString(pcm);
+            // Large unescaped delta takes fast path.
+            f.events.message("{\"type\":\"response.audio.delta\",\"delta\":\""+b64+"\"}");
+            f.callback("audio");assertArrayEquals(pcm,f.heard);
+            // JSON-escaped slash (\\/) falls back to full JSONObject parse cleanly.
+            String escaped="{\"type\":\"response.output_audio.delta\",\"delta\":\""+b64.replace("/","\\/")+"\"}";
+            f.events.message(escaped);
+            f.callback("audio");assertArrayEquals(pcm,f.heard);
+            // Outbound PCM with '+', '/' and '=' in Base64 stays valid JSON.
+            byte[] out=new byte[]{0,(byte)0xfb,(byte)0xff,(byte)0xfe,1,2};
+            f.session.sendPcm(out);
+            JSONObject sent=f.frame("input_audio_buffer.append");
+            assertArrayEquals(out,Base64.getDecoder().decode(sent.getString("audio")));
+            // Oversized response_id on a large audio delta still fails validation.
+            f.events.message("{\"type\":\"response.audio.delta\",\"response_id\":\""+"x".repeat(257)+"\",\"delta\":\""+b64+"\"}");
+            f.callback("failure");assertEquals(1,f.failures.get());
+        }
+    }
+
+    @Test public void bargeInDropsAlreadyQueuedAudioDeltasWithoutPlayingStaleBurst()throws Exception{
+        try(Fixture f=new Fixture()){
+            f.ready();f.receive("response.created");f.barrier();
+            byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i+1);
+            String delta="{\"type\":\"response.audio.delta\",\"delta\":\""+Base64.getEncoder().encodeToString(pcm)+"\"}";
+            // Enqueue a burst of audio deltas immediately followed by cancelReply on caller thread.
+            for(int i=0;i<8;i++)f.events.message(delta);
+            f.session.cancelReply();
+            f.frame("response.cancel");f.barrier();
+            assertEquals("Stale queued deltas should be dropped on immediate interrupt",0,f.audioCount.get());
+            // A subsequent new response still plays normally.
+            f.receive("response.cancelled");f.callback("speechidle");
+            f.receive("response.created");
+            f.events.message(delta);f.callback("audio");
+            assertEquals(1,f.audioCount.get());assertArrayEquals(pcm,f.heard);
+        }
+    }
 }
