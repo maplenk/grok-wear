@@ -38,9 +38,11 @@ final class CallStageView extends FrameLayout {
     private static final float ART=.92f,BOX=1.4f,CALLING=.82f;
     private static final long MOVE_MS=250,ENTER_MS=300;
     private final float density,side,faceSize,nameY;private final boolean rtl;
+    private final Paint measurePaint=new Paint();
     private final Rings rings;private final BotAvatarView face;private final View faceTap;private final TextView name,status;
     private final CaptionPane captions;private final StageButton calling,mute,hang,audio,latest;
-    private boolean first=true,captionsShown;private int muteLook=-1;private float[] from;
+    private boolean first=true,captionsShown,live,lastStatusWords,lastStatusConnecting;private int muteLook=-1;private float[] from;
+    private String lastStatusText="";private CallStatus.Place lastStatusPlace;private float lastStatusSize=13;
 
     /** from is where the face was on the last screen (see faceOn), so it travels from there; null to start in place. */
     CallStageView(Context context,int sideDp,int botColor,BotAvatarView face,float[] from,Actions actions){
@@ -65,11 +67,12 @@ final class CallStageView extends FrameLayout {
         // fades out on top of it. Hang up itself stays opaque; animating its alpha from 0 lost its icon on the emulator.
         calling=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,22);calling.place(this,side/2,RoundStage.hangUpY(side));
         calling.setVisibility(GONE);calling.setClickable(false);calling.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // Under Hang up, so where their touch circles meet, Hang up's own circle stays Hang up.
-        latest=new StageButton(context,RoundStage.LATEST,RoundStage.TOUCH).fill(0xf2303033).icon(R.drawable.ic_m_chevron_down,18);
-        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side/2,RoundStage.latestY(side));
-        latest.setVisibility(GONE);
         audio=new StageButton(context,visual,RoundStage.TOUCH);audio.setOnClickListener(v->{tick(v);actions.audio();});audio.place(this,side-sideX,sideY);refreshAudio();
+        // While the words are scrolled back, "newest" stands in for Audio: next to Hang up a missed tap would end the call,
+        // and above the buttons it would cover the words. On top, so during the swap a tap only goes to the newest words.
+        latest=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_chevron_down,24);
+        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side-sideX,sideY);
+        latest.setVisibility(GONE);
         captions.onFollowChanged(this::showLatest);
         for(View control:new View[]{mute,hang,audio,latest})tapOnly(control);
         // A screen reader's order: name, status, words, Mute, Hang up, Audio.
@@ -118,14 +121,14 @@ final class CallStageView extends FrameLayout {
     boolean scrolledUp(){return captionsShown&&captions.scrolledUp();}
     void newest(){captions.newest();}
     void refreshAudio(){Context c=getContext();audio.icon(AudioRouteSheet.icon(c),22);audio.setContentDescription(AudioRouteSheet.label(c));}
-    private void showLatest(){latest.setVisibility(scrolledUp()?VISIBLE:GONE);}
+    private void showLatest(){boolean up=scrolledUp(),animate=!first&&ValueAnimator.areAnimatorsEnabled();fade(latest,up,animate);fade(audio,live&&!up,animate);}
 
     void update(State s){
         boolean animate=!first&&ValueAnimator.areAnimatorsEnabled();
         Context context=getContext();
         boolean botSpoke=false;for(CaptionLog.Line l:s.lines)botSpoke|=!l.user;
         boolean words=s.captions&&botSpoke&&!s.connecting;
-        captionsShown=words;
+        captionsShown=words;live=!s.connecting;
         captions.sync(s.lines,s.bot,context.getString(R.string.speaker_you),words);
         fade(captions,words,animate);fade(rings,!words,animate);showLatest();
 
@@ -137,11 +140,15 @@ final class CallStageView extends FrameLayout {
         float underRoom=s.connecting?RoundStage.width(side,underY-9,underY+9,6):side-2*RoundStage.callSideX(side)-RoundStage.sideVisual(side)-6;
         CallStatus.Place place=null;
         if(!s.status.isEmpty()){
-            float normal=measure(status,s.status,13),small=measure(status,s.status,11);
-            place=CallStatus.place(normal,small,px(underRoom),words);
-            float size=place==CallStatus.Place.UNDER?13:place==CallStatus.Place.UNDER_SMALL||normal>px(nameRoom)?11:13;
-            if(status.getTextSize()!=sp(size))status.setTextSize(size);
-        }
+            if(!s.status.equals(lastStatusText)||words!=lastStatusWords||s.connecting!=lastStatusConnecting){
+                lastStatusText=s.status;lastStatusWords=words;lastStatusConnecting=s.connecting;
+                float normal=measure(status,s.status,13),small=measure(status,s.status,11);
+                lastStatusPlace=CallStatus.place(normal,small,px(underRoom),words);
+                lastStatusSize=lastStatusPlace==CallStatus.Place.UNDER?13:lastStatusPlace==CallStatus.Place.UNDER_SMALL||normal>px(nameRoom)?11:13;
+            }
+            place=lastStatusPlace;
+            if(status.getTextSize()!=sp(lastStatusSize))status.setTextSize(lastStatusSize);
+        }else if(!lastStatusText.isEmpty()){lastStatusText="";lastStatusPlace=null;}
         boolean onName=place==CallStatus.Place.NAME;
         if(!android.text.TextUtils.equals(name.getText(),s.bot)){name.setText(s.bot);name.setContentDescription(context.getString(R.string.ready_current_bot,s.bot));
             faceTap.setContentDescription(context.getString(R.string.call_interrupt,s.bot));}
@@ -149,7 +156,7 @@ final class CallStageView extends FrameLayout {
         if(place!=null&&!android.text.TextUtils.equals(status.getText(),s.status)){status.setText(s.status);status.setContentDescription(context.getString(R.string.call_status_description,s.status));}
         width(name,px(nameRoom));width(status,px(onName?nameRoom:underRoom));
         boolean named=!s.connecting&&!onName;
-        fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);fade(audio,!s.connecting,animate);
+        fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);
         float headerShift=px(header/2)*(rtl?-1:1);
         move(name,headerShift,0,1,animate);
         if(place!=null)move(status,onName?headerShift:0,onName?0:px(underY-nameY),1,animate);
@@ -199,7 +206,7 @@ final class CallStageView extends FrameLayout {
         if(status.getVisibility()==VISIBLE)appear(status);
     }
     private float sp(float value){return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,value,getResources().getDisplayMetrics());}
-    private float measure(TextView view,String text,float size){Paint paint=new Paint(view.getPaint());paint.setTextSize(sp(size));return paint.measureText(text);}
+    private float measure(TextView view,String text,float size){measurePaint.set(view.getPaint());measurePaint.setTextSize(sp(size));return measurePaint.measureText(text);}
     /** Only alpha is animated here, so a move under way on the same view carries on. */
     private static void fade(View view,boolean shown,boolean animate){
         if(Boolean.valueOf(shown).equals(view.getTag(R.id.call_shown)))return;view.setTag(R.id.call_shown,shown);
@@ -212,7 +219,10 @@ final class CallStageView extends FrameLayout {
     /** Ease out from wherever the view is now, so a new state takes over mid-move. Unchanged targets are left alone. */
     private static void move(View view,float x,float y,float scale,boolean animate){move(view,x,y,scale,animate,MOVE_MS);}
     private static void move(View view,float x,float y,float scale,boolean animate,long duration){
-        float[] to={x,y,scale},was=(float[])view.getTag(R.id.call_target);if(java.util.Arrays.equals(to,was))return;view.setTag(R.id.call_target,to);
+        float[] was=(float[])view.getTag(R.id.call_target);
+        if(was!=null&&was[0]==x&&was[1]==y&&was[2]==scale)return;
+        if(was==null){was=new float[3];view.setTag(R.id.call_target,was);}
+        was[0]=x;was[1]=y;was[2]=scale;
         if(animate)view.animate().translationX(x).translationY(y).scaleX(scale).scaleY(scale).setDuration(duration).setInterpolator(new DecelerateInterpolator());
         else{view.setTranslationX(x);view.setTranslationY(y);view.setScaleX(scale);view.setScaleY(scale);}
     }
@@ -222,7 +232,7 @@ final class CallStageView extends FrameLayout {
         Rings(Context context,int botColor){super(context);color=botColor;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f*density);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void level(float value){
             float to=Float.isFinite(value)?(float)Math.sqrt(Math.max(0,Math.min(1,value))):0,next=to==0?0:shown+(to-shown)*.5f;
-            if(next!=shown){shown=next;invalidate();}
+            if(next!=shown){shown=next;if(getVisibility()==VISIBLE)invalidate();}
         }
         @Override protected void onDraw(Canvas canvas){
             float x=getWidth()/2f,y=RoundStage.callFaceY(side)*density,grow=density/2;

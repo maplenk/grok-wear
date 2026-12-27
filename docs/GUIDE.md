@@ -51,6 +51,7 @@
 ## Watch shortcuts
 
 - **Tile and complication.** The Grok Wear complication on your watch face calls a Bot in one tap: your Primary Bot, the Bot you called last, or any Bot you choose when you add it. Add the Grok Wear Tile beside your watch face: Talk calls your Primary Bot (once the watch is unlocked, like the assistant button), up to two pinned Bots open with a tap, and All Bots opens the list. It shows what the app last loaded and redraws when your Bots or pins change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
+- **Needs you on the watch face.** A second complication, Needs you, shows the face of a Bot waiting for your answer with an amber dot, or how many are waiting; a tap opens that chat and never starts a call. It knows what Grok Wear last saw: it updates while the app is open or waiting for a reply, not when the app is closed.
 
 - **Assistant button.** Hold the watch's assistant button (on a Galaxy Watch, the Home key; on a Pixel Watch, the crown) to call your main Bot, as the official app's assistant does on phones. It costs no battery and keeps no microphone open. You're offered it right after signing in, and it's in Settings; turning it on makes Grok Wear the watch's digital assistant in place of the current one.
 

@@ -60,6 +60,7 @@ final class BotAccount {
                 verify(root,after);return config;}
             public void stale(JSONObject config)throws Exception{RETRYING.set(true);auth.forgetConfig(GrokCore.configKey(config));}
         });
+        core.summaryChanged=()->NeedsFace.refresh(app);
         GrokVault privateHistory=new GrokVault(context,".continuity-v1");
         GrokVault privateOutbox=new GrokVault(context,".outbox-v1");
         continuity=new HistoryCoordinator(new HistoryCoordinator.Store(){
@@ -145,7 +146,7 @@ final class BotAccount {
     void cancelLogin(String attempt) throws Exception {
         synchronized(core){synchronized(GrokAuthCore.LOCK){if(auth.core.cancelAttempt(attempt)){core.unlink();}}}
     }
-    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();PhotoShrink.forget();GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
+    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();PhotoShrink.forget();GrokComplicationService.forget(app);NeedsFace.refresh(app);VoiceService.forgetLastCall();}
     JSONArray bots() throws Exception {bound();JSONArray result=core.bots();bound();return result;}
     /** A text message reviewed for this Bot; refused if the account or selected Bot changed since. */
     String prepareMessage(String text,String botId) throws Exception {bound();String id=core.prepare(text,core.view().getString("profile"),botId);bound();return id;}
@@ -200,6 +201,31 @@ final class BotAccount {
             catch(GrokCore.Failure refused){if(!serverPathMissing(refused))throw refused;}
         }
         core.markRead(botId);
+    }
+    /** Official SetGrokBotAgentClientState request body for hiding or showing a server Bot. */
+    static JSONObject hiddenClientStateBody(String botId,boolean hidden) throws Exception {
+        if(!BotEvents.key(botId))throw new GrokCore.Failure("Couldn't save. Try again",true);
+        return new JSONObject().put("agentId",botId).put("hiddenFromSidebar",hidden);
+    }
+    /** Confirmed hiddenFromSidebar value from a SetGrokBotAgentClientState reply ({state:{hiddenFromSidebar?}}). */
+    static boolean confirmedHidden(JSONObject reply,boolean requested){
+        JSONObject state=reply==null?null:reply.optJSONObject("state");
+        if(state==null)return requested;
+        Object raw=state.opt("hiddenFromSidebar");
+        if(raw instanceof Boolean)return (Boolean)raw;
+        return raw==null&&state.length()>0?false:requested;
+    }
+    /**
+     * Hides or shows a server Bot in the account through SetGrokBotAgentClientState, built like the official apps.
+     * Updates the saved list locally once confirmed; not connected to a button yet.
+     */
+    boolean setServerBotHidden(String botId,boolean hidden) throws Exception {
+        bound();
+        if(!serverRouted(botId))throw new GrokCore.Failure("Couldn't save. Try again",true);
+        JSONObject reply=serverCall("SetGrokBotAgentClientState",hiddenClientStateBody(botId,hidden));
+        boolean confirmed=confirmedHidden(reply,hidden);
+        core.saveHidden(botId,confirmed);
+        return confirmed;
     }
     boolean serverRouted(String botId) throws Exception {return GrokCore.SERVER_HARNESS.equals(core.harnessOf(botId));}
     /**
@@ -321,6 +347,11 @@ final class BotAccount {
         if(!binding.optString("agentId").equals(body.optString("agentId")))throw new GrokCore.Failure("Grok Bot changed. Nothing was sent.",true);
         JSONObject context=auth.core.backendContext();verifyHistoryBinding(binding,false);
         return recovering(Clients.HTTP,"VoiceCallHarnessTool",body,context,()->verifyHistoryBinding(binding,false));
+    }
+    /** Saves live rows of this sign-in's Bots for the "Needs you" complication; no network. */
+    void saveLive(String identity,java.util.List<JSONObject> rows) throws Exception {
+        signedInAs(identity);JSONObject state=auth.state();
+        core.saveLive(state.getString("account_key"),state.getString("auth_generation"),rows);
     }
     /**
      * Changes one Bot's voice, speed or language (VoiceSettings) for this sign-in ("account_key/auth_generation"),
@@ -843,7 +874,7 @@ final class BotAccount {
         JSONObject base=index.byId.get(botId);if(base==null)return null;
         JSONObject row=SameJson.copy(base);
         if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
-            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
+            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage","hiddenFromSidebar"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
         return SERVER_STATES.over(row,System.currentTimeMillis());
     }
     /**

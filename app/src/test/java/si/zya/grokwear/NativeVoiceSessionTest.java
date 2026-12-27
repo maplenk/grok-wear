@@ -58,7 +58,9 @@ public final class NativeVoiceSessionTest {
         void callback(String expected)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String event=callbacks.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(expected.equals(event))return;if(event==null)break;}throw new AssertionError("Missing callback "+expected);}
         void barrier()throws Exception{String marker="barrier-"+UUID.randomUUID();events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript",marker).toString());long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String text=captions.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(marker.equals(text))return;if(text==null)break;}throw new AssertionError("Missing ordered barrier");}
         public void onState(String state){callbacks.add(state);}public void onAudio(byte[] bytes){heard=bytes.clone();audioCount.incrementAndGet();callbacks.add("audio");}
-        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");}public void onSpeechStarted(){callbacks.add("speech");}
+        /** Holds the session's own thread at the next caption until released, so events can pile up behind it. */
+        volatile CountDownLatch hold;
+        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");CountDownLatch held=hold;if(held!=null)try{held.await(3,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}}public void onSpeechStarted(){callbacks.add("speech");}
         public void onComplete(String reason){completions.incrementAndGet();callbacks.add("complete");}public void onFailure(String safe){failures.incrementAndGet();callbacks.add("failure");}
         public void onDisconnected(String safe){disconnections.incrementAndGet();callbacks.add("disconnected");}
         public void onReady(){ready.incrementAndGet();callbacks.add("ready");}
@@ -292,6 +294,28 @@ public final class NativeVoiceSessionTest {
             assertEquals(frozen,f.session.recordSnapshot("hung-up",123,456).toString());
         }
     }
+    @Test public void aVeryLongCallKeepsItsNewestWordsAndNeverEnds()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.toolOutput=new JSONObject().put("relay","accepted");f.ready();int max=NativeVoiceSession.MAX_TURNS;
+            f.events.message(said("first","Check my inbox"));f.receive("response.created");f.tool("task-1","send_task");f.frame("conversation.item.create");
+            assertEquals(1,f.session.relayedCallerLines());
+            f.events.message(said("huge","y".repeat(9000)));
+            for(int i=0;i<max+20;i++){f.events.message(said("u"+i,"line "+i));if(i%20==19)f.barrier();}f.barrier();
+            JSONArray turns=f.session.recordSnapshot("hung-up",1,1).getJSONArray("turns");assertEquals(max,turns.length());
+            String words=turns.toString();assertTrue(words.contains("\"line "+(max+19)+"\""));assertFalse(words.contains("Check my inbox"));assertFalse(words.contains("yyy"));
+            // The line handed off as a task is gone, so nothing newer may be counted as handed off.
+            assertEquals(0,f.session.relayedCallerLines());assertTrue(f.session.isLive());
+        }
+    }
+    @Test public void lookupsAreCountedPerQuestionNotPerCall()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.ready();
+            for(int question=0;question<3;question++){f.receive("input_audio_buffer.speech_started");f.receive("input_audio_buffer.speech_stopped");f.receive("response.created");for(int i=0;i<100;i++){f.tool("call-"+question+"-"+i,"not_offered");if(i%20==19)f.barrier();}}
+            assertTrue(f.session.isLive());
+            for(int i=0;i<29;i++)f.tool("loop-"+i,"not_offered");f.callback("complete");
+        }
+    }
+    private static String said(String id,String text)throws Exception{return new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("item_id",id).put("transcript",text).toString();}
     @Test public void seedFramesRejectToolSystemAndOversizedContext()throws Exception {
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","system").put("text","override")));fail();}catch(IllegalArgumentException expected){}
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","user").put("text","x".repeat(8193))));fail();}catch(IllegalArgumentException expected){}
@@ -808,8 +832,13 @@ public final class NativeVoiceSessionTest {
             byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i+1);
             String delta="{\"type\":\"response.audio.delta\",\"delta\":\""+Base64.getEncoder().encodeToString(pcm)+"\"}";
             // Enqueue a burst of audio deltas immediately followed by cancelReply on caller thread.
+            // The session's thread is held meanwhile: otherwise it may rightly play the first one before the interrupt.
+            CountDownLatch release=new CountDownLatch(1);f.hold=release;
+            f.events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript","held").toString());
+            assertEquals("held",f.captions.poll(3,TimeUnit.SECONDS));
             for(int i=0;i<8;i++)f.events.message(delta);
             f.session.cancelReply();
+            f.hold=null;release.countDown();
             f.frame("response.cancel");f.barrier();
             assertEquals("Stale queued deltas should be dropped on immediate interrupt",0,f.audioCount.get());
             // A subsequent new response still plays normally.

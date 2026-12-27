@@ -176,7 +176,7 @@ final class BotRowView {
         hitRow.setSelected(selected);
         hitRow.setStateDescription(selected?context.getString(R.string.state_selected):null);
 
-        boolean awaiting=metadata!=null&&metadata.optBoolean("awaiting");
+        boolean awaiting=NeedsFace.waits(metadata);
         boolean working=metadata!=null&&(metadata.optBoolean("isRunning")||metadata.optBoolean("isRunningTurn")||metadata.optBoolean("isComposingMessage"));
         int unread=metadata==null?0:Math.max(0,metadata.optInt("unreadCount",0));
         boolean hasUnread=metadata!=null&&(unread>0||metadata.optBoolean("hasUnread"));

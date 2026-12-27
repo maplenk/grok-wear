@@ -960,7 +960,7 @@ final class BotPagerView extends FrameLayout {
                 desc.append(BidiFormatter.getInstance().unicodeWrap(name));
                 if(isMain)desc.append(", ").append(getContext().getString(R.string.bot_primary));
                 if(total>1)desc.append(", ").append(getContext().getString(R.string.home_page_position,pos+1,total));
-                boolean awaiting=bot.optBoolean("awaiting");
+                boolean awaiting=NeedsFace.waits(bot);
                 boolean working=bot.optBoolean("isRunning")||bot.optBoolean("isRunningTurn")||bot.optBoolean("isComposingMessage");
                 int unread=Math.max(0,bot.optInt("unreadCount",0));
                 boolean hasUnread=unread>0||bot.optBoolean("hasUnread");

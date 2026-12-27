@@ -295,16 +295,24 @@ public class HistoryCoordinatorTest {
         f.page.put("entries",new JSONArray().put(text("remote","user","fresh",NOW-3000)));
         f.duringRead=()->f.memory.broken=true;rejected(()->f.core.prepare(f.current));assertEquals(0,f.memory.value.getJSONObject("pages").length());
     }
-    @Test public void nativeFinalTurnBoundaryAccepts256AndRejects257WithoutLosingStorageBound()throws Exception {
+    @Test public void finalTurnBoundaryKeepsTheStorageBound()throws Exception {
         Fixture f=new Fixture();JSONObject saved=record("boundary-256","bot-a");JSONArray turns=new JSONArray();
-        for(int i=0;i<256;i++)turns.put(new JSONObject().put("id","turn-"+i).put("speaker",i%2==0?"user":"assistant").put("text","Short final text").put("atMs",NOW-1000+i));
+        int max=NativeVoiceSession.MAX_TURNS;for(int i=0;i<max;i++)turns.put(new JSONObject().put("id","turn-"+i).put("speaker",i%2==0?"user":"assistant").put("text","Short final text").put("atMs",NOW-1000+i));
         saved.put("turns",turns);assertEquals("pending",f.core.stage(f.context(),saved).getString("syncStatus"));
-        assertEquals(256,f.memory.value.getJSONObject("outbox").getJSONObject("boundary-256").getJSONObject("record").getJSONArray("turns").length());
-        turns.put(new JSONObject().put("id","turn-256").put("speaker","user").put("text","Extra").put("atMs",NOW));saved.put("callId","boundary-257");
+        assertEquals(max,f.memory.value.getJSONObject("outbox").getJSONObject("boundary-256").getJSONObject("record").getJSONArray("turns").length());
+        turns.put(new JSONObject().put("id","turn-extra").put("speaker","user").put("text","Extra").put("atMs",NOW));saved.put("callId","boundary-257");
         rejected(()->f.core.stage(f.context(),saved));assertFalse(f.memory.value.getJSONObject("outbox").has("boundary-257"));assertEquals(0,f.count("recordVoiceCall"));
         Fixture expansion=new Fixture();JSONObject remote=record("remote-256","bot-a");JSONArray remoteTurns=new JSONArray();for(int i=0;i<256;i++)remoteTurns.put(turns.getJSONObject(i));remote.put("turns",remoteTurns);expansion.remoteRecord=remote;
         expansion.page.put("entries",new JSONArray().put(new JSONObject().put("id","voice-row").put("kind","voice-call").put("call",new JSONObject().put("callId","remote-256"))));
         assertEquals(256,expansion.core.page(expansion.current,null,20).getJSONArray("entries").length());
+        // A longer call shows its end, not its beginning.
+        Fixture tail=new Fixture();remote.put("turns",new JSONArray(turns.toString()));tail.remoteRecord=remote;tail.page.put("entries",expansion.page.getJSONArray("entries"));
+        JSONArray shown=tail.core.page(tail.current,null,20).getJSONArray("entries");assertEquals(256,shown.length());assertTrue(shown.toString().contains("Extra"));
+    }
+    @Test public void aFullTranscriptInAThreeByteScriptStillFits()throws Exception {
+        Fixture f=new Fixture();JSONObject saved=record("long-hindi","bot-a");JSONArray turns=new JSONArray();int max=NativeVoiceSession.MAX_TURNS,each=NativeVoiceSession.MAX_CHARS/max;
+        for(int i=0;i<max;i++)turns.put(new JSONObject().put("id","item_"+java.util.UUID.randomUUID()).put("speaker",i%2==0?"user":"assistant").put("text","न".repeat(each)).put("atMs",NOW-1000+i));
+        assertEquals("pending",f.core.stage(f.context(),saved.put("turns",turns)).getString("syncStatus"));
     }
     @Test public void persistenceFailureCannotDispatchARecord()throws Exception {
         Fixture f=new Fixture();f.memory.broken=true;try{f.core.record(f.context(),record("not-saved","bot-a"));fail();}catch(Exception expected){}assertEquals(0,f.count("recordVoiceCall"));

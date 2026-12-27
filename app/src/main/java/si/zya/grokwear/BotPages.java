@@ -127,7 +127,7 @@ final class BotPages {
             JSONObject b=bots.optJSONObject(i);if(b==null)continue;
             String id=b.optString("id","");
             if(id.isEmpty()||id.equals(current)||hidden.contains(id))continue;
-            if(b.optBoolean("awaiting"))return true;
+            if(NeedsFace.waits(b))return true;
         }
         return false;
     }
@@ -176,7 +176,7 @@ final class BotPages {
     /** Single priority status mark for Home: Needs you > Working > Unread > None. */
     static Status status(JSONObject bot){
         if(bot==null)return Status.NONE;
-        if(bot.optBoolean("awaiting"))return Status.NEEDS_YOU;
+        if(NeedsFace.waits(bot))return Status.NEEDS_YOU;
         if(bot.optBoolean("isRunning")||bot.optBoolean("isRunningTurn")||bot.optBoolean("isComposingMessage"))return Status.WORKING;
         if(bot.optInt("unreadCount",0)>0||bot.optBoolean("hasUnread"))return Status.UNREAD;
         return Status.NONE;

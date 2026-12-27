@@ -39,6 +39,7 @@ public final class GrokTileService extends TileService {
     // Pinned Bots past this are left to the app: a round tile fits two chips beside the Talk one.
     static final int MAX_PINNED=2;static final int NAME_MAX=40,PINNED_SHORT=11;
     private static final int INK=0xff101012,CHIP=0xff202022,WHITE=0xffffffff,SECONDARY=0xff8d8d93;
+    private static final java.util.regex.Pattern SPACES=java.util.regex.Pattern.compile("\\s+");
     private static final ExecutorService READ=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-tile");t.setDaemon(true);return t;});
 
     /** The app's roster or pins changed: redraw the Tile if it's on the watch. */
@@ -57,16 +58,19 @@ public final class GrokTileService extends TileService {
         JSONArray pins=prefs.optJSONArray("pinnedAgentIds");if(pins==null)return out;
         for(int i=0;i<pins.length()&&out.getJSONArray("pinned").length()<MAX_PINNED;i++){
             String id=pins.optString(i,"");if(id.isEmpty()||id.equals(main))continue;
-            JSONObject b=row(bots,id);if(b!=null)out.getJSONArray("pinned").put(b);
+            JSONObject b=row(bots,id,true);if(b!=null)out.getJSONArray("pinned").put(b);
         }
         return out;
     }
-    private static JSONObject row(JSONArray bots,String id)throws Exception{
+    private static JSONObject row(JSONArray bots,String id)throws Exception{return row(bots,id,false);}
+    private static JSONObject row(JSONArray bots,String id,boolean skipHidden)throws Exception{
         for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);
-            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512)return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}
+            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512){
+                if(skipHidden&&b.optBoolean("hiddenFromSidebar"))return null;
+                return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}}
         return null;
     }
-    static String name(String raw){String n=raw.replaceAll("\\s+"," ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
+    static String name(String raw){String n=SPACES.matcher(raw).replaceAll(" ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
     static String shorten(String n,int max){return n.codePointCount(0,n.length())<=max?n:n.substring(0,n.offsetByCodePoints(0,max-1)).trim()+"…";}
 
     @NonNull @Override protected ListenableFuture<TileBuilders.Tile> onTileRequest(@NonNull RequestBuilders.TileRequest request){

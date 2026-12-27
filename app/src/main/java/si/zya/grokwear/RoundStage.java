@@ -47,10 +47,6 @@ final class RoundStage {
     static final float CALL_CLOCK_MAX_SCALE=1.1f;
     /** The name's line in a call, moved down where a large font would take it into the clock. */
     static float callNameY(float side,float fontScale){return Math.max(callNameY(side),23+nameSp(side)*Math.max(1,fontScale)*.6f);}
-    /** The captions' "newest" arrow: centred in the gap between the text and Hang up, so it covers neither. */
-    static float latestY(float side){return (captionBottom(side)+hangUpY(side)-hangUp(side)/2)/2;}
-    /** Drawn diameter of that arrow. */
-    static final float LATEST=28;
 
     // Captions: the face shrinks beside the name and the text takes the middle.
     static float captionFace(float side){return at(side,24,28,30);}

@@ -30,8 +30,9 @@ public class FaceRestDeviceTest {
     });}
     @Test public void theDesignsAreReadOnceAndAgreeWithTheScreensColours()throws Exception{
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        long started=System.nanoTime();org.json.JSONObject colors=BotAvatarView.themeColors(context);
+        long started=System.nanoTime();java.util.Map<String,Integer> colors=BotAvatarView.themeColors(context);
         android.util.Log.i("FaceRestTest","first designs read "+(System.nanoTime()-started)/1000+" us");
-        assertTrue(colors.getJSONObject("blue").getString("dark").startsWith("#"));assertSame(colors,BotAvatarView.themeColors(context));
+        Integer blue=colors.get("blue");assertNotNull(blue);assertEquals(0xff000000,blue&0xff000000);
+        assertSame(colors,BotAvatarView.themeColors(context));
     }
 }

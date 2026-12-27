@@ -1,0 +1,34 @@
+# Curated Baseline Profile for Grok Wear startup, Bot list, Chat, and Call hot paths.
+# Compiled by AGP into assets/dexopt/baseline.prof so ART AOT-compiles these classes on install.
+HSPLsi/zya/grokwear/HomeActivity;->**(**)**
+HSPLsi/zya/grokwear/MainActivity;->**(**)**
+HSPLsi/zya/grokwear/MainActivity$TimeArc;->**(**)**
+HSPLsi/zya/grokwear/MainActivity$ScrollArc;->**(**)**
+HSPLsi/zya/grokwear/BotAvatarView;->**(**)**
+HSPLsi/zya/grokwear/BotAvatarView$Designs;->**(**)**
+HSPLsi/zya/grokwear/AvatarBinary;->**(**)**
+HSPLsi/zya/grokwear/AvatarMotion;->**(**)**
+HSPLsi/zya/grokwear/AvatarMotion$Track;->**(**)**
+HSPLsi/zya/grokwear/AvatarPolicy;->**(**)**
+HSPLsi/zya/grokwear/BotAppearance;->**(**)**
+HSPLsi/zya/grokwear/MessageText;->**(**)**
+HSPLsi/zya/grokwear/EdgeScale;->**(**)**
+HSPLsi/zya/grokwear/Look;->**(**)**
+HSPLsi/zya/grokwear/PagesLook;->**(**)**
+HSPLsi/zya/grokwear/RoundStage;->**(**)**
+HSPLsi/zya/grokwear/CallStageView;->**(**)**
+HSPLsi/zya/grokwear/CallStageView$Rings;->**(**)**
+HSPLsi/zya/grokwear/CaptionPane;->**(**)**
+HSPLsi/zya/grokwear/CaptionLog;->**(**)**
+HSPLsi/zya/grokwear/GlowDrawable;->**(**)**
+HSPLsi/zya/grokwear/StageButton;->**(**)**
+HSPLsi/zya/grokwear/ChatChrome;->**(**)**
+HSPLsi/zya/grokwear/TypingDotsView;->**(**)**
+HSPLsi/zya/grokwear/SettingsRows;->**(**)**
+HSPLsi/zya/grokwear/CallVolumeArc;->**(**)**
+HSPLsi/zya/grokwear/BotAccount;->**(**)**
+HSPLsi/zya/grokwear/GrokCore;->**(**)**
+HSPLsi/zya/grokwear/GrokVault;->**(**)**
+HSPLsi/zya/grokwear/GrokAuthCore;->**(**)**
+HSPLsi/zya/grokwear/GrokTileService;->**(**)**
+HSPLsi/zya/grokwear/GrokComplicationService;->**(**)**

@@ -278,4 +278,19 @@ public class RosterCacheTest {
         // Unlink clears summary vault too.
         core.unlink();assertEquals(0,summaryMem.data.length());
     }
+
+    @Test public void liveRowsAreSavedForTheNeedsYouComplication()throws Exception {
+        GrokCoreTest.Memory mem=new GrokCoreTest.Memory(),summaryMem=new GrokCoreTest.Memory();
+        GrokCore core=new GrokCore(mem,mem.roster,summaryMem,(cfg,m,b)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","first").put("name","First Bot").put("avatarDataUrl","data:image/webp;base64,AAAA"))),root->root.getJSONObject("config"));
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);core.bots();
+        int[] changes={0};core.summaryChanged=()->changes[0]++;
+        JSONObject waiting=new JSONObject().put("id","first").put("awaiting",true);
+        core.saveLive(ACCOUNT,GENERATION,java.util.List.of(waiting,new JSONObject().put("id","unlisted").put("awaiting",true)));
+        JSONObject saved=core.rosterSummary(ACCOUNT,GENERATION).getJSONArray("bots").getJSONObject(0);
+        assertTrue(saved.getBoolean("awaiting"));assertTrue(saved.has("photo"));assertEquals(1,changes[0]);
+        core.saveLive(ACCOUNT,GENERATION,java.util.List.of(waiting));assertEquals("unchanged rows write nothing",1,changes[0]);
+        core.saveLive(ACCOUNT,GENERATION,java.util.List.of(new JSONObject().put("id","first")));
+        assertFalse(core.rosterSummary(ACCOUNT,GENERATION).getJSONArray("bots").getJSONObject(0).has("awaiting"));assertEquals(2,changes[0]);
+    }
 }

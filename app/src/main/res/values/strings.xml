@@ -84,7 +84,7 @@
     <string name="settings_about">About</string>
     <!-- %1$s: this app’s version, e.g. 0.8.0 -->
     <string name="settings_version">Version %1$s</string>
-    <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
+    <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\nTasks go to your Bot · calls share this Bot’s main chat.</string>
     <!-- %1$s: GitHub usernames of everyone who has helped, as a list ("a, b and c"). -->
     <string name="settings_thanks">Thanks to %1$s for code, testing, bug reports and ideas.</string>
 
@@ -233,10 +233,10 @@
 <string name="captions_latest">Latest captions</string>
 <string name="call_reconnecting">Reconnecting…</string>
 <string name="call_ending">Ending…</string>
-    <!-- %1$s: the rest of the status, such as 1:42 -->
-    <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->
-    <string name="call_minute_left">1 min left</string>
-    <string name="call_seconds_left">%1$ds left</string>
+    <!-- The dimmed call screen while the wrist is down -->
+    <string name="ambient_in_call">In call</string>
+    <string name="ambient_muted">Muted</string>
+    <string name="ambient_dropped">Call dropped</string>
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_resume">Resume</string>
@@ -282,6 +282,24 @@
     <string name="tile_all_bots">All Bots</string>
     <string name="tile_open">Open</string>
     <string name="complication_open">Open Grok Wear</string>
+    <!-- The "Needs you" complication. The short ones fit about seven characters. -->
+    <plurals name="needs_face_count">
+        <item quantity="one">%d needs you</item>
+        <item quantity="other">%d need you</item>
+    </plurals>
+    <plurals name="needs_face_short_count">
+        <item quantity="one">%d waits</item>
+        <item quantity="other">%d wait</item>
+    </plurals>
+    <string name="needs_face_short_one">Waiting</string>
+    <string name="needs_face_none">Nothing waiting</string>
+    <string name="needs_face_short_none">All set</string>
+    <string name="needs_face_one_description">%1$s needs you. Open chat</string>
+    <plurals name="needs_face_many_description">
+        <item quantity="one">%1$d Bot needs you. Open %2$s</item>
+        <item quantity="other">%1$d Bots need you. Open %2$s</item>
+    </plurals>
+    <string name="needs_face_none_description">No Bot needs you. Open Grok Wear</string>
 
     <!-- After a call -->
     <string name="after_call_ended">Call ended</string>
