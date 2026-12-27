@@ -1,25 +1,52 @@
 package si.zya.grokwear;
 
+import java.util.Arrays;
+import java.util.regex.Pattern;
+
 /**
  * Small, non-HTML display normalizer. Stored and model-facing messages are never changed.
  * Every pattern runs in linear time, since replies can be long and are shown on the main thread: line-start
  * whitespace is bounded ({0,32}, as \s also spans blank lines), and links go through unlink().
  */
 final class MessageText {
+    private static final Pattern FENCE = Pattern.compile("(?m)^\\s{0,32}```[^\\n]*\\n?");
+    private static final Pattern BOLD_STAR = Pattern.compile("(?s)\\*\\*(.+?)\\*\\*");
+    private static final Pattern BOLD_UNDER = Pattern.compile("(?s)__(.+?)__");
+    private static final Pattern STRIKE = Pattern.compile("(?s)~~(.+?)~~");
+    private static final Pattern CODE = Pattern.compile("`([^`\\n]+)`");
+    private static final Pattern HEADING = Pattern.compile("(?m)^\\s{0,3}#{1,6}\\s+");
+    private static final Pattern HEADING_STYLED = Pattern.compile("(?m)^\\s{0,3}#{1,6}\\s+(.+)$");
+    private static final Pattern QUOTE = Pattern.compile("(?m)^\\s{0,32}>\\s?");
+    private static final Pattern BULLET = Pattern.compile("(?m)^\\s{0,32}[-*]\\s+");
+    private static final Pattern ITALIC_STAR = Pattern.compile("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)");
+    private static final Pattern ITALIC_UNDER = Pattern.compile("(?<![\\w_])_([^_\\n]+)_(?!\\w)");
+    private static final int[] EMPTY_BOLD = new int[0];
+
     private MessageText() {}
+
+    private static boolean hasMarkupChar(String s) {
+        for (int i = 0, n = s.length(); i < n; i++) {
+            char c = s.charAt(i);
+            if (c == '`' || c == '*' || c == '_' || c == '~' || c == '[' || c == '#' || c == '>' || c == '-') return true;
+        }
+        return false;
+    }
+
     static String plain(String value) {
         if (value == null || value.isEmpty()) return "";
-        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
-        text = text.replaceAll("(?s)\\*\\*(.+?)\\*\\*", "$1")
-            .replaceAll("(?s)__(.+?)__", "$1")
-            .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1");
-        text = unlink(text)
-            .replaceAll("(?m)^\\s{0,3}#{1,6}\\s+", "")
-            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
-            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
-            .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
-            .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
+        if (!hasMarkupChar(value)) return value.trim();
+        String text = value;
+        if (text.indexOf("```") >= 0) text = FENCE.matcher(text).replaceAll("");
+        if (text.indexOf("**") >= 0) text = BOLD_STAR.matcher(text).replaceAll("$1");
+        if (text.indexOf("__") >= 0) text = BOLD_UNDER.matcher(text).replaceAll("$1");
+        if (text.indexOf("~~") >= 0) text = STRIKE.matcher(text).replaceAll("$1");
+        if (text.indexOf('`') >= 0) text = CODE.matcher(text).replaceAll("$1");
+        if (text.indexOf('[') >= 0) text = unlink(text);
+        if (text.indexOf('#') >= 0) text = HEADING.matcher(text).replaceAll("");
+        if (text.indexOf('>') >= 0) text = QUOTE.matcher(text).replaceAll("");
+        if (text.indexOf('-') >= 0 || text.indexOf('*') >= 0) text = BULLET.matcher(text).replaceAll("• ");
+        if (text.indexOf('*') >= 0) text = ITALIC_STAR.matcher(text).replaceAll("$1");
+        if (text.indexOf('_') >= 0) text = ITALIC_UNDER.matcher(text).replaceAll("$1");
         return text.trim();
     }
     /** Display text plus bold ranges (start, end pairs), so key words and numbers stay bold on the watch. */
@@ -29,36 +56,41 @@ final class MessageText {
     }
     /** Like {@link #plain}, but **bold**, __bold__ and headings become bold ranges instead of disappearing. */
     static Styled styled(String value) {
-        if (value == null || value.isEmpty()) return new Styled("", new int[0]);
-        String text = value.replaceAll("(?m)^\\s{0,32}```[^\\n]*\\n?", "");
-        text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s+(.+)$", "**$1**")
-            .replaceAll("(?s)__(.+?)__", "**$1**")
-            .replaceAll("(?s)~~(.+?)~~", "$1")
-            .replaceAll("`([^`\\n]+)`", "$1");
-        text = unlink(text)
-            .replaceAll("(?m)^\\s{0,32}>\\s?", "")
-            .replaceAll("(?m)^\\s{0,32}[-*]\\s+", "• ")
-            .replaceAll("(?<![\\w*])\\*([^*\\n]+)\\*(?!\\w)", "$1")
-            .replaceAll("(?<![\\w_])_([^_\\n]+)_(?!\\w)", "$1");
-        StringBuilder out = new StringBuilder();java.util.ArrayList<Integer> ranges = new java.util.ArrayList<>();
+        if (value == null || value.isEmpty()) return new Styled("", EMPTY_BOLD);
+        if (!hasMarkupChar(value)) return new Styled(value.trim(), EMPTY_BOLD);
+        String text = value;
+        if (text.indexOf("```") >= 0) text = FENCE.matcher(text).replaceAll("");
+        if (text.indexOf('#') >= 0) text = HEADING_STYLED.matcher(text).replaceAll("**$1**");
+        if (text.indexOf("__") >= 0) text = BOLD_UNDER.matcher(text).replaceAll("**$1**");
+        if (text.indexOf("~~") >= 0) text = STRIKE.matcher(text).replaceAll("$1");
+        if (text.indexOf('`') >= 0) text = CODE.matcher(text).replaceAll("$1");
+        if (text.indexOf('[') >= 0) text = unlink(text);
+        if (text.indexOf('>') >= 0) text = QUOTE.matcher(text).replaceAll("");
+        if (text.indexOf('-') >= 0 || text.indexOf('*') >= 0) text = BULLET.matcher(text).replaceAll("• ");
+        if (text.indexOf('*') >= 0) text = ITALIC_STAR.matcher(text).replaceAll("$1");
+        if (text.indexOf('_') >= 0) text = ITALIC_UNDER.matcher(text).replaceAll("$1");
+        if (text.indexOf("**") < 0) return new Styled(text.trim(), EMPTY_BOLD);
+        StringBuilder out = new StringBuilder(text.length());
+        int[] ranges = new int[16];int rc = 0;
         int at = 0;
         while (at < text.length()) {
             int open = text.indexOf("**", at), close = open < 0 ? -1 : text.indexOf("**", open + 2);
             // An unmatched or empty marker stays as written, like plain().
             if (open < 0 || close < 0 || close == open + 2) { out.append(text, at, text.length()); break; }
             out.append(text, at, open);int start = out.length();out.append(text, open + 2, close);
-            ranges.add(start);ranges.add(out.length());at = close + 2;
+            if (rc + 2 > ranges.length) ranges = Arrays.copyOf(ranges, ranges.length * 2);
+            ranges[rc++] = start;ranges[rc++] = out.length();at = close + 2;
         }
         String raw = out.toString();int lead = 0, end = raw.length();
         while (lead < end && Character.isWhitespace(raw.charAt(lead))) lead++;
         while (end > lead && Character.isWhitespace(raw.charAt(end - 1))) end--;
-        String trimmed = raw.substring(lead, end);java.util.ArrayList<Integer> kept = new java.util.ArrayList<>();
-        for (int i = 0; i + 1 < ranges.size(); i += 2) {
-            int a = Math.max(0, ranges.get(i) - lead), b = Math.min(trimmed.length(), ranges.get(i + 1) - lead);
-            if (b > a) { kept.add(a);kept.add(b); }
+        String trimmed = raw.substring(lead, end);
+        int[] kept = new int[rc];int kc = 0;
+        for (int i = 0; i + 1 < rc; i += 2) {
+            int a = Math.max(0, ranges[i] - lead), b = Math.min(trimmed.length(), ranges[i + 1] - lead);
+            if (b > a) { kept[kc++] = a;kept[kc++] = b; }
         }
-        int[] bold = new int[kept.size()];for (int i = 0; i < bold.length; i++) bold[i] = kept.get(i);
-        return new Styled(trimmed, bold);
+        return new Styled(trimmed, kc == kept.length ? kept : Arrays.copyOf(kept, kc));
     }
     /**
      * The regex !?\[([^\]\n]+)\]\([^\n)]*\) replaced by its link text, with the same matches, in one pass. A link's
