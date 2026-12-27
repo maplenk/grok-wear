@@ -250,8 +250,18 @@ final class HistoryCoordinator {
         return binding.optBoolean("viewerIsOwner",true)&&entry.opt("fromUser")==null&&entry.opt("channelSender")==null;
     }
     private static JSONObject row(String id,JSONObject original,String role,String text,long at,String source,String call)throws Exception {
-        JSONObject row=new JSONObject().put("id",id).put("role",role).put("text",text.length()>MAX_TEXT?text.substring(0,MAX_TEXT):text).put("atMs",Math.max(0,at)).put("source",source);
-        Long seq=cursor(original.opt("seq"));if(seq!=null)row.put("seq",seq);if(!call.isEmpty())row.put("callId",call);return row;
+        String bounded=text.length()>MAX_TEXT?text.substring(0,MAX_TEXT):text;
+        JSONObject row=new JSONObject().put("id",id).put("role",role).put("text",bounded).put("atMs",Math.max(0,at)).put("source",source);
+        Long seq=cursor(original.opt("seq"));if(seq!=null)row.put("seq",seq);if(!call.isEmpty())row.put("callId",call);
+        if(("assistant".equals(role)||"user".equals(role))&&!"attachment".equals(source)){
+            List<MessageText.Link> links=MessageText.links(bounded);
+            if(!links.isEmpty()){
+                JSONArray out=new JSONArray();
+                for(MessageText.Link link:links)out.put(new JSONObject().put("label",link.label).put("url",link.url).put("host",link.host));
+                row.put("links",out);
+            }
+        }
+        return row;
     }
     JSONObject stage(Context context,JSONObject input)throws Exception {
         JSONObject binding=context.binding();validateBinding(binding);guard.check(binding,false);JSONObject record=canonicalRecord(binding,input);String call=record.getString("callId"),digest=digest(record.toString());

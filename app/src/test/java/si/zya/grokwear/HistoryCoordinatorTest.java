@@ -437,4 +437,18 @@ public class HistoryCoordinatorTest {
         assertEquals("",HistoryCoordinator.attachmentText(null));
         assertEquals("",HistoryCoordinator.attachmentText(new JSONObject().put("kind","user-attachment")));
     }
+    @Test public void normalizedMessagesKeepFullSafeLinksForOpenOnPhoneAndDropUnsafeOnes()throws Exception {
+        Fixture f=new Fixture();
+        f.page.put("entries",new JSONArray()
+            .put(text("u","user","Check [Guide](https://www.example.com/a/b?x=1) and [Bad](https://good.com@evil.com/p)",1))
+            .put(new JSONObject().put("id","b").put("kind","send-message").put("timestampMs",2)
+                .put("message",new JSONObject().put("type","text").put("content","No links here"))));
+        JSONArray rows=f.core.page(f.current,null,20).getJSONArray("entries");
+        JSONArray links=rows.getJSONObject(0).getJSONArray("links");
+        assertEquals(1,links.length());
+        assertEquals("Guide",links.getJSONObject(0).getString("label"));
+        assertEquals("https://www.example.com/a/b?x=1",links.getJSONObject(0).getString("url"));
+        assertEquals("example.com",links.getJSONObject(0).getString("host"));
+        assertFalse("message without links omits links field",rows.getJSONObject(1).has("links"));
+    }
 }
