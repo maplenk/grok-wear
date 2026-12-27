@@ -57,6 +57,10 @@ public final class VoiceService extends Service {
     private static volatile boolean savingRecord;
     private static volatile long historyEpoch;private long callHistoryEpoch;
     public static Snapshot snapshot(){return current;}
+    /** The call's audio while it runs, for the output picker; both null otherwise. Main thread. */
+    private static NativeAudio routing;private static volatile AudioRoute.State route;
+    static AudioRoute.State audioRoute(){return route;}
+    static void chooseAudioRoute(String row){if(routing!=null)routing.choose(row);}
     /** The last connected call's words (CallTranscript), in memory only: never written to disk, dropped at sign-out. */
     private static volatile JSONObject lastCall;
     static JSONObject lastCall(){JSONObject call=lastCall;try{return call==null?null:new JSONObject(call.toString());}catch(Exception unreadable){return null;}}
@@ -273,10 +277,23 @@ public final class VoiceService extends Service {
             public void output(float level){meter(mine,level,false);}
             public void drained(){post(mine,()->{synchronized(VoiceService.this){if(audio==null||!audio.isDrained())return;drained=true;}outputLevel=0;if(ending){if(endReady&&session!=null)session.completeAfterPlayback();}else if(responseIdle&&!lineDown)state="Listening";emit();});}
             public void failure(String safe){post(mine,()->finish("Call stopped",safe));}
-        });audio.start(true);
+            public void routeChanged(){post(mine,()->refreshRoute());}
+        });routing=audio;audio.start(true);
+        // An output picked in Settings, asked for while the call connects; refreshRoute says so if it can't be reached.
+        String picked=AudioRouteSheet.nextCall();if(picked!=null)audio.choose(picked);
+        refreshRoute();
+    }
+    /** Publishes only real changes; with the picker closed, a failed switch is still said once. */
+    private void refreshRoute(){
+        NativeAudio playing=audio;AudioRoute.State next=playing==null?null:playing.routeState(),old=route;
+        if(next==null||old!=null&&old.signature().equals(next.signature()))return;
+        route=next;
+        if(next.failed!=null&&(old==null||old.failed==null)&&!AudioRouteSheet.isOpen())
+            android.widget.Toast.makeText(this,AudioRouteSheet.failureText(this,next),android.widget.Toast.LENGTH_LONG).show();
+        emit();
     }
     private void startAudio(long mine){if(!valid(mine)||liveStartedAt>0)return;
-        syncStatus="Connected";
+        syncStatus="Connected";AudioRouteSheet.nextCallTaken();
         liveStartedAt=SystemClock.elapsedRealtime();
         if(audio==null)prepareAudio(mine);NativeAudio prepared=audio;if(prepared==null||!valid(mine))return;
         prepared.mute(muted||ending);listeningMs=sinceTalk();state=ending?"Ending":"Listening";emit();notifyCall();
@@ -379,7 +396,7 @@ public final class VoiceService extends Service {
                 });
             }catch(Exception ignored){savingRecord=false;syncStatus="uncertain";}
         }
-        NativeAudio closing; synchronized(this){closing=audio;audio=null;}if(closing!=null)closing.close();
+        routing=null;route=null;NativeAudio closing; synchronized(this){closing=audio;audio=null;}if(closing!=null)closing.close();
         if(wake!=null){if(wake.isHeld())wake.release();wake=null;}muted=false;inputLevel=0;outputLevel=0;state=finalState;error=safe;emit();if(savingRecord){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION,new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_voice_status).setContentTitle("Saving shared history").setContentText("Microphone is off").setOngoing(true).setOnlyAlertOnce(true).build());}else{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
     }
     private static String stopCategory(String state,String safe){

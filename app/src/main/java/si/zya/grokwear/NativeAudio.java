@@ -13,8 +13,8 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** In-memory duplex PCM; microphone starts only after the remote session is ready. */
-final class NativeAudio implements AutoCloseable {
-    interface Listener { void input(byte[] pcm,float level); void output(float level); void drained(); void failure(String safe); }
+final class NativeAudio implements AutoCloseable,AudioRoute.Hardware {
+    interface Listener { void input(byte[] pcm,float level); void output(float level); void drained(); void failure(String safe); default void routeChanged(){} }
     private static final int RATE=24000,FRAME=2048;
     private final Context context; private final AudioManager manager; private final Listener listener;
     private final PcmPlaybackBuffer queue=new PcmPlaybackBuffer();
@@ -57,17 +57,29 @@ final class NativeAudio implements AutoCloseable {
         if(callMode)return;callMode=true;
         if(manager.getMode()!=AudioManager.MODE_IN_COMMUNICATION){manager.setMode(AudioManager.MODE_IN_COMMUNICATION);changedMode=true;}
         route();
+        watchRoutes();
+    }
+    private void watchRoutes(){
         if(android.os.Build.VERSION.SDK_INT>=31&&routes==null){routes=new AudioDeviceCallback(){
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){if(!closed.get())route();}
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){if(!closed.get())route();}};
             manager.registerAudioDeviceCallback(routes,null);}
     }
+    /** Only for a picked output (AudioRoute) that needs no call mode: a raw microphone with the voice as media. */
+    private void leaveCallMode(){
+        if(!callMode)return;callMode=false;
+        if(android.os.Build.VERSION.SDK_INT>=31){if(routes!=null)try{manager.unregisterAudioDeviceCallback(routes);}catch(Exception ignored){}routes=null;
+            if(routed)try{manager.clearCommunicationDevice();}catch(Exception ignored){}routed=false;}
+        if(changedMode)try{if(manager.getMode()==AudioManager.MODE_IN_COMMUNICATION)manager.setMode(oldMode);changedMode=false;}catch(Exception ignored){}
+    }
     /**
      * Like the official Android client: a connected headset (Bluetooth, wired, USB) carries the
      * call, otherwise the built-in speaker; never an earpiece. Re-run when devices come and go.
+     * An output picked in the call (AudioRoute) comes first.
      */
     private void route(){
         if(android.os.Build.VERSION.SDK_INT<31)return;
+        AudioRoute.Plan held=picker.held();if(held!=null){communicate(held.communication);return;}
         try{AudioDeviceInfo speaker=null,chosen=null;
             for(AudioDeviceInfo device:manager.getAvailableCommunicationDevices()){int type=device.getType();
                 if(type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER){if(speaker==null)speaker=device;}
@@ -76,7 +88,7 @@ final class NativeAudio implements AutoCloseable {
             if(chosen!=null&&manager.setCommunicationDevice(chosen))routed=true;
         }catch(RuntimeException ignored){}
     }
-    private static final int[] HEADSETS={AudioDeviceInfo.TYPE_WIRED_HEADSET,AudioDeviceInfo.TYPE_WIRED_HEADPHONES,AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+    static final int[] HEADSETS={AudioDeviceInfo.TYPE_WIRED_HEADSET,AudioDeviceInfo.TYPE_WIRED_HEADPHONES,AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,AudioDeviceInfo.TYPE_USB_HEADSET,AudioDeviceInfo.TYPE_HEARING_AID,AudioDeviceInfo.TYPE_BLE_HEADSET,AudioDeviceInfo.TYPE_BLE_SPEAKER};
     /**
      * The Bot's voice plays as media on the watch speaker: watches play call audio quietly, and quieter
@@ -95,12 +107,14 @@ final class NativeAudio implements AutoCloseable {
     /** Whether this call's voice plays as media; for the problem log. */
     boolean voiceAsMedia(){return media;}
     int volumeStream(){return volumeStream(media);}
-    private int[] outputs(){
+    private int[] outputTypes(){
         try{AudioDeviceInfo[] devices=manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);int[] types=new int[devices.length];
             for(int i=0;i<devices.length;i++)types[i]=devices[i].getType();return types;}
         catch(RuntimeException unknown){return new int[0];}
     }
     private volatile long framesWritten,framesQueued; private volatile boolean hadOutput;
+    /** Frames of the reply that are not in the current track's head position: added by retrack, less any filler silence. */
+    private volatile long headBase;
     /** Whether a call shows its replies as text only: Silent replies is on, or Match watch sound is on and the watch's sound is off. */
     static boolean silentReplies(Context context){
         if(silentAlways(context))return true;
@@ -146,22 +160,15 @@ final class NativeAudio implements AutoCloseable {
                 }).build();
             if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();
             focusHeld=true;oldMode=manager.getMode();
-            int[] devices=outputs();
+            int[] devices=outputTypes();
             media=voiceAsMedia(devices,manager.getStreamVolume(AudioManager.STREAM_MUSIC));
             // No headset: the Bot's voice comes out of the watch itself, where a raw microphone would hear it.
             speakerOut=voiceAsMedia(devices,1);
             sources=MicSource.order(MicSource.get(context));
             if(!MicSource.raw(sources[0])||!media)enterCallMode();
-            AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
-            // ~300 ms of headroom rides out a GC pause or scheduling gap on a watch without polling.
-            int out=Math.max(14400,AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT));
             android.util.Log.i("GrokWearAudio","voice_output="+(media?"media":"call"));
-            AudioAttributes voice=media?new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build():attributes;
-            track=new AudioTrack.Builder().setAudioAttributes(voice).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(out).build();
-            if(track.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
-            if(speakerOut){try{boost=new android.media.audiofx.LoudnessEnhancer(track.getAudioSessionId());boost.setTargetGain(VOICE_BOOST_MB);boost.setEnabled(true);}
-                catch(RuntimeException unavailable){if(boost!=null)try{boost.release();}catch(RuntimeException ignored){}boost=null;}
-                android.util.Log.i("GrokWearAudio","voice_boost "+(boost!=null?"mb="+VOICE_BOOST_MB:"unavailable"));}
+            track=buildTrack(media);
+            if(speakerOut)boost();
             // Silent replies (Settings, or the watch's sound off with Match watch sound): the Bot's voice still streams
             // and plays, so turn-taking and what Grok thinks you heard stay right, but at zero volume; the call shows
             // its captions instead. Flipping the watch's sound mid-call takes effect at once.
@@ -175,9 +182,106 @@ final class NativeAudio implements AutoCloseable {
             synchronized(this){if(!openMic(0,false))throw new IllegalStateException();}
             track.play();
             synchronized(this){if(!startMic())throw new IllegalStateException();}
+            deviceWatcher=new AudioDeviceCallback(){
+                @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){devicesChanged();}
+                @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){devicesChanged();}};
+            manager.registerAudioDeviceCallback(deviceWatcher,main);
             capture=new Thread(this::capture,"grok-microphone");playback=new Thread(this::play,"grok-speaker");capture.start();playback.start();
         }catch(SecurityException revoked){close();listener.failure("Microphone access was revoked. Allow microphone access before starting voice again.");}
         catch(Exception ignored){close();listener.failure("Watch audio could not start. Check microphone access and the audio route.");}
+    }
+    private AudioTrack buildTrack(boolean asMedia){
+        AudioAttributes voice=new AudioAttributes.Builder().setUsage(asMedia?AudioAttributes.USAGE_MEDIA:AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+        AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+        // ~300 ms of headroom rides out a GC pause or scheduling gap on a watch without polling.
+        int out=Math.max(14400,AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT));
+        AudioTrack built=new AudioTrack.Builder().setAudioAttributes(voice).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(out).build();
+        if(built.getState()!=AudioTrack.STATE_INITIALIZED){built.release();throw new IllegalStateException();}
+        try{built.addOnRoutingChangedListener((AudioRouting.OnRoutingChangedListener)r->{if(!closed.get())listener.routeChanged();},main);}catch(RuntimeException ignored){}
+        return built;
+    }
+    private void boost(){
+        if(boost!=null||track==null)return;
+        try{boost=new android.media.audiofx.LoudnessEnhancer(track.getAudioSessionId());boost.setTargetGain(VOICE_BOOST_MB);boost.setEnabled(true);}
+        catch(RuntimeException unavailable){unboost();}
+        android.util.Log.i("GrokWearAudio","voice_boost "+(boost!=null?"mb="+VOICE_BOOST_MB:"unavailable"));
+    }
+    private void unboost(){if(boost!=null){try{boost.release();}catch(RuntimeException ignored){}boost=null;}}
+
+    // The output picked in this call. AudioRoute decides; what follows is what it can see and do, on the main thread.
+    private final AudioRoute picker=new AudioRoute(this);
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private AudioDeviceCallback deviceWatcher;
+    private volatile boolean switching;
+    private static final long SWITCH_CHECK_MS=200;
+    private final Runnable switchCheck=new Runnable(){@Override public void run(){
+        if(closed.get())return;picker.tick(SystemClock.elapsedRealtime());moved();}};
+    private void moved(){
+        switching=picker.switching();main.removeCallbacks(switchCheck);
+        if(switching){synchronized(lock){lock.notifyAll();}main.postDelayed(switchCheck,SWITCH_CHECK_MS);}
+        listener.routeChanged();
+    }
+    private void devicesChanged(){if(closed.get()||track==null)return;lastRouted=null;picker.devicesChanged();moved();}
+    /** Moves the voice to a row of routeState(). Lasts until the call ends. */
+    void choose(String id){if(closed.get()||track==null)return;picker.choose(id,SystemClock.elapsedRealtime());
+        android.util.Log.i("GrokWearAudio","route_choice="+(id.startsWith("headset:")?"headset":id));moved();}
+    AudioRoute.State routeState(){return closed.get()||track==null?null:picker.state();}
+
+    @Override public int sdk(){return android.os.Build.VERSION.SDK_INT;}
+    private static AudioRoute.Device device(AudioDeviceInfo info){
+        if(info==null)return null;CharSequence name=info.getProductName();
+        return new AudioRoute.Device(info.getId(),info.getType(),info.getAddress(),name==null?"":name.toString());}
+    private AudioDeviceInfo[] sinks(){try{return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);}catch(RuntimeException unknown){return new AudioDeviceInfo[0];}}
+    @Override public java.util.List<AudioRoute.Device> outputs(){return outputs(manager);}
+    @Override public java.util.List<AudioRoute.Device> communicationDevices(){return communicationDevices(manager);}
+    /** Listing only, so the picker can also be shown with no call: nothing is opened or routed. */
+    static java.util.List<AudioRoute.Device> outputs(AudioManager manager){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();
+        try{for(AudioDeviceInfo info:manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS))list.add(device(info));}catch(RuntimeException ignored){}
+        return list;}
+    static java.util.List<AudioRoute.Device> communicationDevices(AudioManager manager){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();
+        if(android.os.Build.VERSION.SDK_INT>=31)try{for(AudioDeviceInfo info:manager.getAvailableCommunicationDevices())list.add(device(info));}catch(RuntimeException ignored){}
+        return list;}
+    @Override public int mediaVolume(){try{return manager.getStreamVolume(AudioManager.STREAM_MUSIC);}catch(RuntimeException unknown){return 1;}}
+    @Override public boolean rawMic(){return MicSource.raw(sources[sourceIndex]);}
+    @Override public boolean paused(){return focusPaused;}
+    /** Android only promises an answer while audio is playing, so the last one stands in between replies. */
+    private volatile AudioRoute.Device lastRouted;
+    @Override public AudioRoute.Device routed(){AudioTrack t=track;
+        try{AudioRoute.Device now=t==null?null:device(t.getRoutedDevice());if(now!=null)lastRouted=now;return lastRouted;}catch(RuntimeException released){return null;}}
+    @Override public AudioRoute.Device communication(){
+        if(android.os.Build.VERSION.SDK_INT<31)return null;try{return device(manager.getCommunicationDevice());}catch(RuntimeException unknown){return null;}}
+    @Override public AudioRoute.Device microphone(){AudioRecord r=record;try{return r==null?null:device(r.getRoutedDevice());}catch(RuntimeException released){return null;}}
+    private boolean communicate(AudioRoute.Device wanted){
+        if(android.os.Build.VERSION.SDK_INT<31||wanted==null)return true;
+        try{for(AudioDeviceInfo info:manager.getAvailableCommunicationDevices())if(info.getId()==wanted.id){
+                boolean accepted=manager.setCommunicationDevice(info);if(accepted)routed=true;return accepted;}
+        }catch(RuntimeException ignored){}
+        return false;
+    }
+    @Override public synchronized boolean apply(AudioRoute.Plan plan){
+        if(closed.get()||track==null)return false;
+        lastRouted=null;
+        try{
+            if(plan.media!=media)retrack(plan.media);
+            if(plan.callMode){enterCallMode();if(!communicate(plan.communication))return false;}else leaveCallMode();
+            AudioDeviceInfo preferred=null;
+            if(plan.preferred!=null){for(AudioDeviceInfo info:sinks())if(info.getId()==plan.preferred.id)preferred=info;if(preferred==null)return false;}
+            if(!track.setPreferredDevice(preferred))return false;
+            // The loudness boost and the raw microphone's echo gate belong to the watch speaker alone.
+            speakerOut=plan.speaker;if(speakerOut)boost();else unboost();
+            return true;
+        }catch(RuntimeException refused){android.util.Log.w("GrokWearAudio","route_refused="+refused.getClass().getSimpleName());return false;}
+    }
+    /** A track's usage is fixed when it is built, so moving between media and call audio takes a new one. */
+    private void retrack(boolean asMedia){
+        synchronized(lock){
+            AudioTrack next=buildTrack(asMedia),old=track;
+            unboost();try{old.pause();old.flush();}catch(RuntimeException ignored){}old.release();
+            // What the old track still held is gone (under 300 ms); count it as played so captions and draining carry on.
+            headBase=framesWritten;track=next;media=asMedia;
+            if(!focusPaused)next.play();lock.notifyAll();
+        }
+        applySilence();
     }
     private void capture(){byte[] buffer=new byte[FRAME];int failedReads=0;try{while(!closed.get()){
         long ticket=captureGate.begin();if(ticket<0){Thread.sleep(20);continue;}
@@ -208,6 +312,7 @@ final class NativeAudio implements AutoCloseable {
                     .setBufferSizeInBytes(in).build();
                 if(candidate.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException();
                 list=effectsFor(source,candidate.getAudioSessionId());
+                try{candidate.addOnRoutingChangedListener((AudioRouting.OnRoutingChangedListener)r->{if(!closed.get())listener.routeChanged();},main);}catch(RuntimeException ignored){}
                 if(start&&!captureGate.muted()){
                     candidate.startRecording();
                     if(candidate.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();
@@ -318,7 +423,7 @@ final class NativeAudio implements AutoCloseable {
                 ?"Grok returned an unsupported audio format. Call ended."
                 :"Voice reply exceeded the watch's playback buffer. Call ended.");
     }
-    private void play(){byte[] scratch=new byte[FRAME];float[] writtenLevel=new float[1];
+    private void play(){byte[] scratch=new byte[FRAME],silence=new byte[FRAME];float[] writtenLevel=new float[1];
         PcmPlaybackBuffer.Writer writer=(pcm,offset,length)->{
             int n=track.write(pcm,offset,length,AudioTrack.WRITE_NON_BLOCKING);
             if(n>0&&n<=length&&(n&1)==0)writtenLevel[0]=level(pcm,offset,n);
@@ -331,11 +436,13 @@ final class NativeAudio implements AutoCloseable {
                 // The same lock covers copying, nonblocking write and interrupt/flush. No old
                 // speech remains outside the ring to be written after a caller interrupts it.
                 if(queue.size()>0){n=queue.writeTo(writer,scratch);if(n>0)framesWritten+=n/2;}
-                else if(hadOutput&&Integer.toUnsignedLong(track.getPlaybackHeadPosition())>=framesWritten){hadOutput=false;drained=true;}
+                else if(hadOutput&&headBase+Integer.toUnsignedLong(track.getPlaybackHeadPosition())>=framesWritten){hadOutput=false;drained=true;}
+                // A track with nothing to play doesn't move: silence while switching, so Android routes it and says where.
+                else if(switching&&!hadOutput&&!focusPaused){int fill=track.write(silence,0,silence.length,AudioTrack.WRITE_NON_BLOCKING);if(fill>0)headBase-=fill/2;}
                 // Successful writes continue immediately. A full native buffer drains ~1 frame
                 // per 42 us, so 20 ms waits keep it topped up; an idle player is woken by
                 // output(), interrupt() or close().
-                if(n==0&&!drained)lock.wait(hadOutput?20:100);
+                if(n==0&&!drained)lock.wait(hadOutput||switching?20:100);
             }
             if(n<0){listener.failure("Watch speaker playback failed.");return;}
             if(n>0)listener.output(writtenLevel[0]);
@@ -348,20 +455,22 @@ final class NativeAudio implements AutoCloseable {
     /** Frames accepted since the last interrupt. Lock-free for UI captions. */
     long queuedFrames(){return framesQueued;}
     /** Frames actually played since the last interrupt. Lock-free for UI captions. */
-    long playedFrames(){AudioTrack t=track;if(t==null)return 0;try{return Math.min(framesWritten,Integer.toUnsignedLong(t.getPlaybackHeadPosition()));}catch(RuntimeException released){return 0;}}
+    long playedFrames(){AudioTrack t=track;if(t==null)return 0;try{return Math.max(0,Math.min(framesWritten,headBase+Integer.toUnsignedLong(t.getPlaybackHeadPosition())));}catch(RuntimeException released){return 0;}}
     void interrupt(){synchronized(this){
-        synchronized(lock){queue.clear();framesWritten=0;framesQueued=0;hadOutput=false;
+        synchronized(lock){queue.clear();framesWritten=0;framesQueued=0;headBase=0;hadOutput=false;
         // Flushing restarts the track, except while another app holds audio focus: focus coming back plays it.
         if(track!=null)try{track.pause();track.flush();if(!focusPaused)track.play();}catch(Exception ignored){}lock.notifyAll();}}listener.output(0);}
     static float level(byte[] pcm){return level(pcm,0,pcm.length);}
     private static float level(byte[] pcm,int offset,int length){double sum=0;for(int i=offset;i+1<offset+length;i+=2){short sample=(short)((pcm[i]&255)|(pcm[i+1]<<8));sum+=(double)sample*sample;}return length<2?0:(float)Math.min(1,Math.sqrt(sum/(length/2))/10000.0);}
     @Override public void close(){if(!closed.compareAndSet(false,true))return;captureGate.mute(true);
         android.content.BroadcastReceiver toggle=soundToggle;soundToggle=null;if(toggle!=null)try{context.unregisterReceiver(toggle);}catch(Exception ignored){}
+        switching=false;main.removeCallbacks(switchCheck);
+        if(deviceWatcher!=null)try{manager.unregisterAudioDeviceCallback(deviceWatcher);}catch(Exception ignored){}
         AudioRecord r=record;if(r!=null)try{r.stop();}catch(Exception ignored){}
         if(capture!=null)capture.interrupt();if(playback!=null)playback.interrupt();
         synchronized(lock){queue.close();framesWritten=0;framesQueued=0;hadOutput=false;lock.notifyAll();
             if(track!=null){try{track.pause();track.flush();track.release();}catch(Exception ignored){}track=null;}
-            if(boost!=null){try{boost.release();}catch(Exception ignored){}boost=null;}}
+            unboost();}
         // The capture read is unblocked by stop before release.
         if(capture!=null&&capture!=Thread.currentThread())try{capture.join(250);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
         if(r!=null)try{r.release();}catch(Exception ignored){}record=null;

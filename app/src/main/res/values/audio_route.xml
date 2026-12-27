@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The call's audio output picker (AudioRouteSheet). -->
+<resources>
+    <!-- Full screen, and the system's swipe closes it as Back does. -->
+    <style name="AudioRouteSheet" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">google-sans-text</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowSwipeToDismiss">true</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+    <!-- %1$s is "Audio output", %2$s the device playing the call. Read by TalkBack on the call's audio button. -->
+    <string name="audio_output_now">%1$s, %2$s</string>
+    <string name="audio_automatic">Automatic</string>
+    <!-- The watch itself, as the Apple Watch app names its own output -->
+    <string name="audio_speaker">Watch</string>
+    <string name="audio_wired">Wired headset</string>
+    <string name="audio_bluetooth">Bluetooth</string>
+    <string name="audio_switching">Switching…</string>
+    <string name="audio_playing_on">Playing on %1$s</string>
+    <string name="audio_microphone_on">Microphone: %1$s</string>
+    <string name="audio_switch_failed">Couldn’t switch to %1$s. Back to automatic.</string>
+    <string name="audio_that_output">that output</string>
+    <string name="audio_next_call">For your next call</string>
+    <string name="audio_waiting">Choose once the call’s audio has started.</string>
+    <string name="audio_bluetooth_settings">Bluetooth settings</string>
+    <string name="audio_no_bluetooth_settings">Open Bluetooth from the watch’s Settings.</string>
+</resources>
