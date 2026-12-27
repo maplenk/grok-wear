@@ -127,7 +127,7 @@ final class BotAccount {
     void cancelLogin(String attempt) throws Exception {
         synchronized(core){synchronized(GrokAuthCore.LOCK){if(auth.core.cancelAttempt(attempt)){core.unlink();}}}
     }
-    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
+    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();PhotoShrink.forget();GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
     JSONArray bots() throws Exception {bound();JSONArray result=core.bots();bound();return result;}
     /** A text message reviewed for this Bot; refused if the account or selected Bot changed since. */
     String prepareMessage(String text,String botId) throws Exception {bound();String id=core.prepare(text,core.view().getString("profile"),botId);bound();return id;}

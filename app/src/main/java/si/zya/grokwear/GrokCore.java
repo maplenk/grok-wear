@@ -6,6 +6,7 @@ import java.net.URI;
 import java.util.Iterator;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /** Watch-owned messaging state. No account discovery, retries of sends, or approvals. */
 final class GrokCore {
@@ -147,6 +148,35 @@ final class GrokCore {
         }
     }
 
+    private static final Pattern ROUTING_HEADER=Pattern.compile("x-[a-z0-9-]{1,80}");
+    private static final Pattern WHITESPACE_OR_CTRL=Pattern.compile("[\\s\\p{Cc}]+");
+    private static final Pattern WHITESPACE=Pattern.compile("\\s+");
+    private static final Pattern HARNESS_PATTERN=Pattern.compile("[a-z][a-z0-9_-]{0,31}");
+    private static final Pattern VOICE_ID_PATTERN=Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+    private static final Pattern VOICE_LANG_PATTERN=Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?");
+    private static final boolean[] BASE64=new boolean[128];
+    static {
+        for(int c='A';c<='Z';c++)BASE64[c]=true;
+        for(int c='a';c<='z';c++)BASE64[c]=true;
+        for(int c='0';c<='9';c++)BASE64[c]=true;
+        BASE64['+']=true;BASE64['/']=true;
+    }
+    /** Exact equivalent of {@code data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}} without regex backtracking. */
+    static boolean validPhotoDataUrl(String photo){
+        int start;
+        if(photo.startsWith("data:image/png;base64,"))start=22;
+        else if(photo.startsWith("data:image/jpeg;base64,"))start=23;
+        else if(photo.startsWith("data:image/webp;base64,"))start=23;
+        else return false;
+        int end=photo.length();
+        if(end<=start)return false;
+        if(end>start&&photo.charAt(end-1)=='=')end--;
+        if(end>start&&photo.charAt(end-1)=='=')end--;
+        if(end<=start)return false;
+        for(int i=start;i<end;i++){char c=photo.charAt(i);if(c>=128||!BASE64[c])return false;}
+        return true;
+    }
+
     static JSONObject validateConfig(JSONObject input) throws Exception {
         String url = required(input, "gatewayUrl", 2048);
         URI u = new URI(url);
@@ -166,12 +196,14 @@ final class GrokCore {
             while (names.hasNext()) {
                 String raw = names.next(), key = raw.toLowerCase(java.util.Locale.ROOT);
                 String value = required(source, raw, 16384);
-                if (!key.matches("x-[a-z0-9-]{1,80}") || value.contains("\n") || value.contains("\r"))
+                if (!ROUTING_HEADER.matcher(key).matches() || value.contains("\n") || value.contains("\r"))
                     throw new Failure("Unrecognized Grok routing header.", true);
                 headers.put(key, value);
             }
         }
-        JSONObject config = new JSONObject().put("gatewayUrl", url.replaceAll("/+$", ""))
+        int urlEnd = url.length();
+        while (urlEnd > 0 && url.charAt(urlEnd - 1) == '/') urlEnd--;
+        JSONObject config = new JSONObject().put("gatewayUrl", urlEnd == url.length() ? url : url.substring(0, urlEnd))
                 .put("gatewayToken", token).put("headers", headers);
         if (input.has("gatewayCredential")) {
             String credential = required(input, "gatewayCredential", 32768);
@@ -332,10 +364,10 @@ final class GrokCore {
         if(b.optJSONObject("awaitingUserResponse")!=null||Boolean.TRUE.equals(b.opt("awaiting")))candidate.put("awaiting",true);
         String preview=text(b,"lastMessagePreview");
         if(!preview.isEmpty()&&preview.length()<=4096)
-            candidate.put("lastMessagePreview",preview.replaceAll("[\\s\\p{Cc}]+"," ").trim());
+            candidate.put("lastMessagePreview",WHITESPACE_OR_CTRL.matcher(preview).replaceAll(" ").trim());
         // Inline raster data is already part of native entities. No URL/protocol fetching.
         String photo=text(b,"avatarDataUrl");
-        if(photo.length()<=65536&&photo.length()<=photoBudget&&photo.matches("data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}"))
+        if(photo.length()<=65536&&photo.length()<=photoBudget&&validPhotoDataUrl(photo))
             candidate.put("avatarDataUrl",photo);
         // Native roster mapper defaults absent ownership to owner; only explicit false
         // selects viewerSessionId. Malformed supplied ownership is never treated as owner.
@@ -345,13 +377,14 @@ final class GrokCore {
         else candidate.put("viewerIsOwner",false).put("viewerMetadataInvalid",true);
         // Which harness runs the Bot decides the end-of-call handoff (see CallHandoff).
         String harness=text(b,"harness");
-        if(harness.matches("[a-z][a-z0-9_-]{0,31}"))candidate.put("harness",harness);
+        if(!harness.isEmpty()&&HARNESS_PATTERN.matcher(harness).matches())candidate.put("harness",harness);
         // The Bot's role line ("platform ops"), shown when there is no message preview.
-        String title=text(b,"title").replaceAll("\\s+"," ").trim();if(!title.isEmpty()&&title.length()<=80&&safeSession(title))candidate.put("title",title);
+        String rawTitle=text(b,"title");
+        if(!rawTitle.isEmpty()){String title=WHITESPACE.matcher(rawTitle).replaceAll(" ").trim();if(!title.isEmpty()&&title.length()<=80&&safeSession(title))candidate.put("title",title);}
         // The Bot's own voice, speed and language, which the official apps send in session.update.
-        String voiceId=text(b,"voiceId");if(voiceId.matches("[A-Za-z0-9_.-]{1,64}"))candidate.put("voiceId",voiceId);
+        String voiceId=text(b,"voiceId");if(!voiceId.isEmpty()&&VOICE_ID_PATTERN.matcher(voiceId).matches())candidate.put("voiceId",voiceId);
         double speed=voiceSpeed(b.opt("voiceSpeed"));if(speed>0)candidate.put("voiceSpeed",speed);
-        String language=text(b,"voiceLanguage");if(language.matches("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?")&&!language.equalsIgnoreCase("auto"))candidate.put("voiceLanguage",language);
+        String language=text(b,"voiceLanguage");if(!language.isEmpty()&&VOICE_LANG_PATTERN.matcher(language).matches()&&!language.equalsIgnoreCase("auto"))candidate.put("voiceLanguage",language);
         Object session=b.opt("viewerSessionId");
         if(session instanceof String&&safeSession((String)session))candidate.put("viewerSessionId",session);
         else if(session!=null&&session!=JSONObject.NULL)candidate.put("viewerMetadataInvalid",true);
