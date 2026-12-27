@@ -3,6 +3,7 @@ package si.zya.grokwear;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.LinkedHashMap;
+import java.util.regex.Pattern;
 
 /**
  * The gateway's live events, as Grok Bot Android 1.17.0 reads them from {gatewayUrl}/events: a roster row
@@ -18,13 +19,18 @@ final class BotEvents {
 
     /** Server-sent events framing: data lines up to a blank line. Keep-alive comments and other fields are ignored. */
     static final class Frames {
-        private final StringBuilder data=new StringBuilder();private boolean any,oversized;
+        private static final int SHRINK_CAP=16384;
+        private StringBuilder data=new StringBuilder();private boolean any,oversized;
         /** Feeds one line; returns a finished frame's data, or null. */
         String line(String line){
-            if(line.isEmpty()){String out=any&&!oversized?data.toString():null;data.setLength(0);any=false;oversized=false;return out;}
+            if(line.isEmpty()){
+                String out=any&&!oversized?data.toString():null;
+                if(data.capacity()>SHRINK_CAP)data=new StringBuilder();else data.setLength(0);
+                any=false;oversized=false;return out;
+            }
             if(!line.startsWith("data:")||oversized)return null;
             String value=line.substring(5);if(value.startsWith(" "))value=value.substring(1);
-            if(data.length()+value.length()+1>MAX_FRAME){oversized=true;data.setLength(0);return null;}
+            if(data.length()+value.length()+1>MAX_FRAME){oversized=true;if(data.capacity()>SHRINK_CAP)data=new StringBuilder();else data.setLength(0);return null;}
             if(any)data.append('\n');data.append(value);any=true;return null;
         }
     }
@@ -36,7 +42,11 @@ final class BotEvents {
     }
     /** Reads one frame; anything else (other channels, malformed data) is null. */
     static Event parse(String data){
-        try{JSONObject frame=new JSONObject(data),payload=frame.optJSONObject("payload");if(payload==null)return null;
+        try{return parse(new JSONObject(data));}catch(Exception malformed){return null;}
+    }
+    /** Reads an already-parsed frame without serializing and re-parsing it. */
+    static Event parse(JSONObject frame){
+        try{if(frame==null)return null;JSONObject payload=frame.optJSONObject("payload");if(payload==null)return null;
             String channel=GrokCore.text(frame,"channel");
             if(channel.equals("agent-upserted")){
                 // The same reduction as listAgents rows. Live rows come without photos; callers keep the saved one.
@@ -81,10 +91,15 @@ final class BotEvents {
         title=prose(title);detail=prose(detail);if(!title.isEmpty())tray.put("title",title);if(!detail.isEmpty())tray.put("detail",detail);
         return new Event("tray",botId,new JSONObject().put("type","pushed").put("tray",tray));
     }
+    private static final Pattern WHITESPACE_OR_CTRL=Pattern.compile("[\\s\\p{Cc}]+");
     /** An id fit to keep and send back: 1 to 512 characters, no control characters. */
-    static boolean key(String id){return id!=null&&!id.isEmpty()&&id.length()<=512&&!id.matches("(?s).*\\p{Cc}.*");}
+    static boolean key(String id){
+        if(id==null||id.isEmpty()||id.length()>512)return false;
+        for(int i=0;i<id.length();i++)if(Character.isISOControl(id.charAt(i)))return false;
+        return true;
+    }
     /** Server text as one line of at most 300 characters. */
-    static String prose(String text){text=text==null?"":text.replaceAll("[\\s\\p{Cc}]+"," ").trim();return text.length()>300?text.substring(0,300):text;}
+    static String prose(String text){if(text==null||text.isEmpty())return "";text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();return text.length()>300?text.substring(0,300):text;}
     /**
      * A chat entry reduced to who wrote it and, for the Bot's own message, its text. Only what the chat shows
      * counts (the same rules as HistoryCoordinator): never suppressed, Bot-to-Bot, voice-channel or still
@@ -102,7 +117,7 @@ final class BotEvents {
         else if(!hidden&&kind.equals("send-message")){JSONObject message=e.optJSONObject("message");
             if(message!=null&&"text".equals(message.optString("type"))&&message.optString("channel").isEmpty()){reply=true;text=GrokCore.text(message,"content");}}
         // Shown as the chat shows it: **bold** and other markdown marks never reach a notification.
-        text=MessageText.plain(text).replaceAll("[\\s\\p{Cc}]+"," ").trim();if(text.length()>4096)text=text.substring(0,4096);
+        if(!text.isEmpty()){text=WHITESPACE_OR_CTRL.matcher(MessageText.plain(text)).replaceAll(" ").trim();if(text.length()>4096)text=text.substring(0,4096);}
         JSONObject out=new JSONObject().put("reply",reply).put("user",user).put("text",reply?text:"");
         JSONObject approval=hidden||!kind.equals("send-message")?null:Approvals.of(e,"");
         if(approval!=null)out.put("approval",new JSONObject().put("status",approval.getString("status")).put("kind",approval.getString("kind")).put("line",approval.getString("line")));

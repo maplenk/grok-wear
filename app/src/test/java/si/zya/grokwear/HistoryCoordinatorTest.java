@@ -309,4 +309,35 @@ public class HistoryCoordinatorTest {
     @Test public void persistenceFailureCannotDispatchARecord()throws Exception {
         Fixture f=new Fixture();f.memory.broken=true;try{f.core.record(f.context(),record("not-saved","bot-a"));fail();}catch(Exception expected){}assertEquals(0,f.count("recordVoiceCall"));
     }
+    @Test public void identicalPageRefreshSkipsVaultRewriteWithinFreshWindow()throws Exception {
+        Fixture f=new Fixture();f.page.put("entries",new JSONArray().put(text("u","user","hello",1)));
+        f.core.page(f.current,null,20);int afterFirst=f.memory.writes;
+        f.now+=5_000L;f.core.page(f.current,null,20);
+        assertEquals("identical page within freshness window should not rewrite vault",afterFirst,f.memory.writes);
+        f.now+=HistoryCoordinator.SAVED_CONTEXT_MS;f.core.page(f.current,null,20);
+        assertEquals("stale timestamp refreshes on disk",afterFirst+1,f.memory.writes);
+    }
+    @Test public void splitOutboxStoreAvoidsRewritingCachedPagesAndMigratesLegacyOutbox()throws Exception {
+        Memory pages=new Memory(),outbox=new Memory();
+        JSONObject owner=binding("bot-a");
+        HistoryCoordinator legacy=new HistoryCoordinator(pages,(m,b,bind)->null,(b,s)->{},()->NOW);
+        legacy.stage(new HistoryCoordinator.Context(owner,new JSONArray()),record("legacy-call","bot-a"));
+        int pagesWritesBefore=pages.writes;
+        HistoryCoordinator split=new HistoryCoordinator(pages,outbox,(m,b,bind)->{
+            if(m.equals("getAgentTranscriptTail"))return new JSONObject().put("entries",new JSONArray()).put("nextBeforeSeq",JSONObject.NULL);
+            return null;
+        },(b,s)->{},()->NOW);
+        // First stage/record migrates legacy-call into outbox store, then subsequent call writes only outbox store.
+        split.stage(new HistoryCoordinator.Context(owner,new JSONArray()),record("new-call","bot-a"));
+        assertTrue(outbox.value.getJSONObject("outbox").has("legacy-call"));
+        assertTrue(outbox.value.getJSONObject("outbox").has("new-call"));
+        int pagesWritesAfterMigration=pages.writes;
+        assertEquals(pagesWritesBefore+1,pagesWritesAfterMigration);
+        split.record(new HistoryCoordinator.Context(owner,new JSONArray()),record("new-call","bot-a"));
+        assertEquals("recordVoiceCall must not rewrite pages vault",pagesWritesAfterMigration,pages.writes);
+        assertEquals("confirmed",outbox.value.getJSONObject("outbox").getJSONObject("new-call").getString("state"));
+        // Clear clears both stores.
+        split.clear();
+        assertFalse(pages.value.has("binding"));assertFalse(outbox.value.has("binding"));
+    }
 }

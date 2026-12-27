@@ -117,7 +117,7 @@ public final class ReplyAlertService extends Service {
         public void bot(String account,JSONObject row){if(account.equals(identity))handle(()->waits.bot(row,SystemClock.elapsedRealtime()));}
         public void entry(String account,String botId,JSONObject entry){if(!account.equals(identity))return;handle(()->waits.entry(botId,entry,System.currentTimeMillis()));revealLater(entry.optJSONObject("question"));}
         // The stream had a gap: replies in it never arrive as events.
-        public void connected(String account,boolean again){if(again&&account.equals(identity))catchUp();}
+        public void connected(String account,boolean again){if(again&&account.equals(identity))catchUp(true);}
         // Grok took the message but the Bot is out of usage: no reply is coming, so say that instead.
         public void usage(String account,JSONObject pushed){if(pushed!=null&&account.equals(identity))handle(()->waits.usage(pushed,SystemClock.elapsedRealtime(),System.currentTimeMillis()));}
     };
@@ -135,33 +135,34 @@ public final class ReplyAlertService extends Service {
 
     /**
      * Reads what events can't tell after the fact: each waited-on chat for a Bot message after yours (as the
-     * official app reads the transcript tail after a gap), then the roster for unread counts and idle Bots.
+     * official app reads the transcript tail after a gap), then cached Bot working state. Only falls back to
+     * downloading the full roster on a stream gap for non-server Bots whose saved roster is older than ROSTER_FRESH_MS.
      */
-    private void catchUp(){
+    private void catchUp(boolean afterGap){
         final String expected=identity;final java.util.Map<String,String> pending=waits.messages();
         worker.execute(()->{BotAccount account=new BotAccount(ReplyAlertService.this);
             for(java.util.Map.Entry<String,String> wait:pending.entrySet()){
                 try{JSONObject reply=account.replyAfter(wait.getValue());
                     if(reply!=null)main.post(()->{if(expected.equals(identity))handle(()->waits.found(wait.getKey(),wait.getValue(),reply));});}
                 catch(Exception unavailable){}}
-            try{JSONArray saved=savedRows(account),rows=saved!=null?saved:account.bots();
-                main.post(()->{if(!expected.equals(identity))return;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&pending.containsKey(row.optString("id")))handle(()->saved!=null?waits.saved(row,SystemClock.elapsedRealtime()):waits.bot(row,SystemClock.elapsedRealtime()));}});
+            try{
+                JSONArray saved=savedRows(account,afterGap?ROSTER_FRESH_MS:Long.MAX_VALUE);
+                if(saved==null&&afterGap&&allCoveredByServerStream(pending.keySet()))return;
+                JSONArray rows=saved!=null?saved:afterGap?account.bots():null;
+                if(rows==null)return;
+                final boolean fromSaved=saved!=null;
+                main.post(()->{if(!expected.equals(identity))return;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&pending.containsKey(row.optString("id")))handle(()->fromSaved?waits.saved(row,SystemClock.elapsedRealtime()):waits.bot(row,SystemClock.elapsedRealtime()));}});
             }catch(Exception unavailable){}});
+    }
+    private static boolean allCoveredByServerStream(java.util.Set<String> botIds){
+        if(!ServerEvents.isOpen()||botIds.isEmpty())return false;
+        for(String id:botIds)if(!BotAccount.SERVER_STATES.knows(id))return false;
+        return true;
     }
     /** As the Bot list's refresh gate: a roster loaded this recently isn't downloaded again. */
     static final long ROSTER_FRESH_MS=60_000L;
-    /**
-     * Each send and each stream gap catches up, and listAgents is the whole roster with photos, re-encoded and saved
-     * each time. A roster saved under a minute ago stands in for it, keeping only what says whether a Bot is working:
-     * its unread count may predate the send, and as the baseline it could make an older message look like the reply.
-     * The first live row sets the baseline then, and replyAfter and live entries still find the reply. Null when the
-     * saved roster is older, or there is none.
-     */
-    private static JSONArray savedRows(BotAccount account)throws Exception {
-        JSONObject saved=account.cachedRoster();JSONArray rows=saved.optJSONArray("bots");
-        long fetched=saved.optLong("fetchedAtMs"),age=System.currentTimeMillis()-fetched;
-        if(!saved.optBoolean("present")||rows==null||fetched<=0||age<0||age>=ROSTER_FRESH_MS)return null;
-        return BotEvents.Waits.activityOnly(rows);
+    private static JSONArray savedRows(BotAccount account,long freshMs)throws Exception {
+        return account.savedActivity(freshMs);
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){ProblemReport.watchCrashes(this);
@@ -177,7 +178,7 @@ public final class ReplyAlertService extends Service {
         if(!listening){listening=true;EventStream.add(this,events);}
         main.removeCallbacks(tick);main.postDelayed(tick,15000);
         // In case it already answered (say, while a permission dialog was up).
-        catchUp();waiting();return START_NOT_STICKY;
+        catchUp(false);waiting();return START_NOT_STICKY;
     }
     @Override public void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);if(listening)EventStream.remove(events);listening=false;worker.shutdownNow();super.onDestroy();}
     /** Android 15+ caps data-sync services at six hours a day; at the cap, stop rather than be stopped. */

@@ -211,4 +211,61 @@ public class RosterCacheTest {
         try{core.select("first");fail("Selected from another link's list");}catch(GrokCore.Failure expected){}
         assertEquals("",core.harnessOf("first"));
     }
+    @Test public void rosterIndexOmitsPhotosAndRespectsLinkBinding()throws Exception {
+        GrokCoreTest.Memory store=new GrokCoreTest.Memory();
+        GrokCore core=linked(store,(config,method,body)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","srv").put("name","Server").put("harness","temporal").put("avatarDataUrl","data:image/webp;base64,AAAA"))
+            .put(new JSONObject().put("id","box").put("name","Box").put("harness","box"))));
+        core.bots();
+        GrokCore.RosterIndex idx=core.rosterIndex(ACCOUNT,GENERATION);
+        assertTrue(idx.present);assertTrue(idx.hasServerBots);assertEquals(2,idx.byId.size());
+        assertFalse("photo omitted from live index",idx.byId.get("srv").has("avatarDataUrl"));
+        assertEquals("temporal",core.harnessOf("srv"));assertEquals("box",core.harnessOf("box"));
+        // States.over(Map, ids, now) returns updated row without touching unrelated bots.
+        ServerTranscripts.States states=new ServerTranscripts.States();
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","srv").put("unreadCount",3))));
+        java.util.List<JSONObject> rows=states.over(idx.byId,java.util.Collections.singleton("srv"),1000L);
+        assertEquals(1,rows.size());assertEquals(3,rows.get(0).getInt("unreadCount"));assertFalse(rows.get(0).has("avatarDataUrl"));
+        // Unlink invalidates index for old account.
+        core.unlink();try{core.rosterIndex(ACCOUNT,GENERATION);fail();}catch(GrokCore.Failure expected){}
+    }
+    @Test public void unchangedRefreshAndPreferencesDoNotRewriteVaults()throws Exception {
+        GrokCoreTest.Memory mem=new GrokCoreTest.Memory();
+        int[] writes={0,0};
+        GrokCore.Store account=new GrokCore.Store(){public JSONObject read()throws Exception{return mem.read();}public void write(JSONObject v)throws Exception{writes[0]++;mem.write(v);}};
+        GrokCore.Store rosterStore=new GrokCore.Store(){public JSONObject read()throws Exception{return mem.roster.read();}public void write(JSONObject v)throws Exception{writes[1]++;mem.roster.write(v);}};
+        GrokCore core=new GrokCore(account,rosterStore,(config,method,body)->roster("saved"));
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);
+        core.bots();core.select("first");core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        writes[0]=0;writes[1]=0;
+        core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        assertEquals("unchanged selected Bot must not rewrite account vault",0,writes[0]);
+        assertEquals("unchanged roster and preferences must not rewrite roster vault",0,writes[1]);
+    }
+    @Test public void rosterSummaryServesTileAndComplicationWithoutReadingFullPhotoRoster()throws Exception {
+        GrokCoreTest.Memory mem=new GrokCoreTest.Memory();
+        GrokCoreTest.Memory summaryMem=new GrokCoreTest.Memory();
+        int[] rosterReads={0};
+        GrokCore.Store countedRoster=new GrokCore.Store(){
+            public JSONObject read()throws Exception{rosterReads[0]++;return mem.roster.read();}
+            public void write(JSONObject v)throws Exception{mem.roster.write(v);}
+        };
+        GrokCore core=new GrokCore(mem,countedRoster,summaryMem,(cfg,m,b)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","first").put("name","First Bot").put("avatarDataUrl","data:image/webp;base64,AAAA"))
+            .put(new JSONObject().put("id","second").put("name","Second Bot").put("avatarDataUrl","data:image/webp;base64,BBBB"))),
+            root->root.getJSONObject("config"));
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);
+        core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        assertFalse("summary omits photos",summaryMem.data.toString().contains("avatarDataUrl"));
+        rosterReads[0]=0;
+        JSONObject sum=core.rosterSummary(ACCOUNT,GENERATION);
+        assertEquals("summary read must not touch photo-laden roster vault",0,rosterReads[0]);
+        assertTrue(SameJson.same(GrokTileService.pick(core.cachedRoster(ACCOUNT,GENERATION)),GrokTileService.pick(sum)));
+        assertEquals("first",ComplicationChoice.target(ComplicationChoice.MAIN,"",sum).getString("id"));
+        // Pre-upgrade missing summary falls back to cachedRoster cleanly.
+        summaryMem.data=new JSONObject();
+        assertEquals(2,core.rosterSummary(ACCOUNT,GENERATION).getJSONArray("bots").length());
+        // Unlink clears summary vault too.
+        core.unlink();assertEquals(0,summaryMem.data.length());
+    }
 }
