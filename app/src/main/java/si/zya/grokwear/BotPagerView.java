@@ -138,10 +138,10 @@ final class BotPagerView extends FrameLayout {
         float sectionW=Math.max(72f,RoundStage.width(sideDp,sectionY-sectionH/2f,sectionY+sectionH/2f,10f));
 
         browseScrim=new View(context);
-        browseScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff000000,0xf0000000,0x00000000}));
+        browseScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff000000,0xe6000000,0xb0000000,0x50000000,0x00000000}));
         browseScrim.setAlpha(0f);
         browseScrim.setVisibility(INVISIBLE);
-        browseChrome.addView(browseScrim,new LayoutParams(LayoutParams.MATCH_PARENT,px(sectionY+sectionH/2f+20f),Gravity.TOP));
+        browseChrome.addView(browseScrim,new LayoutParams(LayoutParams.MATCH_PARENT,px(sectionY+sectionH/2f+44f),Gravity.TOP));
 
         browseSection=new TextView(context);
         browseSection.setTextSize(TypedValue.COMPLEX_UNIT_SP,sectionSp);

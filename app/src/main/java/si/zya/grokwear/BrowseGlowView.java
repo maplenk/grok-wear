@@ -76,7 +76,7 @@ final class BrowseGlowView extends View {
         if(!auraCache.containsKey(opaque)){
             auraCache.put(opaque,new RadialGradient(
                 0f,0f,1f,
-                new int[]{Look.alpha(opaque,.56f),Look.alpha(opaque,.26f),Look.alpha(opaque,0f)},
+                new int[]{Look.alpha(opaque,.72f),Look.alpha(opaque,.32f),Look.alpha(opaque,0f)},
                 new float[]{0f,.50f,1f},
                 Shader.TileMode.CLAMP
             ));
@@ -101,6 +101,18 @@ final class BrowseGlowView extends View {
         }
     }
 
+    /** The Bot's light on the bottom edge while its page rests. */
+    private void light(Canvas canvas,int color,float strength,int w,int h){
+        RadialGradient aura=auraCache.get(color);
+        if(aura==null||strength<=.01f)return;
+        matrix.setScale(w*.52f,h*.34f);
+        matrix.postTranslate(w*.5f,h*1.06f);
+        aura.setLocalMatrix(matrix);
+        paint.setShader(aura);
+        paint.setAlpha(Math.round(255*.8f*strength));
+        canvas.drawRect(0,0,w,h,paint);
+    }
+
     @Override protected void onDraw(Canvas canvas){
         int w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
@@ -112,8 +124,10 @@ final class BrowseGlowView extends View {
                 paint.setShader(curRest);
                 paint.setAlpha(255);
                 canvas.drawRect(0,0,w,h,paint);
-                paint.setShader(null);
             }
+            light(canvas,currentColor,1f,w,h);
+            paint.setShader(null);
+            paint.setAlpha(255);
             return;
         }
 
@@ -123,6 +137,8 @@ final class BrowseGlowView extends View {
                 paint.setAlpha(Math.round(255*(1f-progress)));
                 canvas.drawRect(0,0,w,h,paint);
             }
+            light(canvas,currentColor,1f-progress,w,h);
+            light(canvas,nextColor,progress,w,h);
             LinearGradient nextRest=restCache.get(nextColor);
             if(nextRest!=null){
                 paint.setShader(nextRest);
@@ -141,6 +157,7 @@ final class BrowseGlowView extends View {
             paint.setAlpha(Math.round(255*outRest));
             canvas.drawRect(0,0,w,h,paint);
         }
+        light(canvas,currentColor,outRest,w,h);
         LinearGradient nextRest=restCache.get(nextColor);
         float inRest=progress*progress;
         if(nextRest!=null&&inRest>.01f){
@@ -148,6 +165,8 @@ final class BrowseGlowView extends View {
             paint.setAlpha(Math.round(255*inRest));
             canvas.drawRect(0,0,w,h,paint);
         }
+
+        light(canvas,nextColor,inRest,w,h);
 
         // 2. Current Bot's colourful glow wraps and moves with its face, fading as it departs.
         RadialGradient curAura=auraCache.get(currentColor);
@@ -168,7 +187,7 @@ final class BrowseGlowView extends View {
         // 3. Incoming Bot's colourful glow rises from the bottom (or descends from top) with its face.
         RadialGradient nextAura=auraCache.get(nextColor);
         if(nextAura!=null){
-            float nextAlpha=Math.min(1f,progress*1.35f)*(1f-.35f*progress*progress);
+            float nextAlpha=Math.min(1f,progress*2.4f)*(1f-.35f*progress*progress);
             if(nextAlpha>.01f){
                 float edgeY=direction>0
                     ?h*(1.08f-.36f*progress)
