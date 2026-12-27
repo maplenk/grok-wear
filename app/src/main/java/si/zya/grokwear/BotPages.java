@@ -41,16 +41,17 @@ final class BotPages {
 
     /**
      * Vertical page order for Home: Main Bot first, then pinned Bots in account order, then the
-     * remaining Bots in the Bot list's order (desktop sections when present, shelving hidden Bots).
-     * If every Bot is hidden and none is main or pinned, hidden Bots are included so Home is not blank.
+     * remaining Bots by {@code lastActivityAt} newest first (Bots without it keep server order at
+     * the end). Bots hidden locally or in the account ({@code hiddenFromSidebar}) are left out
+     * unless every Bot is hidden and none is main or pinned.
      */
     static List<JSONObject> order(JSONArray bots,JSONObject preferences,Set<String> hiddenIds){
         ArrayList<JSONObject> result=new ArrayList<>();
         if(bots==null||bots.length()==0)return result;
         JSONObject prefs=preferences==null?new JSONObject():preferences;
-        Set<String> hidden=hiddenIds==null?Collections.emptySet():hiddenIds;
+        Set<String> hidden=effectiveHidden(bots,hiddenIds);
 
-        // Deduplicated list of valid Bots in roster order, plus fast lookup by id.
+        // Deduplicated list of valid Bots in server order, plus fast lookup by id.
         ArrayList<JSONObject> all=new ArrayList<>(bots.length());
         HashMap<String,JSONObject> byId=new HashMap<>();
         for(int i=0;i<bots.length();i++){
@@ -70,17 +71,47 @@ final class BotPages {
             if(!id.isEmpty()&&byId.containsKey(id)&&added.add(id))result.add(byId.get(id));
         }
 
-        // Remaining Bots follow the Bot list's section order (or roster order when unsectioned).
-        List<GrokCore.SectionGroup> groups=GrokCore.sectionGroups(prefs.optJSONArray("sections"),all,added);
-        if(groups==null){
-            ArrayList<JSONObject> rest=new ArrayList<>();
-            for(JSONObject b:all)if(!added.contains(b.optString("id","")))rest.add(b);
-            groups=rest.isEmpty()?Collections.emptyList():Collections.singletonList(new GrokCore.SectionGroup(null,"bots",rest));
+        // Remaining Bots sorted by lastActivityAt descending; those without it keep server order at the end.
+        ArrayList<JSONObject> rest=new ArrayList<>();
+        ArrayList<JSONObject> hiddenRest=new ArrayList<>();
+        for(JSONObject b:byActivity(all)){
+            String id=b.optString("id","");
+            if(added.contains(id))continue;
+            if(hidden.contains(id))hiddenRest.add(b);else rest.add(b);
         }
-        GrokCore.Shelf shelf=GrokCore.shelve(groups,hidden);
-        for(GrokCore.SectionGroup g:shelf.listed)for(JSONObject b:g.bots)if(added.add(b.optString("id","")))result.add(b);
-        if(result.isEmpty())for(JSONObject b:shelf.hidden)if(added.add(b.optString("id","")))result.add(b);
+        for(JSONObject b:rest)if(added.add(b.optString("id","")))result.add(b);
+        if(result.isEmpty())for(JSONObject b:hiddenRest)if(added.add(b.optString("id","")))result.add(b);
         return result;
+    }
+
+    /** Stable sort by {@code lastActivityAt} descending; Bots without it (> 0) keep their original order at the end. */
+    static List<JSONObject> byActivity(List<JSONObject> source){
+        ArrayList<JSONObject> out=new ArrayList<>(source);
+        out.sort((a,b)->{
+            long ta=activityAt(a),tb=activityAt(b);
+            if(ta>0&&tb>0)return Long.compare(tb,ta);
+            if(ta>0)return -1;
+            if(tb>0)return 1;
+            return 0;
+        });
+        return out;
+    }
+
+    private static long activityAt(JSONObject bot){
+        if(bot==null)return 0;
+        long v=bot.optLong("lastActivityAt",0);
+        return v>0?v:0;
+    }
+
+    /** Watch-hidden ids plus any Bot marked {@code hiddenFromSidebar} in the account. */
+    static Set<String> effectiveHidden(JSONArray bots,Set<String> localHidden){
+        HashSet<String> out=new HashSet<>();
+        if(localHidden!=null)out.addAll(localHidden);
+        if(bots!=null)for(int i=0;i<bots.length();i++){
+            JSONObject b=bots.optJSONObject(i);
+            if(b!=null&&b.optBoolean("hiddenFromSidebar")){String id=b.optString("id","");if(!id.isEmpty())out.add(id);}
+        }
+        return out;
     }
 
     /** Keeps the current page by Bot id across live updates; falls back to a clamped index if removed. */
@@ -175,6 +206,7 @@ final class BotPages {
         float offsetPx(){return offsetPx;}
         int generation(){return generation;}
         boolean tapAllowed(){return tapAllowed;}
+        boolean touchActive(){return touchActive;}
 
         /** Called on ACTION_DOWN. Touching down during a snap can take over dragging, never tap. */
         void onDown(float x,float y,String botId,boolean snapping,float currentOffsetPx){

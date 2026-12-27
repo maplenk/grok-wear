@@ -24,17 +24,34 @@ public final class BotPagesTest {
 
     // --- Page ordering & keeping page by Bot id ---
 
-    @Test public void ordersMainFirstThenPinsThenSectionsSkippingHidden()throws Exception{
-        JSONArray sections=new JSONArray()
-            .put(new JSONObject().put("id","s1").put("name","Work").put("agentIds",new JSONArray().put("e").put("c")))
-            .put(new JSONObject().put("id","s2").put("name","Home").put("agentIds",new JSONArray().put("f")));
+    @Test public void ordersMainFirstThenPinsThenNewestActivitySkippingHiddenAndSidebarHidden()throws Exception{
+        JSONArray list=new JSONArray()
+            .put(bot("a","Bot a").put("lastActivityAt",1000))
+            .put(bot("b","Bot b").put("lastActivityAt",500))
+            .put(bot("c","Bot c").put("lastActivityAt",9000))
+            .put(bot("d","Bot d").put("lastActivityAt",200))
+            .put(bot("e","Bot e").put("lastActivityAt",5000))
+            .put(bot("f","Bot f"))
+            .put(bot("g","Bot g").put("lastActivityAt",8000).put("hiddenFromSidebar",true))
+            .put(bot("h","Bot h"));
         JSONObject prefs=new JSONObject()
             .put("mainAgentId","d")
-            .put("pinnedAgentIds",new JSONArray().put("d").put("b").put("ghost"))
-            .put("sections",sections);
-        List<JSONObject> pages=BotPages.order(bots("a","b","c","d","e","f","g"),prefs,Set.of("c","g"));
-        // Main (d), pinned (b), Work section (e; c is hidden), Home section (f), Other Bots (a; g is hidden).
-        assertEquals("d,b,e,f,a",ids(pages));
+            .put("pinnedAgentIds",new JSONArray().put("d").put("b").put("ghost"));
+        List<JSONObject> pages=BotPages.order(list,prefs,Set.of("c"));
+        // Main (d), pinned (b), then newest activity first (e=5000, a=1000), then no-timestamp in server order (f, h).
+        // c (watch-hidden) and g (hiddenFromSidebar) are left out of pages.
+        assertEquals("d,b,e,a,f,h",ids(pages));
+    }
+
+    @Test public void effectiveHiddenCombinesLocalAndAccountHiddenFromSidebar()throws Exception{
+        JSONArray list=new JSONArray()
+            .put(bot("a","Bot a"))
+            .put(bot("b","Bot b").put("hiddenFromSidebar",true))
+            .put(bot("c","Bot c").put("hiddenFromSidebar",false));
+        Set<String> hidden=BotPages.effectiveHidden(list,Set.of("a"));
+        assertTrue(hidden.contains("a"));
+        assertTrue(hidden.contains("b"));
+        assertFalse(hidden.contains("c"));
     }
 
     @Test public void ordersWithoutSectionsOrMain()throws Exception{
