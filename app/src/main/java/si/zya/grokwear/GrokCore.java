@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 /** Watch-owned messaging state. No account discovery, retries of sends, or approvals. */
 final class GrokCore {
+    /** read() gives the caller its own copy, never an object another read shares. */
     interface Store {
         JSONObject read() throws Exception;
         void write(JSONObject value) throws Exception;
@@ -429,7 +430,10 @@ final class GrokCore {
         else if(session!=null&&session!=JSONObject.NULL)candidate.put("viewerMetadataInvalid",true);
         return candidate;
     }
-    /** Local-only view; candidates from older app versions are already a valid saved roster. */
+    /**
+     * Local-only view; candidates from older app versions are already a valid saved roster. The rows go to the caller
+     * as read: each read parses its own copy, and with every Bot's photo in them a second copy costs as much again.
+     */
     synchronized JSONObject cachedRoster(String account,String generation)throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         JSONObject accountRoot=rosterRoot(account,generation);
@@ -437,8 +441,8 @@ final class GrokCore {
         JSONArray bots=root.optJSONArray("candidates");JSONObject preferences=root.optJSONObject("bot_preferences");
         long fetched=bots==null?0:effectiveFetchedAt(accountRoot,root.optLong("roster_fetched_at_ms"));
         return new JSONObject().put("present",bots!=null)
-            .put("bots",bots==null?new JSONArray():SameJson.copy(bots))
-            .put("preferences",preferences==null?new JSONObject():copy(preferences))
+            .put("bots",bots==null?new JSONArray():bots)
+            .put("preferences",preferences==null?new JSONObject():preferences)
             .put("fetchedAtMs",fetched);
         }
     }

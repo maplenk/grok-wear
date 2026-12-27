@@ -57,9 +57,10 @@ public class RosterVaultDeviceTest {
         long t1=System.nanoTime();for(int i=0;i<rounds;i++)core.select("bot-"+(2+i));
         long t2=System.nanoTime();for(int i=0;i<rounds;i++)core.saveDraft("draft "+i,true);
         long t3=System.nanoTime();for(int i=0;i<rounds;i++)core.clearUnread("bot-"+(2+i));
-        long t4=System.nanoTime();
-        android.util.Log.i("GrokWearRosterVault",String.format(java.util.Locale.ROOT,"ms_each read=%.2f select=%.1f draft=%.1f badge=%.1f",
-            (t1-t0)/1e6/rounds,(t2-t1)/1e6/rounds,(t3-t2)/1e6/rounds,(t4-t3)/1e6/rounds));
+        long t4=System.nanoTime();for(int i=0;i<rounds;i++)core.cachedRoster("synthetic-account","synthetic-generation");
+        long t5=System.nanoTime();
+        android.util.Log.i("GrokWearRosterVault",String.format(java.util.Locale.ROOT,"ms_each read=%.2f select=%.1f draft=%.1f badge=%.1f roster=%.2f",
+            (t1-t0)/1e6/rounds,(t2-t1)/1e6/rounds,(t3-t2)/1e6/rounds,(t4-t3)/1e6/rounds,(t5-t4)/1e6/rounds));
         assertEquals("bot-21",core.view().getJSONObject("bot").getString("id"));
         assertFalse(core.view().getJSONObject("bot").getBoolean("hasUnread"));
     }
