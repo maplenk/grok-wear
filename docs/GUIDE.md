@@ -61,7 +61,7 @@
 
 ## Updates and troubleshooting
 
-- **New versions.** Once a day, the watch checks GitHub for a newer Grok Wear. When one is out, the Bot list and Settings say so, with a QR code to its download page. You can turn this off in Settings.
+- **New versions.** Once a day, the watch checks GitHub for a newer Grok Wear. When one is out, Settings on Home gets a blue dot, and the Bot list and Settings say so, with a QR code to its download page. You can turn this off in Settings.
 
 - **Out of usage.** When Grok says you've run out of usage, the chat and reply alerts say so, with when it resets, instead of waiting for a reply that won't come. A notice Grok gave while the watch was offline shows up once it reconnects.
 

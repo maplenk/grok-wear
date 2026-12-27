@@ -68,7 +68,7 @@ final class BotPagerView extends FrameLayout {
     private final PageSlot currentSlot,neighbourSlot;
     private final FrameLayout controls;
     private final StageButton chatButton,listButton,callButton,settingsButton;
-    private final View needsYouDot,browseScrim;
+    private final View needsYouDot,updateDot,browseScrim;
     private final TextView browseSection;
     private final Rect hitRect=new Rect();
 
@@ -205,6 +205,20 @@ final class BotPagerView extends FrameLayout {
         settingsButton.setContentDescription(context.getString(R.string.settings_title));
         settingsButton.setOnClickListener(v->onControlClick(settingsButton));
         settingsButton.place(controls,sideDp-botX,botY);
+
+        // The same dot in blue on Settings: a new Grok Wear is out, and its row is the first one there.
+        updateDot=new View(context);
+        GradientDrawable updateBg=new GradientDrawable();
+        updateBg.setShape(GradientDrawable.OVAL);
+        updateBg.setColor(UNREAD_BLUE);
+        updateBg.setStroke(Math.max(1,px(1.5f)),Look.BACKGROUND);
+        updateDot.setBackground(updateBg);
+        updateDot.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        updateDot.setVisibility(GONE);
+        LayoutParams updateP=new LayoutParams(dotPx,dotPx,Gravity.TOP|Gravity.START);
+        updateP.setMarginStart(px(sideDp-botX+btnR*.58f-dotDp/2f));
+        updateP.topMargin=px(botY-btnR*.58f-dotDp/2f);
+        controls.addView(updateDot,updateP);
     }
 
     private LayoutParams stageParams(){
@@ -221,6 +235,14 @@ final class BotPagerView extends FrameLayout {
     void greetAndResume(){currentSlot.face.greet();setHostVisible(true);}
     /** The settled page's BotAvatarView, for saving idle seconds on rebuild. */
     BotAvatarView currentFace(){return index>=0&&index<pages.size()?currentSlot.face:null;}
+
+    /** The version of a newer Grok Wear, or "" when this one is current. */
+    void setUpdate(String version){
+        boolean out=!version.isEmpty();
+        updateDot.setVisibility(out?VISIBLE:GONE);
+        String settings=getContext().getString(R.string.settings_title);
+        settingsButton.setContentDescription(out?getContext().getString(R.string.home_settings_update_description,settings,getContext().getString(R.string.settings_update_available,version)):settings);
+    }
 
     void setControlsEnabled(boolean enabled){
         if(controlsEnabled==enabled)return;

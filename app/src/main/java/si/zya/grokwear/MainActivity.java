@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     private String pinSavingId="",pinErrorId="",justPinnedId="",pinFadeId="";private boolean pinSavingTarget,pinGridExpanded;private int pinRequest,pinsFullAt=-1,homeScrollY;private long lastPinsReadElapsed;private JSONObject actionsBot,readerEntry;private int readerReturnY;
     // Home one-Bot pager & Bot list in-place updates.
     private BotPagerView homePager;private String homeBotId="",botActionsReturnScreen="bots",botDetailsReturnScreen="bots";
-    private final float[] homeFaceBounds=new float[3];private float[] pendingHomeFaceFrom;private boolean hasHomeFaceBounds,previewHomeList,listTouchDown,listReorderPending;private float previewDragFraction;
+    private final float[] homeFaceBounds=new float[3];private float[] pendingHomeFaceFrom;private String previewUpdate="";private boolean hasHomeFaceBounds,previewHomeList,listTouchDown,listReorderPending;private float previewDragFraction;
     private final java.util.Map<String,BotRowView> listRows=new java.util.HashMap<>();
     /** Visible face circle on Home ({centerX, centerY, diameter} px), so the call screen can start from it. */
     float[] homeFaceBounds(){return hasHomeFaceBounds?homeFaceBounds.clone():null;}
@@ -363,12 +363,12 @@ public class MainActivity extends Activity {
         if(screen.equals("ready")){openBotPicker();}else if(!screen.equals("bots")&&!screen.equals("welcome")){goHome();}else finish();
     }
     public void setPreviewScreen(String value){if(!preview||!BuildConfig.DEBUG)return;
-        previewEpoch++;simulated=false;previewSaving=false;previewSync="";previewWorking=false;previewHasUnread=false;previewDragFraction=0f;previewHomeList=false;caption="";speaker="";safeError="";callView=null;
+        previewEpoch++;simulated=false;previewSaving=false;previewSync="";previewWorking=false;previewHasUnread=false;previewDragFraction=0f;previewHomeList=false;previewUpdate="";caption="";speaker="";safeError="";callView=null;
         previewAmbient=value!=null&&value.startsWith("ambient");screen=value==null?"welcome":CallPreview.apply(value,captionLog);boolean pickingOutput=screen.equals("audio_route");if(pickingOutput)screen="listening";if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon"))settingsReturnScreen="bots";previewElapsedMs=42000;if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}boolean previewNoWords=screen.equals("ended_no_words");if(previewNoWords)screen="ended";if(screen.equals("ended_later")){previewSync="uncertain";screen="ended";}if(screen.equals("ended_not_saved")){previewSync="rejected";screen="ended";}if(screen.equals("ended"))endedAtElapsed=android.os.SystemClock.elapsedRealtime();previewCalled=(screen.equals("ended")&&!previewNoWords)||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
         if(screen.equals("speaking")&&captionLog.lines().isEmpty()){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")&&captionLog.lines().isEmpty()){speaker="You";caption="What is next on my calendar?";}
         if(screen.startsWith("voice_settings")){voiceSettings().preview(screen);screen="voice_settings";voiceReturnScreen="ready";}
-        if(java.util.Set.of("bots","home_primary","home_main","home_page","home_drag","home_long_name","home_empty","home_needs_you").contains(screen))previewHome(screen);
+        if(java.util.Set.of("bots","home_primary","home_main","home_page","home_drag","home_long_name","home_empty","home_needs_you","home_update").contains(screen))previewHome(screen);
         if(screen.equals("bot_list")||PIN_PREVIEW_SCREENS.contains(screen))previewPins(screen);
         if(screen.equals("compose_review")){draftMessage=previewMedia?previewDraft("Travel Bot"):"Use three sentences to introduce yourself";botName=previewMedia?"Travel Bot":"Wear test";}
         if(screen.equals("reader")){try{readerEntry=new JSONObject().put("role","assistant").put("atMs",System.currentTimeMillis()).put("text","**Alert:** Taipei to Tokyo one-way. The cheapest this month is **Oct 10 (Sat) NT$3,430**, NT$210 below last time (about **5.8%**), and your lowest on record.\n\nThe cheapest day moved to **Oct 10**; only 2 seats left at this fare. Your Oct 27 pick is now NT$3,980.");botName="Travel Bot";}catch(Exception ignored){}}
@@ -763,6 +763,7 @@ public class MainActivity extends Activity {
                 openSettings();
             }
         });
+        pager.setUpdate(updateOut());
         pager.setPages(homePages(),bots,botPreferences,uiSet(HIDDEN_BOTS),homeBotId);
         if(preview&&previewDragFraction!=0f)pager.setPreviewDrag(previewDragFraction);
         root.addView(pager,new FrameLayout.LayoutParams(-1,-1));
@@ -827,6 +828,7 @@ public class MainActivity extends Activity {
     private java.util.Set<String> uiSet(String key){try{return new java.util.HashSet<>(getSharedPreferences("grokwear_ui",MODE_PRIVATE).getStringSet(key,java.util.Collections.emptySet()));}catch(RuntimeException unavailable){return new java.util.HashSet<>();}}
     private void toggleUiSet(String key,String value){java.util.Set<String> set=uiSet(key);if(!set.remove(value))set.add(value);
         try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putStringSet(key,set).apply();}catch(RuntimeException ignored){}}
+    private String updateOut(){return preview?previewUpdate:UpdateCheck.available(this);}
     private void openUpdate(String from){updateReturnScreen=from;screen="update";render();}
     /** A newer Grok Wear: a code for the phone to open its release page, where the download and notes are. */
     private void update(){
@@ -1019,6 +1021,7 @@ public class MainActivity extends Activity {
                 bots=new JSONArray();botPreferences=new JSONObject();botsCached=true;botsLoading=false;botListError="";homeBotId="";screen="bots";return;
             }
             previewPins("home_pinned");
+            if(value.equals("home_update"))previewUpdate="99.0.0";
             botsCached=true;botsLoading=false;botListError="";
             if(value.equals("home_long_name")){
                 JSONObject longBot=new JSONObject().put("id","preview-long-name").put("name","Quarterly Financial Operations Assistant").put("avatarShape","hex").put("avatarColor","cyan").put("isRunning",true);
@@ -1549,6 +1552,7 @@ public class MainActivity extends Activity {
         java.util.List<JSONObject> pages=homePages();
         if(pages.isEmpty()){render();return;}
         homePager.setControlsEnabled(!historyStaging()&&!botSelectionPending);
+        homePager.setUpdate(updateOut());
         homePager.setPages(pages,bots,botPreferences,uiSet(HIDDEN_BOTS),homeBotId);
     }
     /** A new entry in the open chat: refresh it once the current read (if any) finishes. */
@@ -2306,6 +2310,8 @@ public class MainActivity extends Activity {
     private void settings(){wideList();
         BotAvatarView face=newAvatar(botName,selectedMetadata);face.state("ready",accent(),0);face.running(false);
         SettingsRows.botHeader(this,body,face,botName);
+        String update=updateOut();
+        if(!update.isEmpty())SettingsRows.actionRow(this,body,getString(R.string.settings_update_get,update),R.drawable.ic_m_refresh,Look.primary,()->{navigation++;openUpdate("settings");});
         botVoiceSettings();
         listHeader(getString(R.string.settings_title));
         boolean listHome=homeShowsList();
@@ -2319,9 +2325,8 @@ public class MainActivity extends Activity {
         switchRow(getString(R.string.settings_silent_replies),getString(silent?R.string.settings_silent_replies_on:match&&soundOff?R.string.settings_silent_replies_vibrate:R.string.settings_silent_replies_off),silent,R.drawable.ic_m_volume_off,()->{NativeAudio.setSilentReplies(this,!silent);render();});
         switchRow(getString(R.string.settings_match_sound),getString(match?R.string.settings_match_sound_on:R.string.settings_match_sound_off),match,R.drawable.ic_m_vibration,()->{NativeAudio.setMatchWatchSound(this,!match);render();});
         choiceRow(getString(R.string.settings_microphone),getString(micName(MicSource.get(this))),R.drawable.ic_m_mic,null,()->{screen="microphone";render();});
-        boolean checking=UpdateCheck.enabled(this);String update=preview?"":UpdateCheck.available(this);
+        boolean checking=UpdateCheck.enabled(this);
         switchRow(getString(R.string.settings_update_check),!checking?getString(R.string.settings_update_check_off):update.isEmpty()?getString(R.string.settings_update_check_on):getString(R.string.settings_update_available,update),checking,R.drawable.ic_m_refresh,()->{UpdateCheck.setEnabled(this,!checking);if(!checking)UpdateCheck.maybeCheck(this,()->{if(visible&&screen.equals("settings"))render();});render();});
-        if(!update.isEmpty())SettingsRows.actionRow(this,body,getString(R.string.settings_update_get,update),R.drawable.ic_m_refresh,Look.primary,()->{navigation++;openUpdate("settings");});
         boolean captions=captionsSetting();
         switchRow(getString(R.string.settings_captions),getString(captions?R.string.settings_captions_on:R.string.settings_captions_off),captions,R.drawable.ic_m_face,()->{setCaptions(!captions);render();});
         boolean button=buttonOn();String target=assistTarget(preview?null:primaryBot());
