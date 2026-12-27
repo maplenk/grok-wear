@@ -633,7 +633,8 @@ public class MainActivity extends Activity {
     /** A Material action with its icon at the start, in the accent colour, and the label beside it. */
     private Button action(String value,int icon,Runnable action){
         Button b=button(value,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(4);body.addView(b,p);
-        Integer resolved=icon!=0?icon:actionIcon(value);if(resolved!=null)iconize(b,resolved,Look.primary);return b;
+        // valueOf: with a plain int here, Java unboxes the other side too and a label without an icon crashes.
+        Integer resolved=icon!=0?Integer.valueOf(icon):actionIcon(value);if(resolved!=null)iconize(b,resolved,Look.primary);return b;
     }
     /**
      * The app's own actions get Material icons by name, so every list of buttons reads the same way. A label is

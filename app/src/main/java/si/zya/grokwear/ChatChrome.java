@@ -20,9 +20,9 @@ import android.widget.TextView;
 final class ChatChrome {
     private ChatChrome(){}
     /** Bottom padding reserved on the chat ScrollView so the last message clears the dock and scrim. */
-    static final int BOTTOM_ROOM_DP=88;
+    static final int BOTTOM_ROOM_DP=94;
     /** Height of the transparent-to-black bottom scrim behind the paired dock. */
-    static final int SCRIM_HEIGHT_DP=78;
+    static final int SCRIM_HEIGHT_DP=94;
     /** Horizontal half-spacing between the paired dock button centres (48 dp squares fit on 192/227/240 dp). */
     static final float DOCK_OFFSET_DP=29f;
     /** Bottom inset of the paired dock on round screens (dp). */
@@ -159,7 +159,9 @@ final class ChatChrome {
     ){
         float d=context.getResources().getDisplayMetrics().density;
         View scrim=new View(context);
-        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xd9000000,0xff000000}));
+        // Black from the buttons' upper edge down, so no words show around or through them.
+        GradientDrawable fade=new GradientDrawable();fade.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        fade.setColors(new int[]{0x00000000,0xf0000000,0xff000000,0xff000000},new float[]{0f,.32f,.5f,1f});scrim.setBackground(fade);
         scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(scrim,new FrameLayout.LayoutParams(-1,Math.round(SCRIM_HEIGHT_DP*d),Gravity.BOTTOM));
 
@@ -170,6 +172,7 @@ final class ChatChrome {
         float cxEnd=side/2f+DOCK_OFFSET_DP;
 
         StageButton message=new StageButton(context,visual,RoundStage.TOUCH)
+            .fill(PagesLook.botBubbleFill())
             .icon(R.drawable.ic_m_edit,20)
             .action(context.getString(R.string.message_description,botName),onMessage);
         message.setEnabled(canMessage);
