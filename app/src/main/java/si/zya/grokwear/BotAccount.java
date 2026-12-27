@@ -727,7 +727,7 @@ final class BotAccount {
     /** Debug builds: every gateway request fails as if the gateway were unreachable (404), to check the fallbacks. */
     static volatile boolean debugGatewayDown;
     /** Gateway row fields a server row lacks: the photo the watch already shrank, the role line, a teammate's session. */
-    private static final String[] GATEWAY_EXTRAS={"avatarDataUrl","title","viewerSessionId","hasUnread","unreadCount","isRunning","isRunningTurn","isComposingMessage","lastMessagePreview","lastActivityAt","lastViewedAt","awaitingUserResponse"};
+    private static final String[] GATEWAY_EXTRAS={"avatarDataUrl","title","viewerSessionId","hasUnread","unreadCount","isRunning","isRunningTurn","isComposingMessage","lastMessagePreview","lastActivityAt","lastViewedAt","awaitingUserResponse","notifyOnUpdatesEnabled","notifyOnlyMe"};
 
     /**
      * GrokCore's requests. Bots run on Grok's server are listed, read and messaged there, like the official app;
@@ -868,8 +868,16 @@ final class BotAccount {
         JSONObject base=index.byId.get(botId);if(base==null)return null;
         JSONObject row=SameJson.copy(base);
         if(changed!=null){JSONObject fresh=GrokCore.rosterRow(changed,0);
-            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage","hiddenFromSidebar"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
+            if(fresh!=null)for(String key:new String[]{"name","title","avatarShape","avatarColor","voiceId","voiceSpeed","voiceLanguage","hiddenFromSidebar","notifyOnUpdatesEnabled","notifyOnlyMe"}){if(fresh.has(key))row.put(key,fresh.get(key));}}
         return SERVER_STATES.over(row,System.currentTimeMillis());
+    }
+    /** Saved photo-free row for one Bot with live server state over it, or null when not listed yet. */
+    JSONObject savedBot(String botId) throws Exception {
+        if(botId==null||botId.isEmpty())return null;
+        GrokCore.RosterIndex index=rosterIndex();
+        if(index==null||!index.present)return null;
+        JSONObject base=index.byId.get(botId);
+        return base==null?null:SERVER_STATES.over(base,System.currentTimeMillis());
     }
     /**
      * The saved rows for these Bots with the live stream's state over them, for one agentState frame; Bots not listed
@@ -894,7 +902,7 @@ final class BotAccount {
         JSONArray activity=new JSONArray();
         for(JSONObject row:index.byId.values()){
             JSONObject kept=new JSONObject().put("id",row.optString("id"));
-            for(String key:new String[]{"isRunning","isRunningTurn","isComposingMessage"})if(row.has(key))kept.put(key,row.opt(key));
+            for(String key:new String[]{"isRunning","isRunningTurn","isComposingMessage","notifyOnUpdatesEnabled","notifyOnlyMe","viewerIsOwner"})if(row.has(key))kept.put(key,row.opt(key));
             activity.put(kept);
         }
         return activity;

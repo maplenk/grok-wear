@@ -136,6 +136,7 @@ public final class ReplyAlertService extends Service {
         if(destroyed)return; // A read that finished after the service ended.
         JSONObject alert;try{alert=check.run();}catch(Exception ignored){return;}
         if(alert!=null){alert(alert);if(finishIfDone())return;waiting();}
+        else if(finishIfDone())return;
         scheduleExpiry(SystemClock.elapsedRealtime());
     }
 
@@ -147,6 +148,11 @@ public final class ReplyAlertService extends Service {
     private void catchUp(boolean afterGap){
         final String expected=identity;final java.util.Map<String,String> pending=waits.messages();
         worker.execute(()->{BotAccount account=new BotAccount(ReplyAlertService.this);
+            // Seed notification preferences (muted / notifyOnlyMe) from the saved roster + live server state before any catch-up alert fires.
+            for(String botId:pending.keySet()){
+                try{JSONObject row=account.savedBot(botId);
+                    if(row!=null)main.post(()->{if(expected.equals(identity)){waits.prefs(botId,row);if("mute".equals(BotEvents.notifyMode(row))){waits.forget(botId);finishIfDone();}}});}
+                catch(Exception unavailable){}}
             for(java.util.Map.Entry<String,String> wait:pending.entrySet()){
                 try{JSONObject reply=account.replyAfter(wait.getValue());
                     if(reply!=null)main.post(()->{if(expected.equals(identity))handle(()->waits.found(wait.getKey(),wait.getValue(),reply));});}

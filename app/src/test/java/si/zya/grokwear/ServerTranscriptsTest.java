@@ -244,4 +244,25 @@ public class ServerTranscriptsTest {
         states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("hiddenFromSidebar","true"))));
         assertFalse(states.over(new JSONObject().put("id","A"),now).getBoolean("hiddenFromSidebar"));
     }
+    @Test public void notifyPrefsFollowProto3ClientStateAndUpdatedAtMs()throws Exception {
+        ServerTranscripts.States states=new ServerTranscripts.States();long now=1_800_000_000_000L;
+        JSONObject base=new JSONObject().put("id","A");
+        // updatedAtMs <= 0 (never saved client state): omitted bools do NOT mute.
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("unreadCount",1))));
+        JSONObject unsaved=states.over(base,now);
+        assertFalse(unsaved.has("notifyOnUpdatesEnabled"));assertEquals("all",BotEvents.notifyMode(unsaved));
+        // updatedAtMs > 0 with omitted notifyOnUpdatesEnabled (proto3 false) means muted.
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("updatedAtMs",String.valueOf(now)))));
+        JSONObject muted=states.over(base,now);
+        assertFalse(muted.getBoolean("notifyOnUpdatesEnabled"));assertFalse(muted.getBoolean("notifyOnlyMe"));
+        assertEquals("mute",BotEvents.notifyMode(muted));
+        // Explicit true + notifyOnlyMe true.
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("updatedAtMs",String.valueOf(now)).put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true))));
+        JSONObject onlyMe=states.over(base,now);
+        assertTrue(onlyMe.getBoolean("notifyOnUpdatesEnabled"));assertTrue(onlyMe.getBoolean("notifyOnlyMe"));
+        assertEquals("only_me",BotEvents.notifyMode(onlyMe));
+        // Malformed notifyOnUpdatesEnabled is ignored instead of falsely muting.
+        states.apply(new JSONObject().put("client",new JSONArray().put(new JSONObject().put("agentId","A").put("updatedAtMs",String.valueOf(now)).put("notifyOnUpdatesEnabled","nope"))));
+        assertFalse(states.over(base,now).has("notifyOnUpdatesEnabled"));
+    }
 }
