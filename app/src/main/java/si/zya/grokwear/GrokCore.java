@@ -59,11 +59,14 @@ final class GrokCore {
      * saved under (BINDING).
      */
     final Store roster;
+    /** Optional photo-free encrypted summary ({present, bots:[{id,name}], preferences}) for Tile & Complication cold reads. */
+    final Store summary;
     final Transport transport;
     final ConfigProvider configs;
-    GrokCore(Store store, Store roster, Transport transport) { this(store, roster, transport, root -> root.getJSONObject("config")); }
-    GrokCore(Store store, Store roster, Transport transport, ConfigProvider configs) {
-        this.store = store; this.roster = roster; this.transport = transport; this.configs = configs;
+    GrokCore(Store store, Store roster, Transport transport) { this(store, roster, null, transport, root -> root.getJSONObject("config")); }
+    GrokCore(Store store, Store roster, Transport transport, ConfigProvider configs) { this(store, roster, null, transport, configs); }
+    GrokCore(Store store, Store roster, Store summary, Transport transport, ConfigProvider configs) {
+        this.store = store; this.roster = roster; this.summary = summary; this.transport = transport; this.configs = configs;
     }
     /** What the Bot list keeps; versions before the split kept these in the account state. */
     private static final String[] ROSTER_KEYS={"candidates","roster_fetched_at_ms","bot_preferences","preferences_fetched_at_ms"};
@@ -83,7 +86,43 @@ final class GrokCore {
         for(String key:BINDING)if(!root.optString(key).equals(saved.optString(key)))return bound(new JSONObject(),root);
         return saved;
     }
-    private void saveRoster(JSONObject root,JSONObject saved) throws Exception {roster.write(bound(saved,root));}
+    private void saveRoster(JSONObject root,JSONObject saved) throws Exception {roster.write(bound(saved,root));syncSummary(root,saved);}
+    /** Updates the tiny photo-free summary vault (Tile & Complication) only when Bot ids/names or preferences changed. */
+    private void syncSummary(JSONObject root,JSONObject saved) throws Exception {
+        if(summary==null)return;
+        JSONArray candidates=saved.optJSONArray("candidates");
+        JSONArray compact=new JSONArray();
+        if(candidates!=null)for(int i=0;i<candidates.length();i++){
+            JSONObject b=candidates.optJSONObject(i);if(b==null)continue;
+            compact.put(new JSONObject().put("id",b.optString("id")).put("name",b.optString("name")));
+        }
+        JSONObject prefs=saved.optJSONObject("bot_preferences");
+        JSONObject compactPrefs=new JSONObject();
+        if(prefs!=null){
+            if(prefs.has("mainAgentId"))compactPrefs.put("mainAgentId",prefs.optString("mainAgentId"));
+            if(prefs.optJSONArray("pinnedAgentIds")!=null)compactPrefs.put("pinnedAgentIds",SameJson.copy(prefs.getJSONArray("pinnedAgentIds")));
+        }
+        JSONObject next=bound(new JSONObject().put("present",candidates!=null).put("bots",compact).put("preferences",compactPrefs),root);
+        try{if(SameJson.same(summary.read(),next))return;}catch(Exception unreadable){}
+        summary.write(next);
+    }
+    /** Lightweight photo-free roster summary for Tile/Complication cold reads; falls back to cachedRoster before first sync. */
+    synchronized JSONObject rosterSummary(String account,String generation) throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
+            JSONObject root=rosterRoot(account,generation);
+            if(summary!=null){
+                try{
+                    JSONObject saved=summary.read();
+                    boolean matches=saved.has("present");
+                    if(matches)for(String key:BINDING)if(!root.optString(key).equals(saved.optString(key))){matches=false;break;}
+                    if(matches)return new JSONObject().put("present",saved.optBoolean("present"))
+                        .put("bots",saved.optJSONArray("bots")==null?new JSONArray():SameJson.copy(saved.getJSONArray("bots")))
+                        .put("preferences",saved.optJSONObject("preferences")==null?new JSONObject():copy(saved.getJSONObject("preferences")));
+                }catch(Exception fallback){}
+            }
+            return cachedRoster(account,generation);
+        }
+    }
     private static JSONObject bound(JSONObject saved,JSONObject root) throws Exception {
         for(String key:BINDING){if(root.has(key))saved.put(key,root.getString(key));else saved.remove(key);}
         return saved;
@@ -247,9 +286,9 @@ final class GrokCore {
         root = new JSONObject().put("config", validateConfig(config)).put("profile", UUID.randomUUID().toString())
                 .put("jobs", new JSONArray()).put("voice", false);
         if (draft != null) root.put("draft", draft);
-        store.write(root);roster.write(new JSONObject());
+        store.write(root);roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());
     }
-    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){JSONObject old=store.read();ROSTER_FETCHED_AT.remove(bindingKey(old));store.write(new JSONObject());roster.write(new JSONObject());} }
+    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){JSONObject old=store.read();ROSTER_FETCHED_AT.remove(bindingKey(old));store.write(new JSONObject());roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());} }
     synchronized void linkBrowser(JSONObject config, String account, String generation) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         if (account == null || account.isEmpty() || generation == null || generation.isEmpty())
@@ -264,7 +303,7 @@ final class GrokCore {
         root = new JSONObject().put("config", validateConfig(config)).put("profile", UUID.randomUUID().toString())
                 .put("jobs", new JSONArray()).put("voice", false).put("auth_account", account).put("auth_generation", generation);
         if (draft != null) root.put("draft", draft);
-        store.write(root);roster.write(new JSONObject());
+        store.write(root);roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());
         }
     }
     synchronized JSONObject draft() throws Exception {

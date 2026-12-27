@@ -74,11 +74,10 @@ public final class GrokTileService extends TileService {
         return CallbackToFutureAdapter.getFuture(done->{READ.execute(()->{
             JSONObject picked;
             // Signed out (or the saved sign-in can't be read): the tile just opens the app.
-            try{picked=pick(new BotAccount(getApplicationContext()).cachedRoster());}
+            try{picked=pick(new BotAccount(getApplicationContext()).rosterSummary());}
             catch(Exception unread){try{picked=pick(null);}catch(Exception never){done.setException(never);return;}}
             try{done.set(new TileBuilders.Tile.Builder().setResourcesVersion(RESOURCES)
-                // The app pushes changes; this is only a backstop for a redraw it missed.
-                .setFreshnessIntervalMillis(30*60_000L)
+                // The app pushes every roster, pin, and sign-in change via refresh(); no periodic wakeup needed.
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(this,device,picked))).build());}
             catch(Exception failed){done.setException(failed);}
         });return "grok-tile";});

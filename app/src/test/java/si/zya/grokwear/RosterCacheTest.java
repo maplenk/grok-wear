@@ -242,4 +242,30 @@ public class RosterCacheTest {
         assertEquals("unchanged selected Bot must not rewrite account vault",0,writes[0]);
         assertEquals("unchanged roster and preferences must not rewrite roster vault",0,writes[1]);
     }
+    @Test public void rosterSummaryServesTileAndComplicationWithoutReadingFullPhotoRoster()throws Exception {
+        GrokCoreTest.Memory mem=new GrokCoreTest.Memory();
+        GrokCoreTest.Memory summaryMem=new GrokCoreTest.Memory();
+        int[] rosterReads={0};
+        GrokCore.Store countedRoster=new GrokCore.Store(){
+            public JSONObject read()throws Exception{rosterReads[0]++;return mem.roster.read();}
+            public void write(JSONObject v)throws Exception{mem.roster.write(v);}
+        };
+        GrokCore core=new GrokCore(mem,countedRoster,summaryMem,(cfg,m,b)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","first").put("name","First Bot").put("avatarDataUrl","data:image/webp;base64,AAAA"))
+            .put(new JSONObject().put("id","second").put("name","Second Bot").put("avatarDataUrl","data:image/webp;base64,BBBB"))),
+            root->root.getJSONObject("config"));
+        core.linkBrowser(GrokCoreTest.config(),ACCOUNT,GENERATION);
+        core.bots();core.saveBotPreferences(preferences(),ACCOUNT,GENERATION);
+        assertFalse("summary omits photos",summaryMem.data.toString().contains("avatarDataUrl"));
+        rosterReads[0]=0;
+        JSONObject sum=core.rosterSummary(ACCOUNT,GENERATION);
+        assertEquals("summary read must not touch photo-laden roster vault",0,rosterReads[0]);
+        assertTrue(SameJson.same(GrokTileService.pick(core.cachedRoster(ACCOUNT,GENERATION)),GrokTileService.pick(sum)));
+        assertEquals("first",ComplicationChoice.target(ComplicationChoice.MAIN,"",sum).getString("id"));
+        // Pre-upgrade missing summary falls back to cachedRoster cleanly.
+        summaryMem.data=new JSONObject();
+        assertEquals(2,core.rosterSummary(ACCOUNT,GENERATION).getJSONArray("bots").length());
+        // Unlink clears summary vault too.
+        core.unlink();assertEquals(0,summaryMem.data.length());
+    }
 }

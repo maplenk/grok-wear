@@ -33,7 +33,8 @@ final class BotAccount {
         app=context.getApplicationContext();
         auth=new GrokAuthClient(context);
         // The Bot list, with its photos, has its own vault (GrokCore.roster): account state stays a few KB.
-        core=new GrokCore(new GrokVault(context),new GrokVault(context,".roster-v1"),this::coreRequest,new GrokCore.ConfigProvider(){
+        // A tiny photo-free encrypted summary (.summary-v1) serves Tile and Complication cold reads without decrypting photos.
+        core=new GrokCore(new GrokVault(context),new GrokVault(context,".roster-v1"),new GrokVault(context,".summary-v1"),this::coreRequest,new GrokCore.ConfigProvider(){
             public JSONObject current(JSONObject root)throws Exception{
                 JSONObject before=auth.state();verify(root,before);JSONObject config=auth.currentConfig();JSONObject after=auth.state();
                 // Grok dropped a stale team during this sign-in: the account binding changed, so relink cleanly
@@ -209,6 +210,13 @@ final class BotAccount {
         synchronized(core){synchronized(GrokAuthCore.LOCK){
             JSONObject state=auth.state();verify(core.store.read(),state);
             return core.cachedRoster(state.getString("account_key"),state.getString("auth_generation"));
+        }}
+    }
+    /** Photo-free encrypted summary ({present, bots:[{id,name}], preferences}) for Tile & Complication cold reads. */
+    JSONObject rosterSummary() throws Exception {
+        synchronized(core){synchronized(GrokAuthCore.LOCK){
+            JSONObject state=auth.state();verify(core.store.read(),state);
+            return core.rosterSummary(state.getString("account_key"),state.getString("auth_generation"));
         }}
     }
     JSONObject chooseBot(String id) throws Exception {bound();core.select(id);return selectedBot();}
