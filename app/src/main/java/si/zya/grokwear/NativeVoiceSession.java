@@ -108,11 +108,46 @@ public final class NativeVoiceSession {
     private boolean endingAnnounced;
     private JSONObject plan;
     private JSONObject preparedPlan,preparedCredential;
+    private boolean planDeferred,socketOpenWaitingPlan;
     interface StartupGuard {void check()throws Exception;}
     private StartupGuard startupGuard=()->{};
     void preparedStartup(JSONObject plan,JSONObject credential,StartupGuard guard)throws Exception {
         if(started.get())throw new IllegalStateException("Startup must precede start");
-        preparedPlan=new JSONObject(plan.toString());preparedCredential=new JSONObject(credential.toString());startupGuard=guard;
+        preparedPlan=new JSONObject(plan.toString());preparedCredential=new JSONObject(credential.toString());startupGuard=guard;planDeferred=false;
+    }
+    /** Opens the WebSocket immediately with the minted credential while VoiceCallHarnessSession finishes in parallel. */
+    void preparedCredential(JSONObject credential,StartupGuard guard)throws Exception {
+        if(started.get())throw new IllegalStateException("Startup must precede start");
+        preparedCredential=new JSONObject(credential.toString());startupGuard=guard;planDeferred=true;
+    }
+    /** Delivers the harness plan after preparedCredential() started dialing; sends session.update if the socket is already open. */
+    void providePlan(JSONObject rawPlan)throws Exception {
+        if(terminal.get())return;
+        if(!started.get()||!planDeferred)throw new IllegalStateException("Deferred plan requires preparedCredential");
+        if(rawPlan==null)throw new IllegalArgumentException("Missing plan");
+        JSONObject copy=new JSONObject(rawPlan.toString());
+        execute(()->{
+            if(plan!=null)return;
+            startupGuard.check();
+            plan=filterPlan(copy);
+            if(socketOpenWaitingPlan){socketOpenWaitingPlan=false;sendSessionUpdate();}
+        });
+    }
+    private JSONObject filterPlan(JSONObject raw)throws Exception {
+        JSONArray tools=raw.optJSONArray("tools");
+        JSONArray filtered=new JSONArray();StringBuilder dropped=new StringBuilder();
+        if(tools!=null)for(int i=0;i<tools.length();i++) {
+            JSONObject tool=tools.optJSONObject(i);
+            if(tool==null)continue;
+            String name=tool.optString("name","");
+            if(CALL_TOOLS.contains(name)){filtered.put(new JSONObject(tool.toString()));offered.add(name);}
+            else if(TOOL_NAME_PATTERN.matcher(name).matches())dropped.append(dropped.length()>0?" ":"").append(name);
+        }
+        // Server tools the watch can't serve, by name only: shows when Grok starts offering new ones.
+        if(dropped.length()>0)android.util.Log.i("GrokWearVoice","call_tools dropped="+dropped);
+        raw.put("tools",filtered);
+        if(raw.optString("instructions","").isEmpty())throw new IllegalArgumentException();
+        return raw;
     }
     private JSONArray historicalTurns=new JSONArray();
     private boolean historyAvailable=true,historySeeded;
@@ -373,26 +408,15 @@ public final class NativeVoiceSession {
             try {
                 if(terminal.get())return;
                 startupGuard.check();
-                plan=preparedPlan!=null?preparedPlan:backend.request("VoiceCallHarnessSession",sessionRequest(botId,botName));
-                preparedPlan=null;
-                if(terminal.get())return;
-                JSONArray tools=plan.optJSONArray("tools");
-                JSONArray filtered=new JSONArray();StringBuilder dropped=new StringBuilder();
-                if(tools!=null)for(int i=0;i<tools.length();i++) {
-                    JSONObject tool=tools.optJSONObject(i);
-                    if(tool==null)continue;
-                    String name=tool.optString("name","");
-                    if(CALL_TOOLS.contains(name)){filtered.put(new JSONObject(tool.toString()));offered.add(name);}
-                    else if(TOOL_NAME_PATTERN.matcher(name).matches())dropped.append(dropped.length()>0?" ":"").append(name);
+                if(!planDeferred){
+                    JSONObject rawPlan=preparedPlan!=null?preparedPlan:backend.request("VoiceCallHarnessSession",sessionRequest(botId,botName));
+                    preparedPlan=null;
+                    if(terminal.get())return;
+                    plan=filterPlan(rawPlan);
                 }
-                // Server tools the watch can't serve, by name only: shows when Grok starts offering new ones.
-                if(dropped.length()>0)android.util.Log.i("GrokWearVoice","call_tools dropped="+dropped);
-                plan.put("tools",filtered);
-                if(plan.optString("instructions","").isEmpty())throw new IllegalArgumentException();
                 if(terminal.get())return;
                 JSONObject credential=preparedCredential!=null?preparedCredential:backend.request("MintSandVoiceCallSecret",new JSONObject());
                 preparedCredential=null;
-                if(terminal.get())return;
                 if(terminal.get())return;
                 startupGuard.check();
                 dial(credential,null);
@@ -560,6 +584,11 @@ public final class NativeVoiceSession {
         return "session_output type="+type+" rate="+(format==null?-1:format.optInt("rate",-1));
     }
     private void opened()throws Exception {
+        if(terminal.get())return;
+        if(plan==null){socketOpenWaitingPlan=true;return;}
+        sendSessionUpdate();
+    }
+    private void sendSessionUpdate()throws Exception {
         if(terminal.get())return;
         JSONObject format=new JSONObject().put("type","audio/pcm").put("rate",24000);
         JSONObject transcription=new JSONObject().put("model","grok-transcribe");if(!voiceLanguage.isEmpty())transcription.put("language_hint",voiceLanguage);

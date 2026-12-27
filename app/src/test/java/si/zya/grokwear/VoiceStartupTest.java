@@ -83,4 +83,22 @@ public final class VoiceStartupTest {
             assertEquals(1,release.getCount());release.countDown();assertTrue(exited.await(5,TimeUnit.SECONDS));
         }finally{release.countDown();startup.close();caller.shutdownNow();}
     }
+    @Test public void credentialCallbackFiresWhileHarnessIsStillBlocked()throws Exception {
+        VoiceStartup startup=new VoiceStartup();
+        CountDownLatch harnessEntered=new CountDownLatch(1),releaseHarness=new CountDownLatch(1),dialed=new CountDownLatch(1),planDelivered=new CountDownLatch(1);
+        ExecutorService caller=Executors.newSingleThreadExecutor();
+        try {
+            Future<VoiceStartup.Result> result=caller.submit(()->startup.prepare(
+                ()->new HistoryCoordinator.Context(new JSONObject().put("accountKey","account").put("authGeneration","generation").put("agentId","bot"),new JSONArray()),
+                ()->{harnessEntered.countDown();releaseHarness.await();return new JSONObject().put("instructions","late-plan");},
+                ()->{harnessEntered.await();return new JSONObject().put("clientSecret","fast-secret");},
+                (credential,planOrNull)->{assertNull(planOrNull);assertEquals("fast-secret",credential.getString("clientSecret"));dialed.countDown();},
+                plan->{assertEquals("late-plan",plan.getString("instructions"));planDelivered.countDown();}));
+            assertTrue("WebSocket dial must start while harness is still running",dialed.await(3,TimeUnit.SECONDS));
+            assertEquals(1,planDelivered.getCount());
+            releaseHarness.countDown();
+            assertTrue(planDelivered.await(3,TimeUnit.SECONDS));
+            assertEquals("late-plan",result.get(3,TimeUnit.SECONDS).plan.getString("instructions"));
+        }finally{releaseHarness.countDown();startup.close();caller.shutdownNow();}
+    }
 }

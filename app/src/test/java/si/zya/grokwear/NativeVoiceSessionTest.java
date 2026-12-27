@@ -819,4 +819,36 @@ public final class NativeVoiceSessionTest {
             assertEquals(1,f.audioCount.get());assertArrayEquals(pcm,f.heard);
         }
     }
+
+    @Test public void preparedCredentialDialsBeforePlanArrivesAndSendsSettingsOncePlanLands()throws Exception{
+        BlockingQueue<JSONObject> sent=new LinkedBlockingQueue<>();
+        CountDownLatch dialed=new CountDownLatch(1),ready=new CountDownLatch(1);
+        AtomicReference<NativeVoiceSession.WireEvents> events=new AtomicReference<>();
+        NativeVoiceSession call=new NativeVoiceSession((method,body)->{throw new AssertionError("No backend call expected");},
+            new JSONObject().put("id","bot").put("name","Bot"),(url,secret,listener)->{
+                events.set(listener);dialed.countDown();listener.opened();
+                return new NativeVoiceSession.Wire(){
+                    public boolean send(String text){try{sent.add(new JSONObject(text));return true;}catch(Exception e){throw new AssertionError(e);}}
+                    public long queueSize(){return 0;}public void cancel(){}
+                };
+            },new NativeVoiceSession.PcmCodec(){public String encode(byte[] pcm){return Base64.getEncoder().encodeToString(pcm);}public byte[] decode(String text){return Base64.getDecoder().decode(text);}},
+            new NativeVoiceSession.Listener(){
+                public void onState(String state){}public void onAudio(byte[] pcm){}
+                public void onCaption(String who,String text){}public void onSpeechStarted(){}
+                public void onComplete(String reason){}public void onFailure(String safe){fail("Unexpected failure: "+safe);}
+                public void onReady(){ready.countDown();}
+            },5000);
+        try{
+            call.preparedCredential(new JSONObject().put("clientSecret","early-secret").put("model","fake-model")
+                .put("expiresAtUnixSeconds",System.currentTimeMillis()/1000+600).put("websocketUrl","wss://api.x.ai/test-only"),()->{});
+            call.start();
+            assertTrue("Socket must dial immediately with credential",dialed.await(2,TimeUnit.SECONDS));
+            assertNull("session.update waits for plan",sent.poll(100,TimeUnit.MILLISECONDS));
+            call.providePlan(new JSONObject().put("instructions","Late harness instructions").put("tools",new JSONArray()));
+            JSONObject update=sent.poll(2,TimeUnit.SECONDS);
+            assertNotNull(update);assertEquals("session.update",update.getString("type"));
+            assertTrue(update.getJSONObject("session").getString("instructions").startsWith("Late harness instructions"));
+            assertTrue("Admits audio immediately after settings",ready.await(2,TimeUnit.SECONDS));
+        }finally{call.end();}
+    }
 }
