@@ -100,6 +100,21 @@ public class BotEventsTest {
             .put("ask",new JSONObject().put("status","pending").put("action","run-phone-tool")));
         assertTrue("an ask for the phone comes live",BotEvents.parse(updated("bot-1",ask)).value.getBoolean("phoneTool"));
     }
+    @Test public void aSavedRosterTellsIdleButLeavesTheUnreadBaselineToLiveRows()throws Exception{
+        JSONArray saved=new JSONArray().put(new JSONObject().put("id","bot-1").put("unreadCount",1).put("isRunning",false).put("lastMessagePreview","From before the send")
+            .put("avatarDataUrl","data:image/webp;base64,AAAA")).put(new JSONObject().put("id","bot-2").put("isComposingMessage",true));
+        JSONArray rows=BotEvents.Waits.activityOnly(saved);
+        JSONObject first=rows.getJSONObject(0),second=rows.getJSONObject(1);
+        assertEquals(2,first.length());assertEquals("bot-1",first.getString("id"));assertFalse(first.getBoolean("isRunning"));
+        assertEquals(2,second.length());assertEquals("bot-2",second.getString("id"));assertTrue(second.getBoolean("isComposingMessage"));
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
+        assertNull(waits.bot(rows.getJSONObject(0),1000));
+        // The saved count was 1, but the first live row sets the baseline, so an older unread message doesn't buzz.
+        assertNull(waits.bot(new JSONObject().put("id","bot-1").put("unreadCount",2),2000));assertTrue(waits.waiting("bot-1"));
+        assertEquals("Hi",waits.bot(new JSONObject().put("id","bot-1").put("unreadCount",3).put("lastMessagePreview","Hi"),3000).getString("text"));
+        // Idle from the saved row on: quiet for two minutes, a wait lapses.
+        waits.start("bot-1","Ava","msg-2",0);waits.bot(rows.getJSONObject(0),1000);waits.expire(1000+BotEvents.Waits.QUIET_MS+1);assertFalse(waits.waiting("bot-1"));
+    }
     @Test public void aQuestionFromTheBotsPhoneCallEndsTheWaitOnceGrokRevealsIt()throws Exception{
         long wall=CallQuestionsTest.REVEAL-1000;JSONObject entry=BotEvents.entry(CallQuestionsTest.entry(CallQuestionsTest.phoneCallQuestion()));
         BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
