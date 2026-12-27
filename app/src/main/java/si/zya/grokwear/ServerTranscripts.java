@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * Grok's server-side chat state for Bots run on its server (harness "temporal"), as Grok Bot Android 1.25.0 reads
@@ -29,11 +30,19 @@ final class ServerTranscripts {
     static final int MAX_BODY=1024*1024;
     /** Like the official client: a running Bot with no update for this long counts as idle. */
     static final long DEFAULT_STALE_MS=90_000L;
+    private static final Pattern WHITESPACE_OR_CTRL=Pattern.compile("[\\s\\p{Cc}]+");
+    private static final Pattern ERROR_CODE=Pattern.compile("[a-z_]{1,40}");
 
     /** A seq or updatedSeq: an int64 sent as a number or a decimal string; -1 when unreadable. */
     static long seqOf(Object value){
         if(value instanceof Number){double n=((Number)value).doubleValue();return Double.isFinite(n)&&n>=0&&n==Math.floor(n)&&n<9.0e15?((Number)value).longValue():-1;}
-        if(value instanceof String&&((String)value).matches("\\d{1,18}"))return Long.parseLong((String)value);
+        if(value instanceof String){
+            String s=(String)value;int len=s.length();
+            if(len==0||len>18)return -1;
+            long acc=0;
+            for(int i=0;i<len;i++){char c=s.charAt(i);if(c<'0'||c>'9')return -1;acc=acc*10+(c-'0');}
+            return acc;
+        }
         return -1;
     }
     /** Milliseconds sent as a number or a numeric string; 0 when absent or unreadable. */
@@ -150,8 +159,8 @@ final class ServerTranscripts {
                 JSONObject trailer;try{trailer=text.isEmpty()?new JSONObject():new JSONObject(text);}catch(Exception unreadable){throw new IOException("unreadable end-of-stream");}
                 JSONObject error=trailer.optJSONObject("error");
                 if(error==null)return null;
-                String code=GrokCore.text(error,"code");
-                throw new GrokCore.Failure("Live updates from Grok stopped ("+(code.matches("[a-z_]{1,40}")?code:"error")+").",false,code.matches("[a-z_]{1,40}")?code:"");
+                String code=GrokCore.text(error,"code");boolean safe=ERROR_CODE.matcher(code).matches();
+                throw new GrokCore.Failure("Live updates from Grok stopped ("+(safe?code:"error")+").",false,safe?code:"");
             }
             try{return new JSONObject(text);}catch(Exception unreadable){throw new IOException("unreadable stream frame");}
         }
@@ -308,7 +317,7 @@ final class ServerTranscripts {
             else if(p.optJSONObject("widgetPrompt")!=null)text=question(p.optJSONObject("widgetPrompt"));
         }
         if(text.trim().isEmpty())text=GrokCore.text(c,"lastMessagePreview");
-        text=text.replaceAll("[\\s\\p{Cc}]+"," ").trim();
+        if(!text.isEmpty())text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();
         return text.length()>4096?text.substring(0,4096):text;
     }
     /** A Bot question's prompt in a preview; an empty one reads "Question", as the official preview words it. */
