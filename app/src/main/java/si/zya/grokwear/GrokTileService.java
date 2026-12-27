@@ -77,7 +77,8 @@ public final class GrokTileService extends TileService {
             try{picked=pick(new BotAccount(getApplicationContext()).rosterSummary());}
             catch(Exception unread){try{picked=pick(null);}catch(Exception never){done.setException(never);return;}}
             try{done.set(new TileBuilders.Tile.Builder().setResourcesVersion(RESOURCES)
-                // The app pushes every roster, pin, and sign-in change via refresh(); no periodic wakeup needed.
+                // 0 disables periodic system wakeups: the app pushes updates via GrokTileService.refresh().
+                .setFreshnessIntervalMillis(0)
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(this,device,picked))).build());}
             catch(Exception failed){done.setException(failed);}
         });return "grok-tile";});

@@ -112,7 +112,10 @@ public final class ReplyAlertService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final BotEvents.Waits waits=new BotEvents.Waits();
     private String identity="";private boolean listening,destroyed;private int lastStart;
-    private final Runnable tick=new Runnable(){public void run(){int before=waits.size();waits.expire(SystemClock.elapsedRealtime());if(finishIfDone())return;if(waits.size()!=before)waiting();main.postDelayed(this,15000);}};
+    private final Runnable tick=new Runnable(){public void run(){int before=waits.size();long now=SystemClock.elapsedRealtime();waits.expire(now);if(finishIfDone())return;if(waits.size()!=before)waiting();scheduleExpiry(now);}};
+    private void scheduleExpiry(long now){
+        main.removeCallbacks(tick);long delay=waits.nextExpiryDelayMs(now);if(delay>=0)main.postDelayed(tick,delay);
+    }
     private final EventStream.Listener events=new EventStream.Listener(){
         public void bot(String account,JSONObject row){if(account.equals(identity))handle(()->waits.bot(row,SystemClock.elapsedRealtime()));}
         public void entry(String account,String botId,JSONObject entry){if(!account.equals(identity))return;handle(()->waits.entry(botId,entry,System.currentTimeMillis()));revealLater(entry.optJSONObject("question"));}
@@ -130,7 +133,8 @@ public final class ReplyAlertService extends Service {
     private void handle(Check check){
         if(destroyed)return; // A read that finished after the service ended.
         JSONObject alert;try{alert=check.run();}catch(Exception ignored){return;}
-        if(alert==null)return;alert(alert);if(!finishIfDone())waiting();
+        if(alert!=null){alert(alert);if(finishIfDone())return;waiting();}
+        scheduleExpiry(SystemClock.elapsedRealtime());
     }
 
     /**
@@ -174,11 +178,12 @@ public final class ReplyAlertService extends Service {
         if(account==null||account.isEmpty()||botId==null||botId.isEmpty()||message==null||message.isEmpty()){finishIfDone();return START_NOT_STICKY;}
         // Another account signed in since: its waits don't carry over.
         if(!account.equals(identity)){waits.clear();identity=account;}
-        waits.start(botId,name==null||name.isEmpty()?getString(R.string.bot_your_bot):name,message,SystemClock.elapsedRealtime());
+        long now=SystemClock.elapsedRealtime();
+        waits.start(botId,name==null||name.isEmpty()?getString(R.string.bot_your_bot):name,message,now);
         if(!listening){listening=true;EventStream.add(this,events);}
-        main.removeCallbacks(tick);main.postDelayed(tick,15000);
+        scheduleExpiry(now);
         // In case it already answered (say, while a permission dialog was up).
-        catchUp(false);waiting();return START_NOT_STICKY;
+        catchUp(false);if(waits.size()>1)waiting();return START_NOT_STICKY;
     }
     @Override public void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);if(listening)EventStream.remove(events);listening=false;worker.shutdownNow();super.onDestroy();}
     /** Android 15+ caps data-sync services at six hours a day; at the cap, stop rather than be stopped. */

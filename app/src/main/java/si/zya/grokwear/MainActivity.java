@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
         if(status.active||isCall()||screen.equals("done")||screen.equals("error")||screen.equals("dropped"))renderVoice();
         else if(screen.equals("ready")||screen.equals("ended"))render(); // A save completion must not navigate Settings or the picker.
         if(takeOwnHistoryRefresh(status.active,historyStaging()))loadBotChat();
+        if(assistUntil!=0&&!historyStaging())continueAssist();
     };
     private final Runnable pollTick=()->pollLogin();
     @Override public void onCreate(Bundle state){super.onCreate(state);ProblemReport.watchCrashes(this);
@@ -267,15 +268,32 @@ public class MainActivity extends Activity {
         assistNavigation=navigation;assistUntil=android.os.SystemClock.elapsedRealtime()+30000;main.removeCallbacks(assistTalk);main.post(assistTalk);
     }
     /** Starts the call once the Bot is open and the watch is awake and unlocked; a tap elsewhere cancels it. */
+    private android.content.BroadcastReceiver assistUnlock;
+    private final Runnable assistTimeout=()->cancelAssist();
+    private void cancelAssist(){
+        assistUntil=0;main.removeCallbacks(assistTalk);main.removeCallbacks(assistTimeout);
+        if(assistUnlock!=null){try{unregisterReceiver(assistUnlock);}catch(RuntimeException ignored){}assistUnlock=null;}
+    }
+    private void watchAssistUnlock(){
+        if(assistUnlock!=null)return;
+        assistUnlock=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(assistTalk);}};
+        android.content.IntentFilter filter=new android.content.IntentFilter();
+        filter.addAction(Intent.ACTION_USER_PRESENT);filter.addAction(Intent.ACTION_SCREEN_ON);
+        if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(assistUnlock,filter,android.content.Context.RECEIVER_NOT_EXPORTED);else registerReceiver(assistUnlock,filter);
+    }
     private void continueAssist(){
         if(assistUntil==0)return;
+        long now=android.os.SystemClock.elapsedRealtime();
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
         boolean locked=keyguard!=null&&keyguard.isKeyguardLocked();
-        if(navigation!=assistNavigation||android.os.SystemClock.elapsedRealtime()>assistUntil||VoiceService.snapshot().active||(!visible&&!locked)){assistUntil=0;return;}
-        // Behind the lock screen, wait for the unlock, then talk.
-        if(locked||!visible||botSelectionPending||!screen.equals("ready")||historyStaging()||!hasWindowFocus()||power==null||!power.isInteractive()){main.postDelayed(assistTalk,100);return;}
-        assistUntil=0;talk();
+        if(navigation!=assistNavigation||now>assistUntil||VoiceService.snapshot().active||(!visible&&!locked)){cancelAssist();return;}
+        // Behind the lock screen or waiting for focus/selection/staging: wake on unlock, focus, resume, or completion instead of polling at 10 Hz.
+        if(locked||!visible||botSelectionPending||!screen.equals("ready")||historyStaging()||!hasWindowFocus()||power==null||!power.isInteractive()){
+            if(locked||power==null||!power.isInteractive())watchAssistUnlock();
+            main.removeCallbacks(assistTimeout);main.postDelayed(assistTimeout,Math.max(1,assistUntil-now));return;}
+        cancelAssist();talk();
     }
+    @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&assistUntil!=0)continueAssist();}
     private static String openBotExtra(Intent intent){String id=intent==null?null:intent.getStringExtra(ReplyAlertService.OPEN_BOT);return id==null||id.length()>512?"":id;}
     @Override protected void onResume(){super.onResume();visible=true;if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(screen.equals("bots")||screen.equals("settings")))render();});for(BotAvatarView face:avatars)face.running(true);if(waveform!=null)waveform.running(true);if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
         if(!preview&&NativeAudio.matchWatchSound(this)){soundLayout=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(()->matchCallLayout());}};
@@ -289,12 +307,13 @@ public class MainActivity extends Activity {
             if(screen.equals("ended")&&!AfterCall.fresh(endedAtElapsed,android.os.SystemClock.elapsedRealtime()))screen="ready";
             // A notification tap is used now or not at all: it never switches Bots on some later resume.
             boolean loads=!(VoiceService.snapshot().active||isCall())&&!(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))&&!awaitingMicrophonePermission&&!pendingTalkGranted;if(!loads){pendingOpenBot="";pendingDraft="";pendingDraftBot="";pendingTalkBot="";}
-            if(VoiceService.snapshot().active||isCall())renderVoice();else if(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))render();else if(loads)loadAccount();}
+            if(VoiceService.snapshot().active||isCall())renderVoice();else if(screen.equals("done")||screen.equals("dropped")||screen.equals("error")||screen.equals("ended"))render();else if(loads)loadAccount();
+            if(assistUntil!=0)continueAssist();}
     }
     @Override protected void onPause(){cancelRosterRetry();main.removeCallbacks(loadingTick);if(pendingTalkGranted)clearPendingTalk();visible=false;epoch++;historyRequest++;historyLoading=false;polling=false;main.removeCallbacks(pollTick);for(BotAvatarView face:avatars)face.running(false);if(waveform!=null)waveform.running(false);main.removeCallbacks(callClock);if(soundLayout!=null){try{unregisterReceiver(soundLayout);}catch(RuntimeException ignored){}soundLayout=null;}
         if(!preview){VoiceService.removeListener(voiceListener);EventStream.remove(live);}openChat="";main.removeCallbacks(liveChat);main.removeCallbacks(liveRender);super.onPause();}
     @Override protected void onStop(){if(!awaitingMicrophonePermission)clearPendingTalk();super.onStop();}
-    @Override protected void onDestroy(){if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){cancelAssist();if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
     // API30–32 fallback; API33+ uses the platform gesture dispatcher above.
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("GestureBackNavigation")
@@ -2430,7 +2449,7 @@ public class MainActivity extends Activity {
             if(VoiceService.snapshot().active)throw new IllegalStateException();
             JSONObject chosen=account.chooseBot(id);
             main.post(()->{botSelectionPending=false;if(!visible||mine!=epoch)return;
-                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name",getString(R.string.bot_your_bot));if(screen.equals("bots")||screen.equals("ready")){goHome();if(id.equals(pendingDraftBot)&&route==navigation)reviewPendingDraft();else if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();}else render();});
+                if(VoiceService.snapshot().active){renderVoice();return;}clearHistory();selectedMetadata=chosen;botName=chosen.optString("name",getString(R.string.bot_your_bot));if(screen.equals("bots")||screen.equals("ready")){goHome();if(id.equals(pendingDraftBot)&&route==navigation)reviewPendingDraft();else if(startAfter&&route==navigation&&android.os.SystemClock.elapsedRealtime()-tappedAt<=5000&&hasWindowFocus())talk();else loadBotChat();if(assistUntil!=0)continueAssist();}else render();});
         }catch(Exception ignored){main.post(()->{botSelectionPending=false;if(id.equals(pendingDraftBot)){pendingDraft="";pendingDraftBot="";}if(!visible||mine!=epoch)return;
             if(VoiceService.snapshot().active){renderVoice();return;}botListError="Couldn’t switch Bots. Try again.";render();});}});
     }

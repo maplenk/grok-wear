@@ -255,6 +255,16 @@ final class BotEvents {
             return activity;
         }
         void expire(long now){waits.values().removeIf(w->now-w.since>LIMIT_MS||(w.idleSince>0&&now-w.idleSince>QUIET_MS));}
+        /** Milliseconds until the earliest active wait expires (at least 1 when overdue), or -1 when none remain. */
+        long nextExpiryDelayMs(long now){
+            long soonest=Long.MAX_VALUE;
+            for(Wait w:waits.values()){
+                long deadline=w.since+LIMIT_MS;
+                if(w.idleSince>0)deadline=Math.min(deadline,w.idleSince+QUIET_MS);
+                if(deadline<soonest)soonest=deadline;
+            }
+            return soonest==Long.MAX_VALUE?-1:Math.max(1,soonest-now+1);
+        }
         void clear(){waits.clear();}
         private static JSONObject alert(String botId,Wait wait,String text)throws Exception{return new JSONObject().put("bot",botId).put("name",wait.name).put("text",text);}
     }
