@@ -20,8 +20,8 @@ android {
     compileSdk = 37
     buildFeatures { buildConfig = true }
     androidResources {
-        // Ship only the app's own locales instead of 85+ unused AndroidX library translations.
-        localeFilters += ['en']
+        // Ship only the app's own languages (every res/values-xx folder) instead of 85+ AndroidX library translations.
+        localeFilters += ['en'] + (file('src/main/res').list() ?: []).findAll { it ==~ /values-(b\+.+|[a-z]{2,3}(-r[A-Z]{2})?)/ }.collect { it - 'values-' }
         // OkHttp's 133 KB cookie domain list is unused: Grok Wear never uses cookies or topPrivateDomain().
         ignoreAssetsPattern = '!PublicSuffixDatabase.list:!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
     }

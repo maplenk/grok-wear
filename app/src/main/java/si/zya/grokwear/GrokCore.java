@@ -288,7 +288,7 @@ final class GrokCore {
         if (draft != null) root.put("draft", draft);
         store.write(root);roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());
     }
-    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){JSONObject old=store.read();ROSTER_FETCHED_AT.remove(bindingKey(old));store.write(new JSONObject());roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());} }
+    synchronized void unlink() throws Exception { synchronized(ACCOUNT_STATE_LOCK){/* Never read first: a damaged vault must still be replaceable. */ROSTER_FETCHED_AT.clear();store.write(new JSONObject());roster.write(new JSONObject());if(summary!=null)summary.write(new JSONObject());} }
     synchronized void linkBrowser(JSONObject config, String account, String generation) throws Exception {
         synchronized(ACCOUNT_STATE_LOCK){
         if (account == null || account.isEmpty() || generation == null || generation.isEmpty())

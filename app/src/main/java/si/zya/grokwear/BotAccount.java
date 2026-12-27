@@ -696,7 +696,7 @@ final class BotAccount {
                 try{box=gateway(config,method,body);}
                 catch(Exception unavailable){
                     // A 401, 404 or 417 (a box asleep) first gets GrokCore's one fresh sandbox start and retry.
-                    if(!retrying&&GrokCore.staleGateway(unavailable)){serverFuture.cancel(true);throw unavailable;}
+                    if(!retrying&&GrokCore.staleGateway(unavailable)){serverFuture.cancel(false);throw unavailable;}
                     // Then, like Grok Bot 1.25, Grok's own list still stands without the gateway's.
                     return serverRosterOnly(unavailable,serverFuture);
                 }
@@ -760,7 +760,8 @@ final class BotAccount {
             }
             return rows;
         }catch(Exception failed){
-            if(teamFuture!=null)teamFuture.cancel(true);
+            // Never interrupt: the request may be renewing the sign-in, and a renewal cut off halfway can sign the watch out.
+            if(teamFuture!=null)teamFuture.cancel(false);
             if(failed instanceof java.util.concurrent.ExecutionException&&failed.getCause() instanceof Exception)throw (Exception)failed.getCause();
             throw failed;
         }

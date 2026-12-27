@@ -27,6 +27,16 @@ public class RosterCacheTest {
     }
     private static JSONObject cache(GrokCore core)throws Exception{return core.cachedRoster(ACCOUNT,GENERATION);}
 
+    @Test public void signingOutReplacesADamagedVault()throws Exception {
+        boolean[] damaged={true};JSONObject[] written={null};
+        GrokCore.Store account=new GrokCore.Store(){
+            public JSONObject read()throws Exception{if(damaged[0])throw new GrokCore.Failure("Grok storage is unreadable.",true);return new JSONObject();}
+            public void write(JSONObject value){damaged[0]=false;written[0]=value;}
+        };
+        new GrokCore(account,new GrokCoreTest.Memory(),new GrokCoreTest.Memory(),(config,method,body)->{throw new AssertionError("Signing out is local");},root->root).unlink();
+        assertNotNull(written[0]);assertEquals(0,written[0].length());
+    }
+
     @Test public void savedRosterAndPreferencesSurviveRestartWithoutNetwork()throws Exception {
         GrokCoreTest.Memory store=new GrokCoreTest.Memory();
         GrokCore original=linked(store,(config,method,body)->roster("saved"));

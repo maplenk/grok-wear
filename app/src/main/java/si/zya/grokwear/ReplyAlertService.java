@@ -113,8 +113,10 @@ public final class ReplyAlertService extends Service {
     private final BotEvents.Waits waits=new BotEvents.Waits();
     private String identity="";private boolean listening,destroyed;private int lastStart;
     private final Runnable tick=new Runnable(){public void run(){int before=waits.size();long now=SystemClock.elapsedRealtime();waits.expire(now);if(finishIfDone())return;if(waits.size()!=before)waiting();scheduleExpiry(now);}};
+    // The handler's clock stops while the watch sleeps, so look again at least once a waking minute: one long timer
+    // could keep this service and its connection open for hours.
     private void scheduleExpiry(long now){
-        main.removeCallbacks(tick);long delay=waits.nextExpiryDelayMs(now);if(delay>=0)main.postDelayed(tick,delay);
+        main.removeCallbacks(tick);long delay=waits.nextExpiryDelayMs(now);if(delay>=0)main.postDelayed(tick,Math.min(delay,60_000));
     }
     private final EventStream.Listener events=new EventStream.Listener(){
         public void bot(String account,JSONObject row){if(account.equals(identity))handle(()->waits.bot(row,SystemClock.elapsedRealtime()));}
