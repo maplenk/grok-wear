@@ -150,6 +150,16 @@ public class AudioRouteTest {
         watch.buds();int before=watch.applied.size();route.devicesChanged();
         assertEquals(before+1,watch.applied.size());assertTrue(watch.applied.get(before).speaker);assertEquals("speaker",route.state().checked);
     }
+    @Test public void withNoCallTheMarkIsOnTheNextCallsOutput(){
+        Watch watch=new Watch();List<AudioRoute.Row> alone=AudioRoute.rows(34,watch.outputs,watch.calls);
+        AudioRoute.State state=AudioRoute.idle(alone,null);assertEquals("auto",state.checked);assertEquals(SPEAKER,state.playing);
+        watch.buds();List<AudioRoute.Row> rows=AudioRoute.rows(34,watch.outputs,watch.calls);
+        assertEquals("Buds",AudioRoute.idle(rows,null).playing.name);
+        state=AudioRoute.idle(rows,"speaker");assertEquals("speaker",state.checked);assertEquals(SPEAKER,state.playing);
+        // A picked headset that has gone is no longer marked.
+        String buds=row(watch,"Buds").id;assertEquals(buds,AudioRoute.idle(rows,buds).checked);
+        assertEquals("auto",AudioRoute.idle(alone,buds).checked);
+    }
     @Test public void pickingAutomaticAgainLetsGo(){
         Watch watch=new Watch();watch.buds();watch.routed=SCO;watch.communication=SCO;AudioRoute route=new AudioRoute(watch);
         route.choose("speaker",0);long now=run(route,200,1000);

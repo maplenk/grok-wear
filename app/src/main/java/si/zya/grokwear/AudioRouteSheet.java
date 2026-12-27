@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.provider.Settings;
 import android.text.BidiFormatter;
 import android.view.Gravity;
@@ -45,13 +46,83 @@ final class AudioRouteSheet {
     private static java.lang.ref.WeakReference<Sheet> current=new java.lang.ref.WeakReference<>(null);
     /** Covers root with the picker until something is chosen or close() is called; closed runs once it has gone. */
     static void show(FrameLayout root,Runnable closed){
-        close();
         Context context=root.getContext();
-        if(!(context instanceof Activity)||((Activity)context).isFinishing()){closed.run();return;}
-        Sheet sheet=new Sheet((Activity)context,closed);current=new java.lang.ref.WeakReference<>(sheet);sheet.show();
+        if(context instanceof Activity)open((Activity)context,closed);else closed.run();
+    }
+    private static void open(Activity activity,Runnable closed){
+        close();
+        if(activity.isFinishing()){closed.run();return;}
+        Sheet sheet=new Sheet(activity,closed);current=new java.lang.ref.WeakReference<>(sheet);sheet.show();
     }
     static boolean isOpen(){return current.get()!=null;}
     static void close(){Sheet sheet=current.get();if(sheet!=null)sheet.dismiss();}
+
+    // An output picked outside a call, for the next one. Held in memory only, and dropped when its device disconnects.
+    private static String next;private static android.media.AudioDeviceCallback watch;
+    static String nextCall(){return next;}
+    /** The call it was meant for has connected. */
+    static void nextCallTaken(){next=null;}
+    private static void pickForNextCall(Context context,String id){
+        next=id.equals(AudioRoute.AUTO)?null:id;
+        if(next==null||watch!=null)return;
+        // Once per process, on the application: a headset that goes takes the choice with it.
+        AudioManager manager=context.getApplicationContext().getSystemService(AudioManager.class);if(manager==null)return;
+        watch=new android.media.AudioDeviceCallback(){@Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){
+            if(next!=null&&AudioRoute.find(rows(manager),next)==null)next=null;}};
+        manager.registerAudioDeviceCallback(watch,new android.os.Handler(android.os.Looper.getMainLooper()));
+    }
+    private static List<AudioRoute.Row> rows(AudioManager manager){
+        return AudioRoute.rows(android.os.Build.VERSION.SDK_INT,NativeAudio.outputs(manager),NativeAudio.communicationDevices(manager));
+    }
+    private static boolean preview(Activity activity){return BuildConfig.DEBUG&&activity.getIntent().getBooleanExtra("ui_preview",false);}
+    /** What the picker shows with no call. */
+    private static AudioRoute.State idle(Context context){
+        AudioManager manager=context.getSystemService(AudioManager.class);
+        return AudioRoute.idle(manager==null?AudioRoute.rows(0,new ArrayList<>(),new ArrayList<>()):rows(manager),next);
+    }
+
+    /**
+     * For Settings: "Audio output" with the current output under it, opening the picker. Choosing there asks the next
+     * call to use it; nothing is recorded or called. The second line follows the sheet and devices coming and going.
+     */
+    static View settingsRow(Activity activity){
+        float density=activity.getResources().getDisplayMetrics().density;
+        LinearLayout row=new LinearLayout(activity){
+            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
+                super.onInitializeAccessibilityNodeInfo(info);info.setClassName(android.widget.Button.class.getName());}
+        };
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(Math.round(52*density));
+        row.setPadding(Math.round(14*density),Math.round(8*density),Math.round(12*density),Math.round(8*density));
+        GradientDrawable card=new GradientDrawable();card.setColor(Look.surface);card.setCornerRadius(26*density);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40ffffff),card,null));
+        android.widget.ImageView glyph=new android.widget.ImageView(activity);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(glyph,new LinearLayout.LayoutParams(Math.round(20*density),Math.round(20*density)));
+        LinearLayout words=new LinearLayout(activity);words.setOrientation(LinearLayout.VERTICAL);
+        TextView title=new TextView(activity),now=new TextView(activity);
+        title.setText(R.string.audio_output);title.setTextSize(Look.LABEL_M);title.setTextColor(Look.onSurface);
+        title.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.create("google-sans-text",android.graphics.Typeface.NORMAL),500,false));
+        now.setTextSize(Look.BODY_S);now.setTextColor(Look.onSurfaceVariant);
+        words.addView(title);words.addView(now);
+        LinearLayout.LayoutParams beside=new LinearLayout.LayoutParams(0,-2,1);beside.setMarginStart(Math.round(10*density));row.addView(words,beside);
+        Runnable refresh=()->{
+            AudioRoute.State state=preview(activity)?Sheet.demo("settings"):VoiceService.snapshot().active?VoiceService.audioRoute():idle(activity);
+            AudioRoute.Device device=state==null?null:state.playing;
+            now.setText(device==null?activity.getString(R.string.audio_speaker):deviceName(activity,device));
+            android.graphics.drawable.Drawable drawn=activity.getDrawable(device!=null&&AudioRoute.isHeadset(device.type)?R.drawable.ic_m_headset:R.drawable.ic_m_volume_up).mutate();
+            drawn.setTint(Look.primary);glyph.setImageDrawable(drawn);
+        };
+        refresh.run();
+        android.media.AudioDeviceCallback devices=new android.media.AudioDeviceCallback(){
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){row.post(refresh);}
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){row.post(refresh);}};
+        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View view){AudioManager m=activity.getSystemService(AudioManager.class);if(m!=null)m.registerAudioDeviceCallback(devices,null);refresh.run();}
+            @Override public void onViewDetachedFromWindow(View view){AudioManager m=activity.getSystemService(AudioManager.class);if(m!=null)m.unregisterAudioDeviceCallback(devices);}});
+        row.setClickable(true);row.setFocusable(true);row.setScreenReaderFocusable(true);
+        row.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);open(activity,refresh);});
+        LinearLayout.LayoutParams wide=new LinearLayout.LayoutParams(-1,-2);wide.topMargin=Math.round(4*density);row.setLayoutParams(wide);
+        return row;
+    }
 
     /** "Couldn't switch to …", for the sheet and for the notice when it is closed. */
     static String failureText(Context context,AudioRoute.State state){
@@ -60,7 +131,7 @@ final class AudioRouteSheet {
     }
     private static String deviceName(Context context,AudioRoute.Device device){
         if(AudioRoute.isSpeaker(device.type))return context.getString(R.string.audio_speaker);
-        if(device.type==AudioDeviceInfo.TYPE_BUILTIN_MIC)return context.getString(R.string.audio_watch);
+        if(device.type==AudioDeviceInfo.TYPE_BUILTIN_MIC)return context.getString(R.string.audio_speaker);
         if(device.type==AudioDeviceInfo.TYPE_WIRED_HEADSET||device.type==AudioDeviceInfo.TYPE_WIRED_HEADPHONES)return context.getString(R.string.audio_wired);
         if(!device.name.isEmpty())return BidiFormatter.getInstance().unicodeWrap(device.name);
         return context.getString(device.type==AudioDeviceInfo.TYPE_USB_HEADSET?R.string.audio_wired:R.string.audio_bluetooth);
@@ -74,7 +145,7 @@ final class AudioRouteSheet {
     private static final class Sheet extends Dialog {
         private final Activity activity;private final Runnable closed;private final float density;
         private final LinearLayout list;private final ScrollView scroll;
-        private final boolean demo;private AudioRoute.State demoState;
+        private final boolean demo,live;private AudioRoute.State demoState;
         private final Runnable changed=this::update;
         private String shown="",picked="",built="";
         private final java.util.Map<String,OutputRow> views=new java.util.HashMap<>();
@@ -82,8 +153,11 @@ final class AudioRouteSheet {
         private final Runnable done=this::dismiss;
         Sheet(Activity activity,Runnable closed){
             super(activity,R.style.AudioRouteSheet);this.activity=activity;this.closed=closed;density=activity.getResources().getDisplayMetrics().density;
-            demo=BuildConfig.DEBUG&&activity.getIntent().getBooleanExtra("ui_preview",false);
-            if(demo)demoState=demo(activity.getIntent().getStringExtra("preview_route"));
+            demo=preview(activity);
+            String kind=demo?activity.getIntent().getStringExtra("preview_route"):null;
+            if(demo)demoState=demo(kind);
+            // In a call, or from Settings with none.
+            live=demo?!"settings".equals(kind):VoiceService.snapshot().active;
             int width=activity.getResources().getDisplayMetrics().widthPixels,height=activity.getResources().getDisplayMetrics().heightPixels;
             scroll=new ScrollView(activity);scroll.setBackgroundColor(Look.BACKGROUND);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(true);
             scroll.setFocusable(true);scroll.setFocusableInTouchMode(true);
@@ -94,6 +168,7 @@ final class AudioRouteSheet {
             setTitle(activity.getString(R.string.audio_output));
             setOnDismissListener(d->{
                 list.removeCallbacks(done);VoiceService.removeListener(changed);
+                AudioManager m=activity.getSystemService(AudioManager.class);if(m!=null)m.unregisterAudioDeviceCallback(devices);
                 activity.getWindow().getDecorView().removeOnAttachStateChangeListener(gone);
                 if(current.get()==this)current.clear();this.closed.run();
             });
@@ -102,19 +177,24 @@ final class AudioRouteSheet {
         private final View.OnAttachStateChangeListener gone=new View.OnAttachStateChangeListener(){
             @Override public void onViewAttachedToWindow(View view){}
             @Override public void onViewDetachedFromWindow(View view){dismiss();}};
+        /** With no call there are no call snapshots; devices coming and going redraw the list. */
+        private final android.media.AudioDeviceCallback devices=new android.media.AudioDeviceCallback(){
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){list.post(Sheet.this::update);}
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){list.post(Sheet.this::update);}};
         @Override public void show(){
             super.show();
             Window window=getWindow();if(window!=null){window.setLayout(-1,-1);window.setGravity(Gravity.TOP);}
             activity.getWindow().getDecorView().addOnAttachStateChangeListener(gone);
             if(!demo)VoiceService.addListener(changed);
+            if(!demo&&!live){AudioManager m=activity.getSystemService(AudioManager.class);if(m!=null)m.registerAudioDeviceCallback(devices,null);}
             update();scroll.requestFocus();
         }
         private int dp(float value){return Math.round(value*density);}
         private void update(){
-            // The call ended under the sheet: nothing left to choose.
-            if(!demo&&!VoiceService.snapshot().active){dismiss();return;}
-            AudioRoute.State state=demo?demoState:VoiceService.audioRoute();
-            if(!demo&&getWindow()!=null)setVolumeControlStream(VoiceService.snapshot().volumeStream);
+            // A call ended or started under the sheet: what it was offering no longer applies.
+            if(!demo&&live!=VoiceService.snapshot().active){dismiss();return;}
+            AudioRoute.State state=demo?demoState:live?VoiceService.audioRoute():idle(activity);
+            if(!demo&&live&&getWindow()!=null)setVolumeControlStream(VoiceService.snapshot().volumeStream);
             String signature=state==null?"waiting":state.signature();
             if(signature.equals(shown))return;shown=signature;
             List<AudioRoute.Row> rows=state==null?new ArrayList<>():state.rows;
@@ -126,9 +206,9 @@ final class AudioRouteSheet {
             if(state!=null)for(AudioRoute.Row row:rows){
                 boolean switching=row.id.equals(state.switching),checked=row.id.equals(state.checked);
                 views.get(row.id).set(switching?activity.getString(R.string.audio_switching)
-                    :row.id.equals(AudioRoute.AUTO)&&checked&&state.playing!=null?activity.getString(R.string.audio_playing_on,deviceName(activity,state.playing)):"",checked);
+                    :live&&row.id.equals(AudioRoute.AUTO)&&checked&&state.playing!=null?activity.getString(R.string.audio_playing_on,deviceName(activity,state.playing)):"",checked);
             }
-            show(elsewhere,state!=null&&state.checked.isEmpty()&&state.switching.isEmpty()&&state.playing!=null
+            show(elsewhere,!live?activity.getString(R.string.audio_next_call):state!=null&&state.checked.isEmpty()&&state.switching.isEmpty()&&state.playing!=null
                 ?activity.getString(R.string.audio_playing_on,deviceName(activity,state.playing)):"");
             show(microphone,state!=null&&state.microphone!=null?activity.getString(R.string.audio_microphone_on,deviceName(activity,state.microphone)):"");
             // The row tapped is now where the voice plays: show the mark, then return to the call.
@@ -153,8 +233,12 @@ final class AudioRouteSheet {
             list.removeCallbacks(done);
             if(checked){dismiss();return;}
             picked=id;
-            if(!demo){VoiceService.chooseAudioRoute(id);return;}
+            if(!demo){
+                if(live){VoiceService.chooseAudioRoute(id);return;}
+                pickForNextCall(activity,id);shown="";update();return;
+            }
             AudioRoute.State from=demoState;
+            if(!live){demoState=AudioRoute.idle(from.rows,id);update();return;}
             demoState=new AudioRoute.State(from.rows,"",id,null,from.playing,from.microphone);update();
             list.postDelayed(()->{AudioRoute.Row row=AudioRoute.find(from.rows,id);
                 demoState=new AudioRoute.State(from.rows,id,"",null,row.media!=null?row.media:from.playing,from.microphone);update();},900);
@@ -210,7 +294,7 @@ final class AudioRouteSheet {
             GradientDrawable dot=new GradientDrawable();dot.setShape(GradientDrawable.OVAL);dot.setColor(Look.primary);
             LayerDrawable both=new LayerDrawable(new android.graphics.drawable.Drawable[]{ring,dot});both.setLayerInset(1,dp(5),dp(5),dp(5),dp(5));return both;
         }
-        /** Debug preview only: made-up devices, no call and no audio. preview_route: switching or failed. */
+        /** Debug preview only: made-up devices, no call and no audio. preview_route: switching, failed or settings. */
         private static AudioRoute.State demo(String kind){
             List<AudioRoute.Device> outputs=new ArrayList<>(),calls=new ArrayList<>();
             AudioRoute.Device speaker=new AudioRoute.Device(1,AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,"","Watch"),
@@ -219,6 +303,7 @@ final class AudioRouteSheet {
             calls.add(new AudioRoute.Device(3,AudioDeviceInfo.TYPE_BLUETOOTH_SCO,"demo-buds","Pixel Buds Pro"));
             List<AudioRoute.Row> rows=AudioRoute.rows(31,outputs,calls);String headset=rows.get(1).id;
             AudioRoute.Device mic=new AudioRoute.Device(4,AudioDeviceInfo.TYPE_BUILTIN_MIC,"","Watch");
+            if("settings".equals(kind))return AudioRoute.idle(rows,null);
             boolean switching="switching".equals(kind);
             return new AudioRoute.State(rows,switching?"":AudioRoute.AUTO,switching?headset:"","failed".equals(kind)?"Pixel Buds Pro":null,speaker,mic);
         }

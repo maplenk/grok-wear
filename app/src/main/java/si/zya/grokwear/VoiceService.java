@@ -268,7 +268,10 @@ public final class VoiceService extends Service {
             public void drained(){post(mine,()->{synchronized(VoiceService.this){if(audio==null||!audio.isDrained())return;drained=true;}outputLevel=0;if(ending){if(endReady&&session!=null)session.completeAfterPlayback();}else if(responseIdle&&!lineDown)state="Listening";emit();});}
             public void failure(String safe){post(mine,()->finish("Call stopped",safe));}
             public void routeChanged(){post(mine,()->refreshRoute());}
-        });routing=audio;audio.start(true);refreshRoute();
+        });routing=audio;audio.start(true);
+        // An output picked in Settings, asked for while the call connects; refreshRoute says so if it can't be reached.
+        String picked=AudioRouteSheet.nextCall();if(picked!=null)audio.choose(picked);
+        refreshRoute();
     }
     /** Publishes only real changes; with the picker closed, a failed switch is still said once. */
     private void refreshRoute(){
@@ -280,7 +283,7 @@ public final class VoiceService extends Service {
         emit();
     }
     private void startAudio(long mine){if(!valid(mine)||liveStartedAt>0)return;
-        syncStatus="Connected";
+        syncStatus="Connected";AudioRouteSheet.nextCallTaken();
         liveStartedAt=SystemClock.elapsedRealtime();
         if(audio==null)prepareAudio(mine);NativeAudio prepared=audio;if(prepared==null||!valid(mine))return;
         prepared.mute(muted||ending);listeningMs=sinceTalk();state=ending?"Ending":"Listening";emit();notifyCall();

@@ -226,8 +226,13 @@ final class NativeAudio implements AutoCloseable,AudioRoute.Hardware {
         if(info==null)return null;CharSequence name=info.getProductName();
         return new AudioRoute.Device(info.getId(),info.getType(),info.getAddress(),name==null?"":name.toString());}
     private AudioDeviceInfo[] sinks(){try{return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);}catch(RuntimeException unknown){return new AudioDeviceInfo[0];}}
-    @Override public java.util.List<AudioRoute.Device> outputs(){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();for(AudioDeviceInfo info:sinks())list.add(device(info));return list;}
-    @Override public java.util.List<AudioRoute.Device> communicationDevices(){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();
+    @Override public java.util.List<AudioRoute.Device> outputs(){return outputs(manager);}
+    @Override public java.util.List<AudioRoute.Device> communicationDevices(){return communicationDevices(manager);}
+    /** Listing only, so the picker can also be shown with no call: nothing is opened or routed. */
+    static java.util.List<AudioRoute.Device> outputs(AudioManager manager){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();
+        try{for(AudioDeviceInfo info:manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS))list.add(device(info));}catch(RuntimeException ignored){}
+        return list;}
+    static java.util.List<AudioRoute.Device> communicationDevices(AudioManager manager){java.util.List<AudioRoute.Device> list=new java.util.ArrayList<>();
         if(android.os.Build.VERSION.SDK_INT>=31)try{for(AudioDeviceInfo info:manager.getAvailableCommunicationDevices())list.add(device(info));}catch(RuntimeException ignored){}
         return list;}
     @Override public int mediaVolume(){try{return manager.getStreamVolume(AudioManager.STREAM_MUSIC);}catch(RuntimeException unknown){return 1;}}

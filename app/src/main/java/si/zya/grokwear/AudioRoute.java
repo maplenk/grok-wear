@@ -213,6 +213,15 @@ final class AudioRoute {
         // A new device may have pulled the voice over; ask for the chosen one again.
         if(pending==null&&attempt<attempts.size())hardware.apply(attempts.get(attempt));
     }
+    /**
+     * The picker with no call: nothing moves, so the mark is on what the next call will be asked to use, and playing
+     * is what it would sound on: that output, else Grok Bot's own default, a headset before the watch.
+     */
+    static State idle(List<Row> rows,String next){
+        Row picked=next==null?null:find(rows,next),sounds=picked;
+        if(sounds==null)for(Row row:rows)if(!row.id.equals(AUTO)){sounds=row;break;}
+        return new State(rows,picked==null?AUTO:picked.id,"",null,sounds==null?null:sounds.devices.get(0),null);
+    }
     State state(){
         List<Row> rows=rows();Device routed=hardware.routed();
         String checked="";
