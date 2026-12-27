@@ -238,7 +238,7 @@ final class GrokCore {
             .put("name", text(b, "name").isEmpty() ? "Unnamed Bot" : text(b, "name"));
         // Optional, bounded design identifiers from the verified listAgents schema.
         // Never load account-supplied paths, fonts or arbitrary color strings.
-        String avatarShape=text(b,"avatarShape"),avatarColor=text(b,"avatarColor");
+        String avatarShape=text(b,"avatarShape"),avatarColor=AvatarPolicy.savedColor(text(b,"avatarColor"));
         if(AvatarPolicy.validShape(avatarShape))candidate.put("avatarShape",avatarShape);
         if(AvatarPolicy.validColor(avatarColor))candidate.put("avatarColor",avatarColor);
         // Native entity metadata is optional: absence never implies read/idle status.
