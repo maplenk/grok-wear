@@ -322,6 +322,29 @@ final class BotAccount {
         JSONObject context=auth.core.backendContext();verifyHistoryBinding(binding,false);
         return recovering(Clients.HTTP,"VoiceCallHarnessTool",body,context,()->verifyHistoryBinding(binding,false));
     }
+    /**
+     * Changes one Bot's voice, speed or language (VoiceSettings) for this sign-in ("account_key/auth_generation"),
+     * once: on Grok's server for a Bot run there, else on the gateway. Returns what Grok confirmed, now saved.
+     */
+    JSONObject setVoice(String identity,String botId,String field,Object value) throws Exception {
+        signedInAs(identity);
+        GrokCore.RosterIndex index=rosterIndex();JSONObject row=index==null?null:index.byId.get(botId);
+        if(row==null||!VoiceSettings.editable(row))throw new GrokCore.Failure(VoiceSettings.FAILED,true);
+        JSONObject body=VoiceSettings.body(botId,field,value),reply;
+        if(VoiceSettings.SERVER_METHOD.equals(VoiceSettings.method(row))){
+            JSONObject context=auth.core.backendContext();signedInAs(identity);
+            reply=recovering(Clients.HTTP,VoiceSettings.SERVER_METHOD,body,context,()->signedInAs(identity));
+        }else{
+            JSONObject config=GrokCore.validateConfig(auth.currentConfig());signedInAs(identity);
+            try{reply=gateway(config,VoiceSettings.GATEWAY_METHOD,body);}
+            catch(GrokCore.Failure refused){if(GrokCore.staleGateway(refused))auth.forgetConfig(GrokCore.configKey(config));throw refused;}
+        }
+        signedInAs(identity);
+        JSONObject confirmed=VoiceSettings.confirmed(body,reply.optJSONObject("agent"));
+        JSONObject state=auth.state();
+        core.saveVoice(state.getString("account_key"),state.getString("auth_generation"),botId,confirmed);
+        return confirmed;
+    }
     /** A call-scoped lease, created after normal renewal, never used for later tool calls. */
     NativeVoiceSession.Backend startupBackend(JSONObject requestedBinding) throws Exception {
         final JSONObject binding=new JSONObject(requestedBinding.toString());
@@ -895,7 +918,7 @@ final class BotAccount {
     }
 
     private static JSONObject gateway(JSONObject config,String method,JSONObject body) throws Exception {
-        if(!java.util.Arrays.asList("listAgents","setVoiceCallPresence","sendPrompt","getAgentTranscriptTail","setAgentUnread","resolveAutoReviewApproval","getTrays","submitUserForm","dismissUserForm","respondToWidget","dismissWidget").contains(method))throw new GrokCore.Failure("This Grok operation is not enabled.",true);
+        if(!java.util.Arrays.asList("listAgents","setVoiceCallPresence","sendPrompt","getAgentTranscriptTail","setAgentUnread","resolveAutoReviewApproval","setAgentVoice","getTrays","submitUserForm","dismissUserForm","respondToWidget","dismissWidget").contains(method))throw new GrokCore.Failure("This Grok operation is not enabled.",true);
         JSONObject valid=GrokCore.validateConfig(config);
         if(BuildConfig.DEBUG&&debugGatewayDown)throw new GrokCore.Failure("Grok request failed (HTTP 404).",true,"",404);
         Request.Builder request=signed(new Request.Builder().url(valid.getString("gatewayUrl")+"/api/"+method),valid);

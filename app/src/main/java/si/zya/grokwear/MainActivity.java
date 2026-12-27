@@ -326,6 +326,7 @@ public class MainActivity extends Activity {
         if(screen.equals("alerts_setup")){finishAlertsSetup(false);return;}
         if(screen.equals("button_setup")){finishButtonSetup(false);return;}
         if(screen.equals("report")){screen=reportReturnScreen;render();return;}
+        if(screen.equals("voice_settings")){leaveVoiceSettings();return;}
         if(screen.equals("bot_details")){screen="bots";render();return;}
         if(screen.equals("settings")){leaveSettings();return;}
         if(screen.equals("update")){screen=updateReturnScreen;render();return;}
@@ -346,6 +347,7 @@ public class MainActivity extends Activity {
         screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}previewCalled=screen.equals("ended")||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
+        if(screen.startsWith("voice_settings")){voiceSettings().preview(screen);screen="voice_settings";voiceReturnScreen="ready";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
         if(java.util.Set.of("home_pinned","home_overflow","home_sections","bot_actions","pin_error","pins_full","bot_pinned").contains(screen))previewPins(screen);
         if(screen.equals("compose_review")){draftMessage=previewMedia?previewDraft("Travel Bot"):"Use three sentences to introduce yourself";botName=previewMedia?"Travel Bot":"Wear test";}
@@ -456,6 +458,7 @@ public class MainActivity extends Activity {
             case "alerts_setup":alertsSetup();break;
             case "button_setup":buttonSetup();break;
             case "report":report();break;
+            case "voice_settings":wideList();voiceSettings().render(selectedMetadata);break;
             case "bot_details":botDetails();break;
             case "signout_confirm":confirmSignOut();break;
             case "microphone":microphone();break;
@@ -1621,7 +1624,7 @@ public class MainActivity extends Activity {
     }
     /** The transcript under either call layout, then the first status and the crown's volume arc. */
     private void callExtras(){
-        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_settings),15,WHITE));extra.addView(text(getString(R.string.call_extras_settings_note),12,SECONDARY));extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
+        LinearLayout extra=new LinearLayout(this);extra.setOrientation(LinearLayout.VERTICAL);extra.setPadding(dp(side*.12f),dp(12),dp(side*.12f),0);body.addView(extra,new LinearLayout.LayoutParams(-1,-2));TextView heading=text(getString(R.string.call_extras_transcript),15,WHITE);extra.addView(heading);transcriptBody=new LinearLayout(this);transcriptBody.setOrientation(LinearLayout.VERTICAL);extra.addView(transcriptBody);renderTranscript();extra.addView(text(getString(R.string.call_extras_switch_note),12,SECONDARY));updateCallText();main.postDelayed(callClock,1000);
         // On the screen, not the padded stage, so the arc follows the bezel beside the crown.
         volumeArc=new CallVolumeArc(this);volumeArc.setAccent(accent());root.addView(volumeArc,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -2064,6 +2067,33 @@ public class MainActivity extends Activity {
     /** Settings → Big face in calls. On by default. Off keeps the small face and live captions. */
     private boolean bigFace(){try{return getSharedPreferences("grokwear_ui",MODE_PRIVATE).getBoolean("big_face_calls",true);}catch(RuntimeException unavailable){return true;}}
     private void setBigFace(boolean on){try{getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("big_face_calls",on).apply();}catch(RuntimeException ignored){}}
+    private VoiceSettingsScreen voiceScreen;private String voiceReturnScreen="ready";
+    /** A Bot's voice, speed and language; voiceSettings().rows(bot) gives the three rows for Settings. */
+    private VoiceSettingsScreen voiceSettings(){
+        if(voiceScreen==null)voiceScreen=new VoiceSettingsScreen(new VoiceSettingsScreen.Ui(){
+            public android.content.Context context(){return MainActivity.this;}
+            public void title(String value){MainActivity.this.title(value);}
+            public TextView line(String value,boolean strong){return text(value,strong?13:12,strong?WHITE:SECONDARY);}
+            public View row(String name,String detail,int icon,Boolean picked,Runnable choose){
+                choiceRow(name,detail,icon,picked,choose);
+                LinearLayout row=(LinearLayout)body.getChildAt(body.getChildCount()-1);body.removeView(row);
+                if(detail.isEmpty()){((LinearLayout)row.getChildAt(0)).getChildAt(1).setVisibility(View.GONE);row.setContentDescription(name);}
+                if(choose==null){row.setOnClickListener(null);row.setClickable(false);row.setFocusable(false);row.setAccessibilityDelegate(null);}
+                return row;
+            }
+            public void add(View view){body.addView(view);}
+            public void back(Runnable back){gap(8);action(getString(R.string.action_back),R.drawable.ic_m_back,back!=null?back:()->leaveVoiceSettings());}
+            public boolean showList(){if(screen.equals("voice_settings"))return false;voiceReturnScreen=screen;screen="voice_settings";render();return true;}
+            public void leave(){screen=voiceReturnScreen;render();}
+            public void redraw(boolean top){if(!visible||!screen.equals("voice_settings")&&!screen.equals("settings"))return;if(top)renderedScreen="";render();}
+            public void saved(String botId,JSONObject confirmed){if(botId.equals(selectedMetadata.optString("id")))try{VoiceSettings.apply(selectedMetadata,confirmed);}catch(Exception ignored){}}
+        },account);
+        return voiceScreen;
+    }
+    private void leaveVoiceSettings(){
+        if(voiceSettings().closeList()){renderedScreen="";}else screen=voiceReturnScreen;
+        render();
+    }
     private void openSettings(){settingsReturnScreen=screen.equals("ready")||screen.equals("done")?"ready":"bots";screen="settings";render();}
     private void leaveSettings(){screen=settingsReturnScreen.equals("ready")?"ready":"bots";render();}
     private void settings(){wideList();title(getString(R.string.settings_title));boolean alerts=replyAlerts();
@@ -2352,7 +2382,7 @@ public class MainActivity extends Activity {
                     if(call){talkTo(bot,open);return;}
                     if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
                 if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
-                else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon")||screen.equals("reader")||screen.equals("call_transcript")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
+                else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon")||screen.equals("reader")||screen.equals("call_transcript")||screen.equals("voice_settings")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
             });
         }else if(status.equals("connecting")){task(()->account.pollLogin(),v->{if(accountResultCurrent(route))loadAccount();});}
         else if(status.equals("waiting")){screen="qr";render();schedulePoll();}

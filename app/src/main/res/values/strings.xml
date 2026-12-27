@@ -317,7 +317,44 @@
     <!-- Below a call, for the transcript and the call's own settings -->
     <string name="call_extras_transcript">Voice chat transcript</string>
     <string name="call_extras_settings">Voice call settings</string>
-    <string name="call_extras_settings_note">Voice settings are managed on your phone or Mac.</string>
+    <string name="voice_setting_voice">Voice</string>
+    <string name="voice_setting_speed">Speed</string>
+    <string name="voice_setting_language">Language</string>
+    <string name="voice_default">Default</string>
+    <string name="voice_language_auto">Auto</string>
+    <string name="voice_saving">%1$s · Saving…</string>
+    <string name="voice_failed">Couldn’t save. Try again.</string>
+    <string name="voice_owner_only">Only the Bot’s owner can change its voice.</string>
+    <string-array name="voice_languages">
+        <item>English</item>
+        <item>Arabic (Egypt)</item>
+        <item>Arabic (Saudi Arabia)</item>
+        <item>Arabic (United Arab Emirates)</item>
+        <item>Bengali</item>
+        <item>Catalan</item>
+        <item>Chinese (Simplified)</item>
+        <item>Danish</item>
+        <item>Dutch</item>
+        <item>Finnish</item>
+        <item>French</item>
+        <item>German</item>
+        <item>Hindi</item>
+        <item>Hungarian</item>
+        <item>Indonesian</item>
+        <item>Italian</item>
+        <item>Japanese</item>
+        <item>Korean</item>
+        <item>Polish</item>
+        <item>Portuguese (Brazil)</item>
+        <item>Portuguese (Portugal)</item>
+        <item>Russian</item>
+        <item>Spanish (Mexico)</item>
+        <item>Spanish (Spain)</item>
+        <item>Swedish</item>
+        <item>Thai</item>
+        <item>Turkish</item>
+        <item>Vietnamese</item>
+    </string-array>
     <string name="call_extras_switch_note">Hang up to switch Bots.</string>
 
     <!-- The Bot page's chat while it loads -->

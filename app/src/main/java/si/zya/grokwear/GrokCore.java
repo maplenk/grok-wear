@@ -451,6 +451,16 @@ final class GrokCore {
         saveRoster(root,saved);
         }
     }
+    /** A voice change Grok confirmed, kept on the saved Bot and the selected one until the next Bot list. */
+    synchronized void saveVoice(String account,String generation,String botId,JSONObject confirmed)throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
+        JSONObject root=rosterRoot(account,generation),saved=rosterOf(root);
+        JSONArray rows=saved.optJSONArray("candidates");
+        if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(botId.equals(row.optString("id"))){VoiceSettings.apply(row,confirmed);saveRoster(root,saved);break;}}
+        JSONObject bot=root.optJSONObject("bot");
+        if(bot!=null&&botId.equals(bot.optString("id"))){VoiceSettings.apply(bot,confirmed);store.write(root);}
+        }
+    }
     private JSONObject rosterRoot(String account,String generation)throws Exception {
         JSONObject root=linked();
         if(account==null||account.isEmpty()||generation==null||generation.isEmpty()
