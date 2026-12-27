@@ -196,17 +196,17 @@ public final class ReplyAlertService extends Service {
         // That chat is on screen: the app already shows the reply. Alerts turned off since: say nothing.
         if(botId.equals(MainActivity.openChat)||!enabled(this))return;
         // Out of usage: Grok's own words in place of a reply; the lock screen still names nothing.
-        if(alert.optBoolean("usage")){post(this,botId,CoreText.show(this,BotEvents.Waits.USAGE_TITLE),CoreText.show(this,BotEvents.Waits.USAGE_TEXT),getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
+        if(alert.optBoolean("usage")){post(this,botId,CoreText.show(this,BotEvents.Waits.USAGE_TITLE),CoreText.show(this,BotEvents.Waits.USAGE_TEXT),getString(R.string.notice_new),new Intent(this,HomeActivity.class));return;}
         // The Bot asks for your OK first: tapping opens its chat, where the request can be answered.
-        if(alert.optBoolean("approval")){String line=alert.optString("text");post(this,botId,getString(R.string.notice_needs_ok),line.isEmpty()?getString(R.string.approval_needed):CoreText.show(this,line),getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
+        if(alert.optBoolean("approval")){String line=alert.optString("text");post(this,botId,getString(R.string.notice_needs_ok),line.isEmpty()?getString(R.string.approval_needed):CoreText.show(this,line),getString(R.string.notice_new),new Intent(this,HomeActivity.class));return;}
         // A question for you, from someone on the Bot's phone call or the Bot's own with options: who asks, then the question; tapping opens its chat to answer.
-        if(alert.optBoolean("question")){String line=alert.optString("text");post(this,botId,CoreText.show(this,alert.optString("title")),line.isEmpty()?getString(R.string.notice_answer_in_chat):line.equals("Question")?getString(R.string.question_title):line,getString(R.string.notice_new),new Intent(this,MainActivity.class));return;}
-        notifyReply(this,botId,alert.optString("name"),alert.optString("text"),new Intent(this,MainActivity.class));
+        if(alert.optBoolean("question")){String line=alert.optString("text");post(this,botId,CoreText.show(this,alert.optString("title")),line.isEmpty()?getString(R.string.notice_answer_in_chat):line.equals("Question")?getString(R.string.question_title):line,getString(R.string.notice_new),new Intent(this,HomeActivity.class));return;}
+        notifyReply(this,botId,alert.optString("name"),alert.optString("text"),new Intent(this,HomeActivity.class));
     }
     private Notification waitingNotification(String name){
         NotificationManager manager=getSystemService(NotificationManager.class);
         if(manager!=null)manager.createNotificationChannel(new NotificationChannel(WAITING,getString(R.string.channel_waiting),NotificationManager.IMPORTANCE_MIN));
-        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,HomeActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new NotificationCompat.Builder(this,WAITING).setSmallIcon(R.drawable.ic_reply_status).setContentTitle(getString(R.string.notice_waiting))
             .setContentText(name==null||name.isEmpty()?getString(R.string.bot_your_bot):name).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).build();

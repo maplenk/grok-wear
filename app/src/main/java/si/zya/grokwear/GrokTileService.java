@@ -116,7 +116,7 @@ public final class GrokTileService extends TileService {
     }
     /** Opens the app: on its Bot list, a Bot's page (bot), or a call with the Primary Bot (talk). */
     private static ModifiersBuilders.Clickable open(Context context,String id,String bot){
-        ActionBuilders.AndroidActivity.Builder activity=new ActionBuilders.AndroidActivity.Builder().setPackageName(context.getPackageName()).setClassName(MainActivity.class.getName());
+        ActionBuilders.AndroidActivity.Builder activity=new ActionBuilders.AndroidActivity.Builder().setPackageName(context.getPackageName()).setClassName(HomeActivity.class.getName());
         if(bot!=null)activity.addKeyToExtraMapping(ReplyAlertService.OPEN_BOT,new ActionBuilders.AndroidStringExtra.Builder().setValue(bot).build());
         if("talk".equals(id))activity.addKeyToExtraMapping(TALK,new ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build());
         return new ModifiersBuilders.Clickable.Builder().setId(id.length()>64?id.substring(0,64):id)

@@ -53,7 +53,7 @@ public final class GrokComplicationService extends ComplicationDataSourceService
     private ComplicationData data(ComplicationType type,String name,String bot,int instance){
         Icon mic=Icon.createWithResource(this,R.drawable.ic_tile_mic);
         ComplicationText says=new PlainComplicationText.Builder(name.isEmpty()?getString(R.string.complication_open):getString(R.string.bot_talk_description,name)).build();
-        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent(this,MainActivity.class).setAction("complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent(this,HomeActivity.class).setAction("complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(GrokTileService.TALK,!name.isEmpty()),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)
             // The non-exported alias, like a reply alert's Talk, so no other app can start a call with these extras.
             :PendingIntent.getActivity(this,("complication:"+instance).hashCode(),new Intent().setClassName(this,ReplyAlertService.NOTICE_ACTIVITY).setAction("complication:talk:"+instance)

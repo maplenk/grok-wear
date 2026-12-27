@@ -33,6 +33,15 @@
     <string name="settings_microphone">Microphone</string>
 
     <!-- Microphone: which microphone calls use -->
+    <string name="settings_app_icon">App icon</string>
+    <string name="icon_title">App icon</string>
+    <string name="icon_intro">The watch may take a moment to show a new icon. If you set a watch button to open Grok Wear, set it again after changing this.</string>
+    <string name="icon_face">Face</string>
+    <string name="icon_face_detail">Black and white</string>
+    <string name="icon_bubble_white">White bubble</string>
+    <string name="icon_bubble_white_detail">Black and white</string>
+    <string name="icon_bubble">Orange bubble</string>
+    <string name="icon_bubble_detail">The original icon</string>
     <string name="mic_title">Microphone</string>
     <string name="mic_intro">If Grok doesn’t hear you through the watch, try another microphone. It applies from the next call.</string>
     <string name="mic_call">Call audio</string>
