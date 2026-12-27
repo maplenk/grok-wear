@@ -37,6 +37,12 @@ public final class BotAvatarView extends View {
         synchronized Face face(String shape,String expression)throws Exception {String key=shape+":"+expression;Face face=faces.get(key);if(face==null){face=new Face(source.getJSONObject("shapes").getJSONObject(shape),expression);faces.put(key,face);}return face;}
     }
     private static Designs shared;
+    private static Designs designs(Context context)throws Exception{synchronized(BotAvatarView.class){if(shared==null)shared=new Designs(context);return shared;}}
+    /** Reads the face designs (400 KB of JSON) off the main thread, so the first screen with a face doesn't wait for them. */
+    static void preload(Context context){Context app=context.getApplicationContext();
+        Thread reader=new Thread(()->{try{designs(app);}catch(Exception invalid){/* the first face tries again and says so */}},"grokwear-faces");reader.setDaemon(true);reader.start();}
+    /** Each avatar colour's screen accents, from the same designs the faces use. */
+    static JSONObject themeColors(Context context)throws Exception{return designs(context).source.getJSONObject("themeColors");}
     /**
      * Decoded photos by data URL, shared by every face. The screen is rebuilt on each render, so without this every
      * render of the Bot list decoded every photo again on the main thread. 4 MB holds about 40 photos at
@@ -54,6 +60,8 @@ public final class BotAvatarView extends View {
     private final Matrix photoMatrix=new Matrix();
     private boolean playing,attached,scheduled,reduced,preview;private String state="idle",shape="blob",name="",color="";
     private double frozenTime;
+    /** Which Bot this face stands for, so a rebuilt screen can match it to the one it replaces. */
+    String botKey;
     // Full-screen call face: the shipped clips at their own scale, with the Bot's voice level nudging the body.
     private boolean lively,bridging;private float fill=.76f,level,shownLevel;private String baseMood="neutral",liveMood;private Face liveFace;
     /** grow, squash x, squash y, hop x, hop y, pitch, yaw, roll: the last drawn pose, so a new clip eases in from it. */
@@ -66,7 +74,7 @@ public final class BotAvatarView extends View {
     static final long IDLE_MOTION_MS=6000;
     private boolean idleSettled(){return state.equals("idle")&&SystemClock.uptimeMillis()-epoch>=IDLE_MOTION_MS;}
     public BotAvatarView(Context context){super(context);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        try{synchronized(BotAvatarView.class){if(shared==null)shared=new Designs(context);designs=shared;}refresh();}catch(Exception invalid){setContentDescription("Bot face unavailable");}
+        try{designs=designs(context);refresh();}catch(Exception invalid){setContentDescription("Bot face unavailable");}
     }
     /** Bounded inline image only; never opens URLs or accepts SVG. Call on the UI thread. */
     public boolean setPhotoDataUrl(String value){
@@ -122,6 +130,15 @@ public final class BotAvatarView extends View {
     /** The face fills this share of the view and plays the original clips; list-sized faces keep the lighter motion. */
     public void setLively(boolean value,float share){lively=value;fill=share;bridging=false;updateSchedule();}
     public void running(boolean value){if(playing==value)return;if(!value)frozenTime=(SystemClock.uptimeMillis()-epoch)/1000.0;else epoch=SystemClock.uptimeMillis()-(long)(frozenTime*1000);playing=value;updateSchedule();}
+    /** Seconds into this list-sized face's idle motion, for the face that replaces it; -1 when it isn't idle. */
+    double idleSeconds(){return lively||!state.equals("idle")?-1:playing?(SystemClock.uptimeMillis()-epoch)/1000.0:frozenTime;}
+    /**
+     * Takes over from the face this Bot had before the screen was rebuilt, so a face that has settled stays at rest:
+     * otherwise every change to any Bot's row set the whole list blinking again. Call before state() and running().
+     */
+    void continueIdle(double seconds){if(seconds>=0&&!lively&&state.equals("idle"))frozenTime=seconds;}
+    /** Coming back to the app: idle faces breathe and blink again, as on a fresh screen. */
+    void greet(){if(!lively&&state.equals("idle")){frozenTime=0;epoch=SystemClock.uptimeMillis();}}
     public void setReducedMotion(boolean value){reduced=value;updateSchedule();}
     boolean animationScheduled(){return scheduled;}
     private boolean canAnimate(){boolean live=face!=null&&playing&&attached&&!reduced&&ValueAnimator.areAnimatorsEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getGlobalVisibleRect(visibleRect);
