@@ -31,6 +31,8 @@ final class EdgeScale {
         float t=1-edge/ZONE;t=t*t*(3-2*t);return 1-(1-MIN)*t;
     }
 
+    private static final int[] LOC=new int[2];
+
     /** Vertical scale clamped so a clickable row of heightDp never shrinks below minTouchDp. */
     static float touchSafeScale(float rawScale,float heightDp,float minTouchDp){
         if(heightDp<=0||minTouchDp<=0)return rawScale;
@@ -46,20 +48,25 @@ final class EdgeScale {
         return null;
     }
 
+    static boolean rowVisible(float top,float bottom,float screen){return bottom>0&&top<screen;}
+
     static void apply(ScrollView scroll,LinearLayout body){
         if(body==null||scroll.getHeight()==0)return;
         if(!scroll.getResources().getConfiguration().isScreenRound())return;
-        int[] at=new int[2];scroll.getLocationOnScreen(at);
+        scroll.getLocationOnScreen(LOC);
         float screen=scroll.getRootView().getHeight();if(screen<=0)return;
         float density=scroll.getResources().getDisplayMetrics().density;
-        each(body,at[1]-scroll.getScrollY(),screen,density);
+        each(body,LOC[1]-scroll.getScrollY(),screen,density);
     }
     private static void each(ViewGroup group,int originY,float screen,float density){
         for(int i=0;i<group.getChildCount();i++){View row=group.getChildAt(i);
             if("hero".equals(row.getTag())||row.getVisibility()!=View.VISIBLE)continue;
-            if(row instanceof LinearLayout&&("list".equals(row.getTag())||"chat".equals(row.getTag()))){each((ViewGroup)row,originY+row.getTop(),screen,density);continue;}
-            if(row.getHeight()==0)continue;
-            float centre=originY+row.getTop()+row.getHeight()/2f;
+            int h=row.getHeight();
+            if(h==0)continue;
+            int top=originY+row.getTop();
+            if(!rowVisible(top,top+h,screen))continue;
+            if(row instanceof LinearLayout&&("list".equals(row.getTag())||"chat".equals(row.getTag()))){each((ViewGroup)row,top,screen,density);continue;}
+            float centre=top+h/2f;
             float s=scale(centre/screen);
             View visual=visualChild(row);
             if(visual!=null){
@@ -69,9 +76,9 @@ final class EdgeScale {
                 }
                 continue;
             }
-            float sy=row.isClickable()&&density>0?touchSafeScale(s,row.getHeight()/density,MIN_TOUCH_DP):s;
+            float sy=row.isClickable()&&density>0?touchSafeScale(s,h/density,MIN_TOUCH_DP):s;
             if(Math.abs(row.getScaleX()-s)>.002f||Math.abs(row.getScaleY()-sy)>.002f){
-                row.setPivotX(row.getWidth()/2f);row.setPivotY(row.getHeight()/2f);row.setScaleX(s);row.setScaleY(sy);
+                row.setPivotX(row.getWidth()/2f);row.setPivotY(h/2f);row.setScaleX(s);row.setScaleY(sy);
             }
         }
     }

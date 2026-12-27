@@ -43,5 +43,10 @@ public class LookTest {
         float a=EdgeScale.scale(.05f),b=EdgeScale.scale(.15f);
         assertTrue(a<b&&b<1&&a>EdgeScale.MIN);
         assertEquals(EdgeScale.scale(.1f),EdgeScale.scale(.9f),1e-6);
+        assertFalse(EdgeScale.rowVisible(-100,-1,454));
+        assertFalse(EdgeScale.rowVisible(454,520,454));
+        assertTrue(EdgeScale.rowVisible(-20,10,454));
+        assertTrue(EdgeScale.rowVisible(440,500,454));
+        assertTrue(EdgeScale.rowVisible(100,200,454));
     }
 }

@@ -7,6 +7,7 @@ import org.json.JSONObject;
 final class AvatarMotion {
     static final class Track {
         final double[] times;final double[][] values,ease;
+        Track(double[] times,double[][] values,double[][] ease){this.times=times;this.values=values;this.ease=ease;}
         Track(JSONArray frames)throws Exception {
             int count=frames==null?0:frames.length();times=new double[count];values=new double[count][];ease=new double[count][];
             for(int i=0;i<count;i++){JSONObject frame=frames.getJSONObject(i);times[i]=frame.getDouble("t");
@@ -35,6 +36,9 @@ final class AvatarMotion {
     String mood(double time,String base){String result=base;for(int i=0;i<moodTimes.length&&moodTimes[i]<=time;i++)result=moods[i];return result;}
     /** How far the lids close around an expression change: the eyes swap shape while nearly shut. */
     double moodLids(double time){double result=0;for(double at:moodTimes){double away=Math.abs(time-at);if(away<MOOD_HALF)result=Math.max(result,1-away/MOOD_HALF);}return result;}
+    AvatarMotion(double duration,Track position,Track rotation,Track squash,Track scale,Track lids,double[] blinks,double[] moodTimes,String[] moods){
+        this.duration=duration;this.position=position;this.rotation=rotation;this.squash=squash;this.scale=scale;this.lids=lids;this.blinks=blinks;this.moodTimes=moodTimes;this.moods=moods;
+    }
     AvatarMotion(JSONObject clip)throws Exception {
         duration=clip.getDouble("duration");JSONObject tracks=clip.getJSONObject("tracks");
         position=new Track(tracks.optJSONArray("position"));rotation=new Track(tracks.optJSONArray("rotation"));

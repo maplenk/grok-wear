@@ -59,4 +59,15 @@ public class MessageTextTest {
         assertEquals("a [b", MessageText.plain("[a [b](https://example.test)"));
         assertEquals("x and [[z", MessageText.plain("![x](y) and [[[z](w)"));
     }
+    @Test public void plainFastPathAndManyBoldRangesStayExact() {
+        assertEquals("Ready when you are", MessageText.plain("  Ready when you are  "));
+        MessageText.Styled simple = MessageText.styled("  Ready when you are  ");
+        assertEquals("Ready when you are", simple.text);
+        assertArrayEquals(new int[0], simple.bold);
+        String many = "**a** **b** **c** **d** **e** **f** **g** **h** **i** **j**";
+        MessageText.Styled s = MessageText.styled(many);
+        assertEquals("a b c d e f g h i j", s.text);
+        assertEquals(20, s.bold.length);
+        assertEquals(MessageText.plain(many), s.text);
+    }
 }

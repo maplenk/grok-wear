@@ -24,9 +24,13 @@ final class GlowDrawable extends Drawable {
     private void build(Rect b){
         stale=false;float h=b.height(),w=b.width();
         wash.setShader(new LinearGradient(0,b.top,0,b.bottom,new int[]{Look.BACKGROUND,Look.BACKGROUND,washMiddle(bot),washBottom(bot)},new float[]{0,.22f,.55f,1},Shader.TileMode.CLAMP));
-        // A flat ellipse centred just below the edge, so the light runs the width of the screen rather than pooling in a spot.
-        int color=band(bot);RadialGradient radial=new RadialGradient(0,0,1,new int[]{Look.alpha(color,.8f),Look.alpha(color,.34f),Look.alpha(color,0)},new float[]{0,.5f,1},Shader.TileMode.CLAMP);
-        squash.setScale(w*.72f,h*.24f);squash.postTranslate(b.exactCenterX(),b.bottom+h*.02f);radial.setLocalMatrix(squash);light.setShader(radial);
+        if(kind==Kind.CALL){
+            // A flat ellipse centred just below the edge, so the light runs the width of the screen rather than pooling in a spot.
+            int color=band(bot);RadialGradient radial=new RadialGradient(0,0,1,new int[]{Look.alpha(color,.8f),Look.alpha(color,.34f),Look.alpha(color,0)},new float[]{0,.5f,1},Shader.TileMode.CLAMP);
+            squash.setScale(w*.72f,h*.24f);squash.postTranslate(b.exactCenterX(),b.bottom+h*.02f);radial.setLocalMatrix(squash);light.setShader(radial);
+        }else{
+            light.setShader(null);
+        }
     }
     @Override public void draw(Canvas canvas){Rect b=getBounds();if(b.isEmpty())return;if(stale)build(b);
         canvas.drawRect(b,wash);if(kind==Kind.CALL)canvas.drawRect(b.left,b.bottom-b.height()*.24f,b.right,b.bottom,light);}
