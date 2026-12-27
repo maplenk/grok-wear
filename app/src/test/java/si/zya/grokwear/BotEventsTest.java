@@ -47,7 +47,9 @@ public class BotEventsTest {
         assertEquals(2,event.value.getLong("unreadCount"));assertTrue(event.value.getBoolean("isRunning"));
         assertEquals("Synthetic reply text",event.value.getString("lastMessagePreview"));
         assertFalse("live rows never carry a photo",event.value.has("avatarDataUrl"));assertFalse(event.value.has("avatarShape"));
-        assertFalse(event.value.has("notifyOnUpdatesEnabled"));
+        assertFalse(event.value.getBoolean("hiddenFromSidebar"));
+        assertTrue(BotEvents.parse(upserted(agent(0,false).put("isHiddenFromSidebar",true))).value.getBoolean("hiddenFromSidebar"));
+        assertTrue(BotEvents.parse(upserted(agent(0,false).put("hiddenFromSidebar",true))).value.getBoolean("hiddenFromSidebar"));
         assertNull("groups are not Bots",BotEvents.parse(upserted(agent(0,false).put("isGroup",true))));
     }
     @Test public void liveRowsCarryWaitingForYouAndUnreadThreads()throws Exception{

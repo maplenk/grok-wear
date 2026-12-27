@@ -57,13 +57,16 @@ public final class GrokTileService extends TileService {
         JSONArray pins=prefs.optJSONArray("pinnedAgentIds");if(pins==null)return out;
         for(int i=0;i<pins.length()&&out.getJSONArray("pinned").length()<MAX_PINNED;i++){
             String id=pins.optString(i,"");if(id.isEmpty()||id.equals(main))continue;
-            JSONObject b=row(bots,id);if(b!=null)out.getJSONArray("pinned").put(b);
+            JSONObject b=row(bots,id,true);if(b!=null)out.getJSONArray("pinned").put(b);
         }
         return out;
     }
-    private static JSONObject row(JSONArray bots,String id)throws Exception{
+    private static JSONObject row(JSONArray bots,String id)throws Exception{return row(bots,id,false);}
+    private static JSONObject row(JSONArray bots,String id,boolean skipHidden)throws Exception{
         for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);
-            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512)return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}
+            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512){
+                if(skipHidden&&b.optBoolean("hiddenFromSidebar"))return null;
+                return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}}
         return null;
     }
     static String name(String raw){String n=raw.replaceAll("\\s+"," ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
