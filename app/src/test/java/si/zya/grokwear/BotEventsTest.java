@@ -115,6 +115,15 @@ public class BotEventsTest {
         // Idle from the saved row on: quiet for two minutes, a wait lapses.
         waits.start("bot-1","Ava","msg-2",0);waits.bot(rows.getJSONObject(0),1000);waits.expire(1000+BotEvents.Waits.QUIET_MS+1);assertFalse(waits.waiting("bot-1"));
     }
+    @Test public void aSavedRosterNeverMarksABotIdleOnceItsLiveRowSaidOtherwise()throws Exception{
+        JSONObject saved=BotEvents.Waits.activityOnly(new JSONArray().put(new JSONObject().put("id","bot-1").put("isRunning",false))).getJSONObject(0);
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
+        // The Bot starts on the message while the chat check is still loading; the roster saved before the send lands after.
+        waits.bot(new JSONObject().put("id","bot-1").put("isRunning",true),1000);waits.saved(saved,2000);
+        waits.expire(2000+BotEvents.Waits.QUIET_MS+1);assertTrue("still working, so still waiting",waits.waiting("bot-1"));
+        // With no live row yet, the saved one still says it's idle.
+        waits.start("bot-1","Ava","msg-2",0);waits.saved(saved,1000);waits.expire(1000+BotEvents.Waits.QUIET_MS+1);assertFalse(waits.waiting("bot-1"));
+    }
     @Test public void aQuestionFromTheBotsPhoneCallEndsTheWaitOnceGrokRevealsIt()throws Exception{
         long wall=CallQuestionsTest.REVEAL-1000;JSONObject entry=BotEvents.entry(CallQuestionsTest.entry(CallQuestionsTest.phoneCallQuestion()));
         BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
