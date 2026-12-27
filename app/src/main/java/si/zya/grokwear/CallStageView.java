@@ -58,16 +58,17 @@ final class CallStageView extends FrameLayout {
         captions=new CaptionPane(context,RoundStage.captionSp(side),px(width));at(captions,(top+bottom)/2,width,bottom-top);captions.setVisibility(INVISIBLE);captions.setAlpha(0);
         float visual=RoundStage.sideVisual(side),sideX=RoundStage.callSideX(side),sideY=RoundStage.callSideY(side),end=RoundStage.hangUp(side);
         mute=new StageButton(context,visual,RoundStage.TOUCH);mute.setOnClickListener(v->{tick(v);actions.mute();});mute.place(this,sideX,sideY);
-        // Home's Call button, seen only while it slides over and turns into Hang up.
+        hang=new StageButton(context,end,end).fill(Look.HANG_UP).icon(R.drawable.ic_m_call_end,end*.5f);
+        // No haptic here: ending the call gives its own, and one action vibrates once.
+        hang.setContentDescription(context.getString(R.string.call_hang_up));hang.setOnClickListener(v->actions.hangUp());hang.place(this,side/2,RoundStage.hangUpY(side));
+        // Home's Call button, seen only while it slides over and turns into Hang up: it
+        // fades out on top of it. Hang up itself stays opaque; animating its alpha from 0 lost its icon on the emulator.
         calling=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,22);calling.place(this,side/2,RoundStage.hangUpY(side));
         calling.setVisibility(GONE);calling.setClickable(false);calling.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         // Under Hang up, so where their touch circles meet, Hang up's own circle stays Hang up.
         latest=new StageButton(context,RoundStage.LATEST,RoundStage.TOUCH).fill(0xf2303033).icon(R.drawable.ic_m_chevron_down,18);
         latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side/2,RoundStage.latestY(side));
         latest.setVisibility(GONE);
-        hang=new StageButton(context,end,end).fill(Look.HANG_UP).icon(R.drawable.ic_m_call_end,end*.5f);
-        // No haptic here: ending the call gives its own, and one action vibrates once.
-        hang.setContentDescription(context.getString(R.string.call_hang_up));hang.setOnClickListener(v->actions.hangUp());hang.place(this,side/2,RoundStage.hangUpY(side));
         audio=new StageButton(context,visual,RoundStage.TOUCH);audio.setOnClickListener(v->{tick(v);actions.audio();});audio.place(this,side-sideX,sideY);refreshAudio();
         captions.onFollowChanged(this::showLatest);
         for(View control:new View[]{mute,hang,audio,latest})tapOnly(control);
@@ -190,8 +191,8 @@ final class CallStageView extends FrameLayout {
         float end=RoundStage.hangUp(side),visual=RoundStage.sideVisual(side),dx=px(RoundStage.homeBottomX(side)-side/2)*(rtl?-1:1),dy=px(RoundStage.homeBottomY(side)-RoundStage.hangUpY(side));
         calling.setVisibility(VISIBLE);calling.setTranslationX(dx);calling.setTranslationY(dy);
         calling.animate().translationX(0).translationY(0).scaleX(end/visual).scaleY(end/visual).rotation(135).alpha(0).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator()).withEndAction(()->calling.setVisibility(GONE));
-        hang.setTranslationX(dx);hang.setTranslationY(dy);hang.setScaleX(visual/end);hang.setScaleY(visual/end);hang.setRotation(-135);hang.setAlpha(0);
-        hang.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).rotation(0).alpha(1).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator());
+        hang.setTranslationX(dx);hang.setTranslationY(dy);hang.setScaleX(visual/end);hang.setScaleY(visual/end);hang.setRotation(-135);
+        hang.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).rotation(0).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator());
         float edge=faceSize*CALLING/RoundStage.innerRing(side);
         rings.setPivotX(px(side)/2f);rings.setPivotY(px(RoundStage.callFaceY(side)));rings.setScaleX(edge);rings.setScaleY(edge);rings.setAlpha(0);
         rings.animate().scaleX(1).scaleY(1).alpha(1).setDuration(ENTER_MS).setInterpolator(new DecelerateInterpolator());
