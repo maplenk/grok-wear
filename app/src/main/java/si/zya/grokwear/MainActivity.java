@@ -28,6 +28,11 @@ public class MainActivity extends Activity {
     // Material 3 roles, refreshed from Look at each draw (the watch's palette can change): text, quiet text, containers, accent.
     private static int WHITE=0xffffffff,SECONDARY=0xff8d8d93,SURFACE=0xff1e1e1e,BLUE=0xff006ceb,GLASS=0xff2c2c2e,CARD=0xff202020,RED=0xffe5484d,CARD_ROW=0xff1c1c1e;
     private static final int GREEN=0xff6dd58c,ORANGE=0xffffb340,END=0xffe46962,END_ICON=0xff410e0b;
+    private static final java.util.Set<String> CALL_SCREENS=java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting");
+    private static final java.util.Set<String> PIN_PREVIEW_SCREENS=java.util.Set.of("home_pinned","home_overflow","home_sections","bot_actions","pin_error","pins_full","bot_pinned");
+    private static final java.util.Set<String> PIN_RERENDER_SCREENS=java.util.Set.of("bots","ready","bot_actions");
+    private static final java.util.Set<String> ERROR_FACE_SCREENS=java.util.Set.of("error","dropped","offline");
+    private static final java.util.Set<String> REPORTABLE_SCREENS=java.util.Set.of("error","dropped","account_error");
     private void palette(){Look.load(this,preview);WHITE=Look.onSurface;SECONDARY=Look.onSurfaceVariant;SURFACE=Look.surfaceLow;BLUE=Look.primaryDim;GLASS=Look.surface;CARD=Look.surface;CARD_ROW=Look.dynamic?Look.surface:Look.BACKGROUND;RED=Look.error;}
     private final Handler main=new Handler(Looper.getMainLooper());
     // Debug preview only: a demo reply alert outlives the activity, as ReplyAlertService does for real sends.
@@ -137,8 +142,10 @@ public class MainActivity extends Activity {
     private Button callMute,qrCancel;
     private WaveformView waveform;private TextView callStatus;private FrameLayout callStage;private CallVolumeArc volumeArc;private boolean callCompact;
     private boolean bigFaceCall;private CallLabel callLabel;
-    private String captionLine="",shownCaption,renderedScreen="";private int shownMuteColor;private float shownStatusSize;private boolean bottomAction;
-    private final java.util.ArrayList<String> transcript=new java.util.ArrayList<>();private String transcriptLast="";
+    private String captionLine="",shownCaption,renderedScreen="",shownMuteState="";private int shownMuteColor,shownCallAccent=WHITE;private float shownStatusSize;private boolean bottomAction;private long shownDurationSec=-1;private String shownDurationText="";
+    private final java.util.ArrayList<String> transcript=new java.util.ArrayList<>();private String transcriptLast="";private boolean transcriptPlaceholder;
+    private final java.util.Map<String,BotRowHolder> botRows=new java.util.HashMap<>();
+    private PrimaryHeroHolder primaryHero;
     private final Runnable callClock=new Runnable(){public void run(){if(visible&&isCall()){updateCallText();main.postDelayed(this,1000);}}};
     private String loginAttempt="";
     private int side;
@@ -330,7 +337,7 @@ public class MainActivity extends Activity {
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
-        if(java.util.Set.of("home_pinned","home_overflow","home_sections","bot_actions","pin_error","pins_full","bot_pinned").contains(screen))previewPins(screen);
+        if(PIN_PREVIEW_SCREENS.contains(screen))previewPins(screen);
         if(screen.equals("compose_review")){draftMessage=previewMedia?previewDraft("Travel Bot"):"Use three sentences to introduce yourself";botName=previewMedia?"Travel Bot":"Wear test";}
         if(screen.equals("reader")){try{readerEntry=new JSONObject().put("role","assistant").put("atMs",System.currentTimeMillis()).put("text","**Alert:** Taipei to Tokyo one-way. The cheapest this month is **Oct 10 (Sat) NT$3,430**, NT$210 below last time (about **5.8%**), and your lowest on record.\n\nThe cheapest day moved to **Oct 10**; only 2 seats left at this fare. Your Oct 27 pick is now NT$3,980.");botName="Travel Bot";}catch(Exception ignored){}}
         if(screen.equals("ready_long")){clearHistory();try{historyEntries.put(new JSONObject().put("id","long-preview").put("role","assistant").put("text","**Research Bot** has an update.\nThe first task is ready for review.\nThe second task is waiting for input.\nThe third task has a draft.\nThe fourth task is ready tomorrow.\nThe fifth task has a short note.\nThe sixth task is still working.\nThe seventh task is waiting.\nThe eighth task is complete.\nThe ninth task needs review.\nThe tenth task has a summary.\nThe final task is done."));}catch(Exception ignored){}screen="ready";}
@@ -398,12 +405,9 @@ public class MainActivity extends Activity {
         if(!screen.equals("bots"))pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
         if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
-        for(BotAvatarView face:avatars)face.running(false);avatars.clear();orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;callStatus=null;callLabel=null;main.removeCallbacks(callClock);
+        for(BotAvatarView face:avatars)face.running(false);avatars.clear();botRows.clear();primaryHero=null;orb=null;if(waveform!=null)waveform.running(false);waveform=null;volumeArc=null;transcriptBody=null;transcriptPlaceholder=false;callStatus=null;callLabel=null;main.removeCallbacks(callClock);
         dropScreenListeners();
         palette();root=new FrameLayout(this);root.setBackgroundColor(Look.BACKGROUND);setContentView(root);
-        // Wear OS swipe-to-dismiss gives way to any view that can scroll sideways, and single-line text counts:
-        // without this, a swipe across a name, an excerpt or a button never goes back.
-        final FrameLayout laidOut=root;onLayout(root,()->noSideScroll(laidOut));
         ScrollView scroll=new ScrollView(this);currentScroll=scroll;scroll.setFocusable(true);scroll.setFocusableInTouchMode(true);scroll.requestFocus();scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-1,-1);sp.topMargin=dp(isCall()?(preview?27:19):30);// Pages scroll all the way to the round edge; the gap a hard bottom margin left becomes padding inside the page.
         int edgeRoom=isCall()?0:dp(screen.equals("bots")?9:screen.equals("done")?12:30);sp.bottomMargin=isCall()?dp(side*.12f+50):0;root.addView(scroll,sp);
@@ -508,6 +512,8 @@ public class MainActivity extends Activity {
         if(face==null||face.equals(Typeface.DEFAULT))face=Typeface.create(Typeface.DEFAULT,weight,false);
         FONTS.put(weight,face);return face;
     }
+    /** Single-line text that stays ellipsized without claiming Wear OS sideways swipe-to-dismiss gestures. */
+    private static void oneLine(TextView v,boolean ellipsize){v.setSingleLine(true);v.setHorizontallyScrolling(false);if(ellipsize)v.setEllipsize(android.text.TextUtils.TruncateAt.END);}
     private TextView text(String value,float size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);v.setPadding(0,0,0,0);
         // Whole words wrap; hyphenated fragments are hard to read on a small round screen.
         v.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);return v;}
@@ -517,7 +523,7 @@ public class MainActivity extends Activity {
     private void title(String value){TextView v=label(value,Look.TITLE_L-2,WHITE);v.setTypeface(font(600),Typeface.NORMAL);v.setAccessibilityHeading(true);v.setPadding(dp(8),dp(6),dp(8),0);gap(8);}
     /** A message the app's core wrote, in the watch's language (CoreText). */
     private String say(String message){return CoreText.show(this,message);}
-    private Button button(String value,Runnable action){Button b=new Button(this);b.setText(value);b.setTextSize(getResources().getConfiguration().fontScale>1.2f?13:Look.LABEL_M);b.setTextColor(WHITE);b.setTypeface(font(500));b.setAllCaps(false);b.setIncludeFontPadding(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(14),dp(6),dp(14),dp(6));b.setBackground(ripple(shape(GLASS,26)));b.setStateListAnimator(null);b.setElevation(0);b.setContentDescription(value);b.setOnClickListener(v->{navigation++;action.run();});return b;}
+    private Button button(String value,Runnable action){Button b=new Button(this);b.setText(value);b.setTextSize(getResources().getConfiguration().fontScale>1.2f?13:Look.LABEL_M);b.setTextColor(WHITE);b.setTypeface(font(500));b.setAllCaps(false);b.setIncludeFontPadding(false);b.setHorizontallyScrolling(false);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(14),dp(6),dp(14),dp(6));b.setBackground(ripple(shape(GLASS,26)));b.setStateListAnimator(null);b.setElevation(0);b.setContentDescription(value);b.setOnClickListener(v->{navigation++;action.run();});return b;}
     private Button action(String value,Runnable action){Button b=button(value,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(4);body.addView(b,p);
         Integer icon=actionIcon(value);if(icon!=null)iconize(b,icon,Look.primary);return b;}
     /**
@@ -541,7 +547,7 @@ public class MainActivity extends Activity {
     private Button action(String value,int icon,Runnable action){Button b=action(value,action);iconize(b,icon,Look.primary);return b;}
     private void iconize(Button b,int icon,int tint){
         android.graphics.drawable.Drawable d=getDrawable(icon).mutate();d.setTint(tint);d.setBounds(0,0,dp(22),dp(22));
-        b.setCompoundDrawablesRelative(d,null,null,null);b.setCompoundDrawablePadding(dp(10));b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setCompoundDrawablesRelative(d,null,null,null);b.setCompoundDrawablePadding(dp(10));b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);oneLine(b,true);
     }
     /** Wear's compact button: a short tonal pill with an icon, or a round icon button when it has no label. */
     private Button compact(String value,int icon,Runnable action){
@@ -592,7 +598,7 @@ public class MainActivity extends Activity {
     // The Talk label is larger; given as a size, not read from the text, so a translated label keeps it.
     private void styleTalk(Button talk){styleTalk(talk,getString(R.string.action_talk),15);}
     private void styleTalk(Button talk,String label){styleTalk(talk,label,12);}
-    private void styleTalk(Button talk,String label,int size){talk.setText(label);talk.setTextSize(size);talk.setCompoundDrawablesRelativeWithIntrinsicBounds(new VoiceGlyph(),null,null,null);talk.setCompoundDrawablePadding(dp(6));talk.setSingleLine(true);talk.setEllipsize(android.text.TextUtils.TruncateAt.END);int inset=Math.max(dp(8),(edgeWidthPx()-dp(26)-dp(8)-(int)Math.ceil(talk.getPaint().measureText(label)))/2);talk.setPadding(inset,dp(6),inset,dp(6));}
+    private void styleTalk(Button talk,String label,int size){talk.setText(label);talk.setTextSize(size);talk.setCompoundDrawablesRelativeWithIntrinsicBounds(new VoiceGlyph(),null,null,null);talk.setCompoundDrawablePadding(dp(6));oneLine(talk,true);int inset=Math.max(dp(8),(edgeWidthPx()-dp(26)-dp(8)-(int)Math.ceil(talk.getPaint().measureText(label)))/2);talk.setPadding(inset,dp(6),inset,dp(6));}
     private void primaryAction(JSONObject bot,boolean start){if(preview){choosePreview(bot.optString("name"));if(start)talk();}else chooseBot(bot.optString("id"),start);}
     private void botList(){
         JSONObject primary=primaryBot();java.util.List<JSONObject> pinned=pinnedBots(primary);
@@ -604,9 +610,10 @@ public class MainActivity extends Activity {
             BotAvatarView face=newAvatar(primary.optString("name"),primary);face.state("ready",WHITE,0);face.running(visible);avatars.add(face);face.setContentDescription(getString(primary.optBoolean("awaiting")?R.string.bot_primary_needs_you_description:R.string.bot_primary_description,primary.optString("name")));face.setOnClickListener(v->{navigation++;primaryAction(primary,false);});int faceSize=compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp((compactHero()?30:side*.34f-32)-lift);hero.addView(face,fp);
             // A drawn star rather than "★": the glyph comes from a fallback font whose line box sits it low in the circle.
             ImageView star=new ImageView(this);star.setImageResource(R.drawable.ic_m_star);star.setImageTintList(android.content.res.ColorStateList.valueOf(Look.onPrimary));star.setScaleType(ImageView.ScaleType.FIT_CENTER);star.setPadding(dp(5.5f),dp(5.5f),dp(5.5f),dp(5.5f));GradientDrawable badge=shape(Look.primary,12);badge.setStroke(dp(2),Look.BACKGROUND);star.setBackground(badge);star.setContentDescription(getString(R.string.bot_primary));FrameLayout.LayoutParams st=new FrameLayout.LayoutParams(dp(23),dp(23),Gravity.TOP|Gravity.CENTER_HORIZONTAL);st.leftMargin=dp(22);st.topMargin=fp.topMargin+dp(faceSize-21);hero.addView(star,st);
-            TextView name=text(primary.optString("name"),getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp((compactHero()?80:side*.535f-11)-lift);hero.addView(name,np);
+            TextView name=text(primary.optString("name"),getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);oneLine(name,true);FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp((compactHero()?80:side*.535f-11)-lift);hero.addView(name,np);
             boolean primaryAwaiting=primary.optBoolean("awaiting");String primaryPreview=MessageText.plain(primary.optString("lastMessagePreview",primaryAwaiting?"":getString(R.string.bot_ready_to_talk)));
-            TextView sub=text(primaryAwaiting?"":primaryPreview,compactHero()?11:12,SECONDARY);sub.setTag(primaryAwaiting?"bot_status":"bot_excerpt");if(primaryAwaiting)sub.setText(needsYou(primaryPreview));sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-lift);hero.addView(sub,xp);
+            TextView sub=text(primaryAwaiting?"":primaryPreview,compactHero()?11:12,SECONDARY);sub.setTag(primaryAwaiting?"bot_status":"bot_excerpt");if(primaryAwaiting)sub.setText(needsYou(primaryPreview));oneLine(sub,true);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-lift);hero.addView(sub,xp);
+            primaryHero=new PrimaryHeroHolder(primary.optString("id",""),primary.optString("name",""),primary.optString("avatarShape",""),primary.optString("avatarColor",""),face,sub);
             String talkTo=getString(R.string.bot_talk_description,primary.optString("name",getString(R.string.bot_your_primary)));
             Button talk=button(talkTo,()->primaryAction(primary,true));styleTalk(talk);talk.setContentDescription(talkTo);talk.setTag("home_primary_talk");talk.setTextColor(Look.onPrimary);talk.setBackground(edgeShape(Look.primary));talk.setEnabled(!historyStaging()&&!botSelectionPending);FrameLayout.LayoutParams ep=edgeParams();root.addView(talk,ep);
             LinearLayout list=new LinearLayout(this);list.setTag("list");list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(side*.055f),dp(10),dp(side*.055f),0);body.addView(list,new LinearLayout.LayoutParams(-1,-2));body=list;
@@ -657,7 +664,7 @@ public class MainActivity extends Activity {
     private void sectionHeading(String name,boolean folded,int count,Runnable toggle){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(10),dp(10),dp(6));row.setMinimumHeight(dp(40));
         row.setBackground(ripple(shape(0x00000000,20)));row.setClickable(true);row.setFocusable(true);
-        TextView label=text(folded?name+" · "+count:name,Look.TITLE_S,SECONDARY);label.setTypeface(font(500));label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setGravity(Gravity.START);
+        TextView label=text(folded?name+" · "+count:name,Look.TITLE_S,SECONDARY);label.setTypeface(font(500));oneLine(label,true);label.setGravity(Gravity.START);
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         ImageView chevron=new ImageView(this);android.graphics.drawable.Drawable d=getDrawable(R.drawable.ic_m_expand).mutate();d.setTint(SECONDARY);chevron.setImageDrawable(d);chevron.setRotation(folded?-90:0);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
@@ -692,20 +699,24 @@ public class MainActivity extends Activity {
         boolean working=working(metadata),awaiting=metadata!=null&&metadata.optBoolean("awaiting");int unread=metadata==null?0:Math.max(0,metadata.optInt("unreadCount",0));boolean hasUnread=metadata!=null&&(unread>0||metadata.optBoolean("hasUnread"));
         // Avatar with a green dot while the Bot is working, like the live status in Grok Bot's watch views.
         FrameLayout avatar=new FrameLayout(this);BotAvatarView face=newAvatar(name,metadata);face.state("ready",BLUE,0);face.running(visible);avatars.add(face);avatar.addView(face,new FrameLayout.LayoutParams(dp(34),dp(34)));
-        if(working)avatar.addView(statusDot(GREEN,CARD_ROW),dotAt(10,24,24));row.addView(avatar,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView nameLabel=text(name,Look.LABEL_M,WHITE);nameLabel.setTypeface(font(hasUnread?700:500));nameLabel.setTag("bot_name");nameLabel.setSingleLine(true);nameLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);nameLabel.setGravity(Gravity.START);nameLabel.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);names.addView(nameLabel,new LinearLayout.LayoutParams(-1,-2));
+        View dot=statusDot(GREEN,CARD_ROW);dot.setVisibility(working?View.VISIBLE:View.GONE);avatar.addView(dot,dotAt(10,24,24));row.addView(avatar,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        TextView nameLabel=text(name,Look.LABEL_M,WHITE);nameLabel.setTypeface(font(hasUnread?700:500));nameLabel.setTag("bot_name");oneLine(nameLabel,true);LinearLayout names=new LinearLayout(this);names.setOrientation(LinearLayout.VERTICAL);nameLabel.setGravity(Gravity.START);nameLabel.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);names.addView(nameLabel,new LinearLayout.LayoutParams(-1,-2));
         // Second line: "Needs you" while the Bot waits for you, "Working…" while busy, else the latest message, else the Bot's role.
         String previewText=metadata==null?"":metadata.optString("lastMessagePreview",""),role=metadata==null?"":metadata.optString("title","");
         String plainPreview=previewText.isEmpty()?"":MessageText.plain(previewText);
         String second=working?getString(R.string.bot_working):!plainPreview.isEmpty()?plainPreview:role;
-        if(awaiting||!second.isEmpty()){TextView sub=text(awaiting?"":second,12,working&&!awaiting?GREEN:SECONDARY);if(awaiting)sub.setText(needsYou(plainPreview));
-            sub.setTag(awaiting||working?"bot_status":"bot_excerpt");sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);sub.setGravity(Gravity.START);sub.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);names.addView(sub,new LinearLayout.LayoutParams(-1,-2));}
+        TextView sub=text(awaiting?"":second,12,working&&!awaiting?GREEN:SECONDARY);if(awaiting)sub.setText(needsYou(plainPreview));
+        sub.setTag(awaiting||working?"bot_status":"bot_excerpt");oneLine(sub,true);sub.setGravity(Gravity.START);sub.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        sub.setVisibility(awaiting||!second.isEmpty()?View.VISIBLE:View.GONE);names.addView(sub,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,-2,1);np.setMarginStart(dp(8));row.addView(names,np);
         // The dot needs a fixed width: a plain View that wraps its content takes all the room left, hiding the name.
-        if(hasUnread){View badge=unreadBadge(unread);LinearLayout.LayoutParams ub=new LinearLayout.LayoutParams(unread>0?-2:dp(8),dp(unread>0?18:8));ub.setMarginStart(dp(4));row.addView(badge,ub);}
+        View badge=hasUnread?unreadBadge(unread):null;
+        if(badge!=null){LinearLayout.LayoutParams ub=new LinearLayout.LayoutParams(unread>0?-2:dp(8),dp(unread>0?18:8));ub.setMarginStart(dp(4));row.addView(badge,ub);}
         row.setContentDescription(name+spokenState(awaiting,working,unread,hasUnread));
         if(selected){TextView check=text("✓",16,BLUE);check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(check,new LinearLayout.LayoutParams(dp(20),-2));}
-        if(metadata!=null&&!metadata.optString("id","").isEmpty()&&!isPrimaryId(metadata.optString("id")))row.setOnLongClickListener(v->{openBotActions(metadata);return true;});
+        String botId=metadata==null?"":metadata.optString("id","");
+        if(!botId.isEmpty()&&!isPrimaryId(botId))row.setOnLongClickListener(v->{openBotActions(metadata);return true;});
+        if(!botId.isEmpty())botRows.put(botId,new BotRowHolder(row,dot,nameLabel,sub,badge,selected,name,metadata.optString("avatarShape",""),metadata.optString("avatarColor","")));
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(getResources().getConfiguration().fontScale>1.2f?62:52));rp.topMargin=dp(6);body.addView(row,rp);
     }
     private boolean working(JSONObject metadata){return metadata!=null&&(metadata.optBoolean("isRunning")||metadata.optBoolean("isRunningTurn")||metadata.optBoolean("isComposingMessage"));}
@@ -763,7 +774,7 @@ public class MainActivity extends Activity {
         if(working)tile.addView(statusDot(GREEN,Color.BLACK),dotAt(12,47,40));
         if(awaiting)tile.addView(statusDot(ORANGE,Color.BLACK),dotAt(12,15,6));
         if(unread){View badge=unreadBadge(count);FrameLayout.LayoutParams at=new FrameLayout.LayoutParams(count>0?-2:dp(12),dp(count>0?18:12),Gravity.TOP|Gravity.LEFT);at.leftMargin=dp(count>0?44:47);at.topMargin=dp(count>0?2:6);tile.addView(badge,at);}
-        TextView label=text(name,12,WHITE);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(16),Gravity.TOP);lp.topMargin=dp(54);tile.addView(label,lp);
+        TextView label=text(name,12,WHITE);oneLine(label,true);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(16),Gravity.TOP);lp.topMargin=dp(54);tile.addView(label,lp);
         tile.setContentDescription(name+", "+getString(R.string.bot_spoken_pinned)+spokenState(awaiting,working,count,unread)+(selected?", "+getString(R.string.bot_spoken_selected):""));
         tile.setOnClickListener(v->{boolean call=pickToCall;navigation++;primaryAction(bot,call);});tile.setOnLongClickListener(v->{openBotActions(bot);return true;});
         if(id.equals(justPinnedId)){justPinnedId="";tile.setScaleX(.6f);tile.setScaleY(.6f);tile.setAlpha(0);tile.animate().scaleX(1).scaleY(1).alpha(1).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator()).start();}
@@ -790,7 +801,7 @@ public class MainActivity extends Activity {
     private void botActions(){
         JSONObject bot=actionsBot;String name=bot.optString("name",getString(R.string.bot_unnamed));
         BotAvatarView face=newAvatar(name,bot);face.state("ready",BLUE,0);face.running(visible);avatars.add(face);face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);body.addView(face,new LinearLayout.LayoutParams(dp(48),dp(48)));gap(2);
-        TextView title=label(name,15,WHITE);title.setTypeface(font(500));title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);gap(2);
+        TextView title=label(name,15,WHITE);title.setTypeface(font(500));oneLine(title,true);gap(2);
         View[] pin=pinViews(bot,true);if(pin[0]!=null)body.addView(pin[0],new LinearLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(48));pp.topMargin=dp(6);body.addView(pin[1],pp);
         Button talk=action(getString(R.string.action_talk),()->{actionsBot=null;screen="bots";primaryAction(bot,true);});styleTalk(talk);talk.setTextColor(Look.onPrimary);talk.setBackground(shape(Look.primary,26));talk.setContentDescription(getString(R.string.bot_talk_description,name));
@@ -816,7 +827,7 @@ public class MainActivity extends Activity {
         control.setBackground(new android.graphics.drawable.InsetDrawable(shape(GLASS,22),0,dp(2),0,dp(2)));
         if(saving){ProgressBar spinner=new ProgressBar(this);spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(WHITE));spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);control.addView(spinner,new LinearLayout.LayoutParams(dp(14),dp(14)));}
         else{ImageView icon=new ImageView(this);icon.setImageDrawable(new PinGlyph(WHITE,16,false,pinned));icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);control.addView(icon,new LinearLayout.LayoutParams(dp(16),dp(16)));}
-        TextView words=text(getString(saving?(pinSavingTarget?R.string.pin_pinning:R.string.pin_unpinning):pinned?R.string.pin_unpin:R.string.pin_pin),14,WHITE);words.setTypeface(font(500));words.setSingleLine(true);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2,-2);wp.setMarginStart(dp(6));control.addView(words,wp);
+        TextView words=text(getString(saving?(pinSavingTarget?R.string.pin_pinning:R.string.pin_unpinning):pinned?R.string.pin_unpin:R.string.pin_pin),14,WHITE);words.setTypeface(font(500));oneLine(words,false);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2,-2);wp.setMarginStart(dp(6));control.addView(words,wp);
         boolean usable=!saving&&online&&!full&&!botSelectionPending;control.setEnabled(usable);if(!usable&&!saving)control.setAlpha(.4f);
         control.setContentDescription(getString(saving?(pinSavingTarget?R.string.pin_pinning_description:R.string.pin_unpinning_description):pinned?R.string.pin_unpin_description:R.string.pin_pin_description,name));
         control.setOnClickListener(v->{navigation++;setPinned(bot,!pinned);});
@@ -852,7 +863,7 @@ public class MainActivity extends Activity {
         if(root!=null)root.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT);
         rerenderPins();refreshPins(true);
     }
-    private void rerenderPins(){if(visible&&java.util.Set.of("bots","ready","bot_actions").contains(screen)&&(preview||!VoiceService.snapshot().active))render();}
+    private void rerenderPins(){if(visible&&PIN_RERENDER_SCREENS.contains(screen)&&(preview||!VoiceService.snapshot().active))render();}
     /** Pins can change on the phone or desktop: re-read them at most every 30 seconds, or now after a failed write. */
     private void refreshPins(boolean now){
         if(preview||botsAccountBinding.isEmpty())return;long elapsed=android.os.SystemClock.elapsedRealtime();
@@ -960,13 +971,13 @@ public class MainActivity extends Activity {
         JSONObject pinBot=currentPinBot();View[] pin=pinBot==null?null:pinViews(pinBot,false);boolean caption=pin!=null&&pin[0]!=null;
         FrameLayout hero=new FrameLayout(this);hero.setTag("hero");hero.setMinimumHeight(dp(side-67));body.addView(hero,new LinearLayout.LayoutParams(-1,pin==null?dp(side-67):-2));
         BotAvatarView face=newAvatar(botName,selectedMetadata);face.state(screen.equals("done")?"done":"ready",accent(),0);face.running(visible);avatars.add(face);int faceSize=pin!=null?(caption?40:47):compactHero()?48:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(pin!=null?(caption?32:31)-HERO_LIFT:compactHero()?30:side*.34f-32-HERO_LIFT);hero.addView(face,fp);
-        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setContentDescription(getString(R.string.ready_current_bot,botName));FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
+        TextView name=text(botName,getResources().getConfiguration().fontScale>1.2f?12:16,WHITE);name.setTypeface(font(600));oneLine(name,true);name.setContentDescription(getString(R.string.ready_current_bot,botName));FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(dp(side*.76f),dp(22),Gravity.TOP|Gravity.CENTER_HORIZONTAL);np.topMargin=dp(pin!=null?(caption?67:74)-HERO_LIFT:compactHero()?80:side*.535f-11-HERO_LIFT);hero.addView(name,np);
         if(pin!=null){LinearLayout stack=new LinearLayout(this);stack.setOrientation(LinearLayout.VERTICAL);stack.setGravity(Gravity.CENTER_HORIZONTAL);
             if(caption){pin[0].setLayoutParams(new LinearLayout.LayoutParams(-2,-2));stack.addView(pin[0]);}
             stack.addView(pin[1],new LinearLayout.LayoutParams(-2,dp(48)));
             FrameLayout.LayoutParams sp2=new FrameLayout.LayoutParams(dp(side*.76f),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);sp2.topMargin=np.topMargin+dp(22);hero.addView(stack,sp2);}
         else{String last="";if(historyEntries.length()>0){JSONObject entry=historyEntries.optJSONObject(historyEntries.length()-1);if(entry!=null)last=entry.optString("text");}if(last.isEmpty())last=selectedMetadata.optString("lastMessagePreview","");
-            TextView excerpt=text(last.isEmpty()?getString(preview?R.string.ready_preview_excerpt:R.string.bot_ready_to_talk):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");excerpt.setSingleLine(true);excerpt.setEllipsize(android.text.TextUtils.TruncateAt.END);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
+            TextView excerpt=text(last.isEmpty()?getString(preview?R.string.ready_preview_excerpt:R.string.bot_ready_to_talk):MessageText.plain(last),compactHero()?11:12,SECONDARY);excerpt.setTag("bot_excerpt");oneLine(excerpt,true);FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(side*.76f),dp(20),Gravity.TOP|Gravity.CENTER_HORIZONTAL);xp.topMargin=dp(Math.min(side-88,side*.615f-10)-(pin==null&&!compactHero()?HERO_LIFT:0));hero.addView(excerpt,xp);}
         LinearLayout chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);chat.setPadding(dp(side*.12f),dp(10),dp(side*.12f),0);body.addView(chat,new LinearLayout.LayoutParams(-1,-2));body=chat;
         // Swipe goes back too; these small buttons are for anyone who doesn't know the gesture. Above the chat, so
         // "scroll to the newest message" still ends on a message.
@@ -1008,7 +1019,7 @@ public class MainActivity extends Activity {
         // Yours sit at the end edge: the right, or the left in a right-to-left language.
         d.setCornerRadii(mine!=rtl()?new float[]{r,r,r,r,t,t,r,r}:new float[]{r,r,r,r,r,r,t,t});return d;}
     /** A list's header, as Wear's ListHeader: centred, title-small, quieter than the screen title. */
-    private void listHeader(String name){TextView h=label(name,Look.TITLE_S,SECONDARY);h.setTypeface(font(500));h.setAccessibilityHeading(true);h.setSingleLine(true);h.setEllipsize(android.text.TextUtils.TruncateAt.END);h.setPadding(0,dp(10),0,dp(4));}
+    private void listHeader(String name){TextView h=label(name,Look.TITLE_S,SECONDARY);h.setTypeface(font(500));h.setAccessibilityHeading(true);oneLine(h,true);h.setPadding(0,dp(10),0,dp(4));}
     /** Message text with **bold** key words and numbers kept bold. */
     private CharSequence rich(MessageText.Styled styled){
         if(styled.bold.length==0)return styled.text;
@@ -1270,9 +1281,56 @@ public class MainActivity extends Activity {
     private final Runnable gapRefresh=()->{if(visible&&!preview&&screen.equals("bots"))refreshBots(true);};
     private boolean liveCurrent(String identity){return visible&&!preview&&!identity.isEmpty()&&identity.equals(botsAccountBinding)&&!VoiceService.snapshot().active&&!isCall();}
     private static final String[] LIVE_KEYS={"name","title","avatarShape","avatarColor","hasUnread","unreadCount","isRunning","isRunningTurn","isComposingMessage","lastMessagePreview","lastActivityAt","lastViewedAt","awaiting"};
+    private static final class BotRowHolder {
+        final LinearLayout row;final View dot;final TextView nameLabel,sub;View badge;final boolean selected;
+        final String name,shape,color;
+        BotRowHolder(LinearLayout row,View dot,TextView nameLabel,TextView sub,View badge,boolean selected,String name,String shape,String color){
+            this.row=row;this.dot=dot;this.nameLabel=nameLabel;this.sub=sub;this.badge=badge;this.selected=selected;this.name=name;this.shape=shape;this.color=color;
+        }
+    }
+    private static final class PrimaryHeroHolder {
+        final String id,name,shape,color;final BotAvatarView face;final TextView sub;
+        PrimaryHeroHolder(String id,String name,String shape,String color,BotAvatarView face,TextView sub){
+            this.id=id;this.name=name;this.shape=shape;this.color=color;this.face=face;this.sub=sub;
+        }
+    }
+    private boolean updateBotInPlace(String id,JSONObject merged){
+        if(primaryHero!=null&&id.equals(primaryHero.id)){
+            if(!primaryHero.name.equals(merged.optString("name",""))||!primaryHero.shape.equals(merged.optString("avatarShape",""))||!primaryHero.color.equals(merged.optString("avatarColor","")))return false;
+            boolean awaiting=merged.optBoolean("awaiting");
+            String plainPreview=MessageText.plain(merged.optString("lastMessagePreview",awaiting?"":getString(R.string.bot_ready_to_talk)));
+            primaryHero.sub.setTag(awaiting?"bot_status":"bot_excerpt");
+            primaryHero.sub.setText(awaiting?needsYou(plainPreview):plainPreview);
+            primaryHero.face.setContentDescription(getString(awaiting?R.string.bot_primary_needs_you_description:R.string.bot_primary_description,primaryHero.name));
+            return true;
+        }
+        BotRowHolder h=botRows.get(id);
+        if(h==null)return false;
+        if(!h.name.equals(merged.optString("name",""))||!h.shape.equals(merged.optString("avatarShape",""))||!h.color.equals(merged.optString("avatarColor","")))return false;
+        boolean working=working(merged),awaiting=merged.optBoolean("awaiting");
+        int unread=Math.max(0,merged.optInt("unreadCount",0));boolean hasUnread=unread>0||merged.optBoolean("hasUnread");
+        h.dot.setVisibility(working?View.VISIBLE:View.GONE);
+        h.nameLabel.setTypeface(font(hasUnread?700:500));
+        String previewText=merged.optString("lastMessagePreview",""),role=merged.optString("title","");
+        String plainPreview=previewText.isEmpty()?"":MessageText.plain(previewText);
+        String second=working?getString(R.string.bot_working):!plainPreview.isEmpty()?plainPreview:role;
+        h.sub.setTextColor(working&&!awaiting?GREEN:SECONDARY);
+        h.sub.setTag(awaiting||working?"bot_status":"bot_excerpt");
+        h.sub.setText(awaiting?needsYou(plainPreview):second);
+        h.sub.setVisibility(awaiting||!second.isEmpty()?View.VISIBLE:View.GONE);
+        if(h.badge!=null){h.row.removeView(h.badge);h.badge=null;}
+        if(hasUnread){
+            View badge=unreadBadge(unread);
+            LinearLayout.LayoutParams ub=new LinearLayout.LayoutParams(unread>0?-2:dp(8),dp(unread>0?18:8));ub.setMarginStart(dp(4));
+            int insertAt=h.selected?h.row.getChildCount()-1:h.row.getChildCount();
+            h.row.addView(badge,insertAt,ub);h.badge=badge;
+        }
+        h.row.setContentDescription(h.name+spokenState(awaiting,working,unread,hasUnread));
+        return true;
+    }
     private void liveBot(JSONObject row){
-        String id=row.optString("id");boolean found=false,changed=false;
-        try{for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b==null||!id.equals(b.optString("id")))continue;found=true;changed|=merge(b,row);}
+        String id=row.optString("id");boolean found=false,changed=false;JSONObject updated=null;
+        try{for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b==null||!id.equals(b.optString("id")))continue;found=true;changed|=merge(b,row);updated=b;}
             if(id.equals(selectedMetadata.optString("id")))merge(selectedMetadata,row);}catch(Exception ignored){}
         // A Bot this watch hasn't listed yet: read the roster the usual way.
         if(!found){if(screen.equals("bots"))refreshBots(false);return;}
@@ -1280,7 +1338,7 @@ public class MainActivity extends Activity {
         // with a count, only the chat's own unread messages count.
         long now=android.os.SystemClock.elapsedRealtime(),count=row.optLong("unreadCount",-1);
         if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
-        if(changed&&screen.equals("bots")){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
+        if(changed&&screen.equals("bots")&&(updated==null||!updateBotInPlace(id,updated))){main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);}
     }
     /** Copies a live row's fields; returns whether a Bot row would look different. */
     private boolean merge(JSONObject into,JSONObject row)throws Exception {
@@ -1561,7 +1619,7 @@ public class MainActivity extends Activity {
     private void reader(){
         JSONObject entry=readerEntry==null?new JSONObject():readerEntry;String who=entry.optString("role").equals("user")?getString(R.string.speaker_you):botName;
         body.setPadding(dp(side*.11f),dp(18),dp(side*.11f),dp(side*.22f));
-        TextView from=label(who+historyTime(entry),12,SECONDARY);from.setSingleLine(true);from.setEllipsize(android.text.TextUtils.TruncateAt.END);gap(6);
+        TextView from=label(who+historyTime(entry),12,SECONDARY);oneLine(from,true);gap(6);
         String raw=entry.optString("text",getString(R.string.message_unavailable));
         MessageText.Styled styled=MessageText.styled(raw);
         TextView message=label("",16,WHITE);message.setText(rich(styled));message.setGravity(Gravity.START);message.setLineSpacing(0,1.12f);
@@ -1573,21 +1631,21 @@ public class MainActivity extends Activity {
         restored.post(()->{if(currentScroll==restored&&screen.equals(back))restored.scrollTo(0,y);});
     }
     private int userBubble(){return Look.primaryContainer;}
-    private String duration(long ms){return String.format(java.util.Locale.ROOT,"%d:%02d",Math.max(0,ms)/60000,(Math.max(0,ms)/1000)%60);}
+    private String duration(long ms){long sec=Math.max(0,ms)/1000;if(sec==shownDurationSec)return shownDurationText;shownDurationSec=sec;shownDurationText=(sec/60)+":"+(sec%60<10?"0":"")+(sec%60);return shownDurationText;}
     private void loadBotChat(){if(preview){previewHistory("history");render();return;}if(historyLoading||VoiceService.snapshot().active)return;historyAgent=selectedMetadata.optString("id");historyAccount=botsAccountBinding;loadHistory(false);
         String id=selectedMetadata.optString("id","");if(replyChecks==0)refreshMessages(id);markRead(id,false);}
-    private boolean isCall(){return java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting").contains(screen);}
+    private boolean isCall(){return CALL_SCREENS.contains(screen);}
     private void call(){
-        shownCaption=null;shownMuteColor=0;shownStatusSize=0;callLabel=null;
+        shownCaption=null;shownMuteColor=0;shownMuteState="";shownStatusSize=0;callLabel=null;shownCallAccent=accent();
         // The full-screen face has no room for live captions, so text-only calls keep the captioned layout.
         bigFaceCall=wantBigFace();
         if(bigFaceCall){faceCall();return;}
         FrameLayout.LayoutParams sp=(FrameLayout.LayoutParams)currentScroll.getLayoutParams();sp.topMargin=0;sp.bottomMargin=dp(62);currentScroll.setLayoutParams(sp);body.setPadding(0,0,0,dp(24));
         callStage=new FrameLayout(this);body.addView(callStage,new LinearLayout.LayoutParams(-1,dp(side-62)));callCompact=!caption.isEmpty();
-        orb=newAvatar(botName,selectedMetadata);avatars.add(orb);orb.state(CallFace.orb(screen,preview?"":VoiceService.snapshot().state,preview),accent(),0);orb.running(visible);orb.setOnClickListener(v->{if(preview){screen="listening";caption="";updateCallText();}else VoiceService.interrupt(this);});
+        orb=newAvatar(botName,selectedMetadata);avatars.add(orb);orb.state(CallFace.orb(screen,preview?"":VoiceService.snapshot().state,preview),shownCallAccent,0);orb.running(visible);orb.setOnClickListener(v->{if(preview){screen="listening";caption="";updateCallText();}else VoiceService.interrupt(this);});
         int faceSize=callCompact?44:64;FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(faceSize),dp(faceSize),Gravity.TOP|Gravity.CENTER_HORIZONTAL);fp.topMargin=dp(side*(callCompact?.25f:.34f)-faceSize/2f);callStage.addView(orb,fp);
-        callBot=text(botName,getResources().getConfiguration().fontScale>1.2f?12:15,WHITE);callBot.setTypeface(font(600));callBot.setSingleLine(true);callBot.setEllipsize(android.text.TextUtils.TruncateAt.END);callBot.setContentDescription(getString(R.string.ready_current_bot,botName));placeCall(callBot,callCompact?.385f:.535f,22);
-        LinearLayout status=new LinearLayout(this);status.setGravity(Gravity.CENTER);waveform=new WaveformView(this);waveform.setColor(accent());waveform.running(visible);status.addView(waveform,new LinearLayout.LayoutParams(dp(36),dp(18)));callStatus=text("",13,SECONDARY);callStatus.setSingleLine(true);callStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams statusText=new LinearLayout.LayoutParams(-2,-2);statusText.setMarginStart(dp(10));status.addView(callStatus,statusText);placeCall(status,callCompact?.47f:.615f,22);
+        callBot=text(botName,getResources().getConfiguration().fontScale>1.2f?12:15,WHITE);callBot.setTypeface(font(600));oneLine(callBot,true);callBot.setContentDescription(getString(R.string.ready_current_bot,botName));placeCall(callBot,callCompact?.385f:.535f,22);
+        LinearLayout status=new LinearLayout(this);status.setGravity(Gravity.CENTER);waveform=new WaveformView(this);waveform.setColor(shownCallAccent);waveform.running(visible);status.addView(waveform,new LinearLayout.LayoutParams(dp(36),dp(18)));callStatus=text("",13,SECONDARY);oneLine(callStatus,true);LinearLayout.LayoutParams statusText=new LinearLayout.LayoutParams(-2,-2);statusText.setMarginStart(dp(10));status.addView(callStatus,statusText);placeCall(status,callCompact?.47f:.615f,22);
         callCaption=text(caption,getResources().getConfiguration().fontScale>1.2f?12:14,WHITE);callCaption.setMaxLines(side<200||getResources().getConfiguration().fontScale>1.2f?1:2);callCaption.setEllipsize(android.text.TextUtils.TruncateAt.END);callCaption.setOnClickListener(v->showCaption());placeCall(callCaption,.56f,side<200?24:40);FrameLayout.LayoutParams captionPosition=(FrameLayout.LayoutParams)callCaption.getLayoutParams();captionPosition.topMargin+=dp(7);callCaption.setLayoutParams(captionPosition);callHint=null;
         // Material 3 call controls: a round mic toggle and a wider red End pill, as Wear OS's call screens pair them.
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(136),dp(52),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);cp.bottomMargin=dp(side*.04f);root.addView(controls,cp);
@@ -1641,7 +1699,26 @@ public class MainActivity extends Activity {
         android.graphics.drawable.Drawable d=getDrawable(resume?R.drawable.ic_m_play:muted?R.drawable.ic_m_mic_off:R.drawable.ic_m_mic).mutate();
         d.setTint(muted&&!resume?Look.onSecondaryContainer:resume?Look.onPrimaryContainer:WHITE);return new android.graphics.drawable.InsetDrawable(d,dp(14));
     }
-    private void renderTranscript(){if(transcriptBody==null)return;transcriptBody.removeAllViews();if(transcript.isEmpty())transcriptBody.addView(text(getString(R.string.call_no_transcript),12,SECONDARY));for(String line:transcript){TextView t=text(MessageText.plain(line),14,line.startsWith(getString(R.string.speaker_you)+": ")?SECONDARY:WHITE);t.setGravity(Gravity.START);t.setPadding(0,dp(6),0,dp(6));transcriptBody.addView(t);}}
+    private TextView transcriptLineView(String line){
+        TextView t=text(MessageText.plain(line),14,line.startsWith(getString(R.string.speaker_you)+": ")?SECONDARY:WHITE);
+        t.setGravity(Gravity.START);t.setPadding(0,dp(6),0,dp(6));return t;
+    }
+    private void renderTranscript(){if(transcriptBody==null)return;transcriptBody.removeAllViews();transcriptPlaceholder=false;
+        if(transcript.isEmpty()){transcriptBody.addView(text(getString(R.string.call_no_transcript),12,SECONDARY));transcriptPlaceholder=true;return;}
+        for(String line:transcript)transcriptBody.addView(transcriptLineView(line));
+    }
+    private void updateTranscriptView(String line,boolean replaced){
+        if(transcriptBody==null)return;
+        if(transcriptPlaceholder){transcriptBody.removeAllViews();transcriptPlaceholder=false;}
+        if(replaced&&transcriptBody.getChildCount()>0){
+            TextView last=(TextView)transcriptBody.getChildAt(transcriptBody.getChildCount()-1);
+            last.setText(MessageText.plain(line));
+            last.setTextColor(line.startsWith(getString(R.string.speaker_you)+": ")?SECONDARY:WHITE);
+            return;
+        }
+        transcriptBody.addView(transcriptLineView(line));
+        while(transcriptBody.getChildCount()>40)transcriptBody.removeViewAt(0);
+    }
     private String callLimitNotice(long elapsedMs){if(elapsedMs<240000)return "";long seconds=Math.max(0,(300000-elapsedMs+999)/1000);return seconds>=60?getString(R.string.call_minute_left):getString(R.string.call_seconds_left,seconds);}
     /** The call's status line, saying first that the call is muted or paused. */
     private String held(String phase,String status){return phase.equals("muted")?getString(R.string.call_muted,status):phase.equals("paused")?getString(R.string.call_paused,status):status;}
@@ -1660,11 +1737,11 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)callStatus.getLayoutParams();int margin=showLimit?0:dp(10);if(p.getMarginStart()!=margin){p.setMarginStart(margin);callStatus.setLayoutParams(p);}
         }}
         if(waveform!=null)waveform.state(phase,preview?(phase.equals("speaking")?.55f:phase.equals("listening")?.22f:0):snap.muted?0:screen.equals("speaking")?snap.outputLevel:snap.inputLevel);
-        if(callMute!=null){boolean muted=preview?previewMuted:snap.muted;String muteLabel=getString(phase.equals("paused")?R.string.call_resume:muted?R.string.call_unmute:R.string.call_mute);if(!muteLabel.contentEquals(callMute.getContentDescription())){callMute.setContentDescription(muteLabel);callMute.setForeground(micIcon(muted,phase.equals("paused")));}int muteColor=phase.equals("paused")?Look.primaryContainer:muted?Look.secondaryContainer:GLASS;if(muteColor!=shownMuteColor){shownMuteColor=muteColor;callMute.setBackground(ripple(shape(muteColor,26)));}callMute.setStateDescription(getString(phase.equals("paused")?R.string.call_paused_state:muted?R.string.call_muted_state:R.string.call_mic_on_state));}
+        if(callMute!=null){boolean muted=preview?previewMuted:snap.muted;String muteLabel=getString(phase.equals("paused")?R.string.call_resume:muted?R.string.call_unmute:R.string.call_mute);if(!muteLabel.contentEquals(callMute.getContentDescription())){callMute.setContentDescription(muteLabel);callMute.setForeground(micIcon(muted,phase.equals("paused")));}int muteColor=phase.equals("paused")?Look.primaryContainer:muted?Look.secondaryContainer:GLASS;if(muteColor!=shownMuteColor){shownMuteColor=muteColor;callMute.setBackground(ripple(shape(muteColor,26)));}String muteState=getString(phase.equals("paused")?R.string.call_paused_state:muted?R.string.call_muted_state:R.string.call_mic_on_state);if(!muteState.equals(shownMuteState)){shownMuteState=muteState;callMute.setStateDescription(muteState);}}
         // The on-screen line follows playback; the transcript below keeps the whole answer.
         String spoken=preview||captionLine.isEmpty()?caption:captionLine;
         if(callCaption!=null&&!spoken.equals(shownCaption)){shownCaption=spoken;callCaption.setText(MessageText.plain(spoken));callCaption.setVisibility(spoken.isEmpty()?View.GONE:View.VISIBLE);callCaption.setTextColor("You".equalsIgnoreCase(speaker)?SECONDARY:WHITE);callCaption.setContentDescription((speaker.isEmpty()?"":speakerName()+": ")+spoken);}
-        if(!caption.isEmpty()&&!caption.equals(transcriptLast)){String who="You".equalsIgnoreCase(speaker)?getString(R.string.speaker_you):botName;String line=who+": "+caption;if(!transcript.isEmpty()&&transcript.get(transcript.size()-1).startsWith(who+": "))transcript.set(transcript.size()-1,line);else transcript.add(line);while(transcript.size()>40)transcript.remove(0);transcriptLast=caption;renderTranscript();}
+        if(!caption.isEmpty()&&!caption.equals(transcriptLast)){String who="You".equalsIgnoreCase(speaker)?getString(R.string.speaker_you):botName;String line=who+": "+caption;boolean replaced=!transcript.isEmpty()&&transcript.get(transcript.size()-1).startsWith(who+": ");if(replaced)transcript.set(transcript.size()-1,line);else transcript.add(line);while(transcript.size()>40)transcript.remove(0);transcriptLast=caption;updateTranscriptView(line,replaced);}
         if(!bigFaceCall&&!caption.isEmpty()&&!callCompact&&orb!=null){callCompact=true;FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)orb.getLayoutParams();p.width=dp(44);p.height=dp(44);p.topMargin=dp(side*.25f-22);orb.setLayoutParams(p);orb.setScaleX(64f/44);orb.setScaleY(64f/44);orb.animate().scaleX(1).scaleY(1).setDuration(android.animation.ValueAnimator.areAnimatorsEnabled()?520:0).start();moveCall(callBot,.385f);if(callStatus!=null)moveCall((View)callStatus.getParent(),.47f);}
     }
     private void moveCall(View v,float at){FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)v.getLayoutParams();p.topMargin=dp(side*at-11);v.setLayoutParams(p);}
@@ -1722,10 +1799,10 @@ public class MainActivity extends Activity {
     private String speakerName(){return "You".equalsIgnoreCase(speaker)?getString(R.string.speaker_you):speaker;}
     private void showCaption(){String full=caption;if(full.isEmpty())return;ScrollView scroll=new ScrollView(this);TextView t=text(MessageText.plain(full),14,"You".equalsIgnoreCase(speaker)?SECONDARY:WHITE);t.setPadding(dp(18),dp(12),dp(18),dp(12));scroll.addView(t);new android.app.AlertDialog.Builder(this).setTitle(speaker.isEmpty()?getString(R.string.call_caption):speakerName()).setView(scroll).setPositiveButton(getString(R.string.action_close),(d,w)->{}).show();}
     private void message(String heading,String detail,String action,Runnable run){
-        if(java.util.Set.of("error","dropped","offline").contains(screen)){BotAvatarView face=newAvatar(botName,selectedMetadata);face.state(screen.equals("error")?"error":"dropped",BLUE,0);face.running(visible);avatars.add(face);body.addView(face,new LinearLayout.LayoutParams(dp(32),dp(32)));}
+        if(ERROR_FACE_SCREENS.contains(screen)){BotAvatarView face=newAvatar(botName,selectedMetadata);face.state(screen.equals("error")?"error":"dropped",BLUE,0);face.running(visible);avatars.add(face);body.addView(face,new LinearLayout.LayoutParams(dp(32),dp(32)));}
         title(heading);label(detail,14,SECONDARY);gap(9);
         // A call that broke or a sign-in problem: reported from here, named in the issue, and Back returns here.
-        String here=screen;if(java.util.Set.of("error","dropped","account_error").contains(here))this.action(getString(R.string.action_report_problem),()->openReport(heading+": "+detail,here));
+        String here=screen;if(REPORTABLE_SCREENS.contains(here))this.action(getString(R.string.action_report_problem),()->openReport(heading+": "+detail,here));
         this.action(getString(R.string.action_back),()->goHome());edgeAction(action,run);}
     /** Primary action pinned above the bottom edge, like Talk: it can never scroll off a round screen. */
     private Button edgeAction(String value,Runnable run){
@@ -1742,7 +1819,7 @@ public class MainActivity extends Activity {
         LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER);
         BotAvatarView face=newAvatar(botName,selectedMetadata);face.state("done",accent(),0);face.running(visible);avatars.add(face);
         face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);heading.addView(face,new LinearLayout.LayoutParams(dp(30),dp(30)));
-        TextView name=text(botName,16,WHITE);name.setTypeface(font(600),Typeface.NORMAL);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setAccessibilityHeading(true);
+        TextView name=text(botName,16,WHITE);name.setTypeface(font(600),Typeface.NORMAL);oneLine(name,true);name.setAccessibilityHeading(true);
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-2,-2);np.setMarginStart(dp(6));heading.addView(name,np);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(10);body.addView(heading,hp);gap(4);
         long ms=preview?previewElapsedMs:hasCurrentReceipt()&&receiptElapsed>0?receiptElapsed:VoiceService.snapshot().elapsedMs;
@@ -2265,10 +2342,10 @@ public class MainActivity extends Activity {
         else{safeError=s.error;screen="Call dropped".equals(s.state)?"dropped":s.error.isEmpty()?(AfterCall.shows(isCallScreen(previous),s.elapsedMs)||previous.equals("ended")?"ended":"ready"):"error";if(screen.equals("ended")&&!previous.equals("ended"))endedAtElapsed=android.os.SystemClock.elapsedRealtime();caption="";captionLine="";}
         if(isCall()&&isCallScreen(previous)&&orb!=null){
             syncCallVolume();String face=CallFace.orb(screen,s.state,false);
-            orb.state(face,accent(),face.equals("speaking")?s.outputLevel:s.inputLevel);updateCallText();
+            orb.state(face,shownCallAccent,face.equals("speaking")?s.outputLevel:s.inputLevel);updateCallText();
         }else render();
     }
-    private boolean isCallScreen(String value){return java.util.Set.of("connecting","listening","thinking","speaking","muted","paused","reconnecting").contains(value);}
+    private boolean isCallScreen(String value){return CALL_SCREENS.contains(value);}
     private interface Fetch{JSONObject run()throws Exception;}
     private interface Result{void apply(JSONObject value)throws Exception;}
     private void task(Fetch fetch,Result result){int mine=epoch,route=navigation;String where=taskPlace();worker.execute(()->{try{JSONObject value=fetch.run();main.post(()->{if(!visible||mine!=epoch||route!=navigation)return;if(VoiceService.snapshot().active){renderVoice();return;}try{result.apply(value);}catch(Exception failure){ProblemReport.note(getApplicationContext(),where,failure);showSafeError(failure);}});}catch(Exception failure){ProblemReport.note(getApplicationContext(),where,failure,ProblemReport.network(getApplicationContext()));main.post(()->{if(visible&&mine==epoch&&route==navigation){if(VoiceService.snapshot().active)renderVoice();else showSafeError(failure);}});}});}
