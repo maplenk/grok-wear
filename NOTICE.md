@@ -4,7 +4,7 @@
 
 Grok, Grok Bot and xAI are trademarks of xAI. Cursor is a trademark of its owner. Android and Wear OS are trademarks of Google LLC. Galaxy Watch is a trademark of Samsung Electronics Co., Ltd. Other names may be trademarks of their respective owners.
 
-Grok Wear is an independent, unofficial project. It is not affiliated with, endorsed by or sponsored by xAI, Cursor, Google or Samsung. These names are used only to describe what the app works with. The project does not use any xAI logo, and its app icon is an original design.
+Grok Wear is an independent, unofficial project. It is not affiliated with, endorsed by or sponsored by xAI, Cursor, Google or Samsung. These names are used only to describe what the app works with. The app icon is a black and white face drawn for this project. It is modelled on the look of Grok Bot's icon so people can tell what the app works with; it contains no xAI artwork file, and any rights xAI holds in that look remain xAI's. It will be changed promptly if xAI asks.
 
 ## Bot avatar design data (not covered by the MIT License)
 
