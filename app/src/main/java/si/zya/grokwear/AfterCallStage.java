@@ -69,7 +69,7 @@ final class AfterCallStage {
             fp.topMargin=Math.round(faceTopDp*density);
             root.addView(face,fp);
         }else{
-            textTopDp=topY+RoundStage.TOUCH/2f+2;
+            textTopDp=topY+visual/2f-4;
         }
 
         // 3. Bottom wide Done pill centred where Hang up was.
@@ -84,6 +84,7 @@ final class AfterCallStage {
         float bandDp=Math.max(54,textBottomDp-textTopDp);
         float widthDp=round?Math.max(96,RoundStage.width(side,textTopDp+8,textBottomDp-4,8)):side*.84f;
         boolean compact=fontScale>1.15f||side<200;
+        boolean tight=fontScale>1.2f&&side<200;
 
         ScrollView middleScroll=new ScrollView(context);
         middleScroll.setFillViewport(true);
@@ -94,27 +95,27 @@ final class AfterCallStage {
         content.setGravity(Gravity.CENTER);
         middleScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
 
-        TextView heading=label(context,context.getString(R.string.after_call_ended),compact?15f:16.5f,Look.onSurface,MainActivity.font(600));
+        TextView heading=label(context,context.getString(R.string.after_call_ended),tight?13.5f:compact?15f:16.5f,Look.onSurface,MainActivity.font(600));
         heading.setSingleLine(true);heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setAccessibilityHeading(true);
         if(durationLine!=null&&!durationLine.isEmpty())heading.setContentDescription(context.getString(R.string.after_call_ended_time,durationLine));
         content.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
         if(durationLine!=null&&!durationLine.isEmpty()){
-            TextView len=label(context,BidiFormatter.getInstance().unicodeWrap(durationLine),compact?13f:14.5f,Look.onSurfaceVariant,MainActivity.font(500));
+            TextView len=label(context,BidiFormatter.getInstance().unicodeWrap(durationLine),tight?11.5f:compact?13f:14.5f,Look.onSurfaceVariant,MainActivity.font(500));
             len.setSingleLine(true);len.setEllipsize(TextUtils.TruncateAt.END);
             len.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-            lp.topMargin=Math.round(2*density);
+            lp.topMargin=Math.round((tight?1:2)*density);
             content.addView(len,lp);
         }
 
         if(syncRes!=0){
             int syncColor=syncRes==R.string.after_call_saved?Look.tertiary:syncRes==R.string.after_call_not_saved?Look.error:Look.onSurfaceVariant;
-            TextView sync=label(context,context.getString(syncRes),compact?11f:12f,syncColor,MainActivity.font(400));
+            TextView sync=label(context,context.getString(syncRes),tight?10.5f:compact?11f:12f,syncColor,MainActivity.font(400));
             sync.setMaxLines(2);sync.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);
-            sp.topMargin=Math.round(3*density);
+            sp.topMargin=Math.round((tight?1:3)*density);
             content.addView(sync,sp);
         }
 
