@@ -16,19 +16,32 @@ final class BotAccount {
     final HistoryCoordinator continuity;
     private static final java.util.concurrent.atomic.AtomicBoolean RECOVERING=new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.ExecutorService RECOVERY=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-history-recovery");t.setDaemon(true);return t;});
-    private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
-        .readTimeout(20,TimeUnit.SECONDS).writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
-    // History reads are small. A transfer that stalls this long on a weak watch link is
-    // usually a dead connection, so the single read retry below starts a fresh one.
-    private static final OkHttpClient HISTORY=HTTP.newBuilder().readTimeout(8,TimeUnit.SECONDS).build();
-    // An account with many Bots or large Bot photos sends a Bot list of several megabytes.
-    private static final OkHttpClient ROSTER=HTTP.newBuilder().callTimeout(60,TimeUnit.SECONDS).build();
+    private static volatile boolean netReady;
+    /** Lazily initialised so main-thread construction and offline Tile/Complication reads never trigger OkHttp/TLS setup. */
+    private static final class Net {
+        static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
+            .readTimeout(20,TimeUnit.SECONDS).writeTimeout(20,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
+        // History reads are small. A transfer that stalls this long on a weak watch link is
+        // usually a dead connection, so the single read retry below starts a fresh one.
+        static final OkHttpClient HISTORY=HTTP.newBuilder().readTimeout(8,TimeUnit.SECONDS).build();
+        // An account with many Bots or large Bot photos sends a Bot list of several megabytes.
+        static final OkHttpClient ROSTER=HTTP.newBuilder().callTimeout(60,TimeUnit.SECONDS).build();
+        // Each send-status ask gets the official 5 s deadline.
+        static final OkHttpClient SEND_STATUS=HTTP.newBuilder().callTimeout(SendStatus.DEADLINE_MS,TimeUnit.MILLISECONDS).build();
+        // The stream stays open; the gateway sends a keep-alive about every 15 s, so a longer silence is a dead link.
+        static final OkHttpClient EVENTS=HTTP.newBuilder().readTimeout(45,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS)
+            .connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).build();
+        // The server sends some frame at least every 35 s (the official client's stall limit), so a longer silence is a dead link.
+        static final OkHttpClient SERVER_EVENTS=HTTP.newBuilder().readTimeout(40,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS)
+            .connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).build();
+        static { netReady=true; }
+    }
     /**
      * The network changed: close idle pooled connections so the next request dials fresh instead of
      * waiting out a read timeout on a connection that died with the old network.
      */
-    static void networkChanged(){try{HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}GrokAuthClient.networkChanged();NativeVoiceSession.networkChanged();}
+    static void networkChanged(){if(netReady)try{Net.HTTP.connectionPool().evictAll();}catch(RuntimeException ignored){}GrokAuthClient.networkChanged();NativeVoiceSession.networkChanged();}
     BotAccount(Context context) {
         app=context.getApplicationContext();
         auth=new GrokAuthClient(context);
@@ -123,8 +136,8 @@ final class BotAccount {
     void cancelLogin(String attempt) throws Exception {
         synchronized(core){synchronized(GrokAuthCore.LOCK){if(auth.core.cancelAttempt(attempt)){core.unlink();}}}
     }
-    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
-    JSONArray bots() throws Exception {bound();JSONArray result=core.bots();bound();return result;}
+    void unlink() throws Exception {auth.unlink();core.unlink();continuity.clear();BotAvatarView.forgetPhotos();GrokTileService.forgetSummary(app);GrokComplicationService.forget(app);VoiceService.forgetLastCall();}
+    JSONArray bots() throws Exception {bound();JSONArray result=core.bots();bound();try{GrokTileService.writeSummary(app,cachedRoster());}catch(Exception ignored){}return result;}
     /** A text message reviewed for this Bot; refused if the account or selected Bot changed since. */
     String prepareMessage(String text,String botId) throws Exception {bound();String id=core.prepare(text,core.view().getString("profile"),botId);bound();return id;}
     JSONObject sendMessage(String id,java.util.function.BooleanSupplier admitted) throws Exception {bound();return core.submit(id,admitted);}
@@ -191,14 +204,12 @@ final class BotAccount {
     /** One GrokBotService request with this sign-in, recovering a 401 the way the sandbox start does. */
     private JSONObject serverCall(String method,JSONObject body) throws Exception {
         JSONObject context=auth.core.backendContext();bound();
-        return recovering(HTTP,method,body,context,this::bound);
+        return recovering(Net.HTTP,method,body,context,this::bound);
     }
-    // Each send-status ask gets the official 5 s deadline.
-    private static final OkHttpClient SEND_STATUS=HTTP.newBuilder().callTimeout(SendStatus.DEADLINE_MS,TimeUnit.MILLISECONDS).build();
     /** One GetGrokBotSendStatus ask: what became of a message ({agentId, messageId, sessionId?, taskId?}). Read-only. */
     private JSONObject sendStatus(JSONObject request) throws Exception {
         JSONObject context=auth.core.backendContext();bound();
-        return recovering(SEND_STATUS,"GetGrokBotSendStatus",request,context,this::bound);
+        return recovering(Net.SEND_STATUS,"GetGrokBotSendStatus",request,context,this::bound);
     }
     /** Disk-only account-scoped roster; never renews credentials or contacts Grok. */
     JSONObject cachedRoster() throws Exception {
@@ -215,13 +226,13 @@ final class BotAccount {
             ||!root.optString("auth_generation").equals(state.optString("auth_generation")))
             throw new GrokCore.Failure("Grok sign-in changed. Sign in again before continuing.",true);
     }
-    JSONObject backend(String method,JSONObject body) throws Exception {return backend(HTTP,method,body);}
+    JSONObject backend(String method,JSONObject body) throws Exception {return backend(Net.HTTP,method,body);}
     /**
      * For a dropped call's redial: a fresh connection every time, so the request can't ride a pooled
      * connection that died with the old network, and a 10 s deadline instead of 30 s.
      */
     JSONObject redialBackend(String method,JSONObject body) throws Exception {
-        return backend(HTTP.newBuilder().connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).callTimeout(10,TimeUnit.SECONDS).build(),method,body);
+        return backend(Net.HTTP.newBuilder().connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).callTimeout(10,TimeUnit.SECONDS).build(),method,body);
     }
     private JSONObject backend(OkHttpClient client,String method,JSONObject body) throws Exception {
         if(!java.util.Arrays.asList("MintSandVoiceCallSecret","VoiceCallHarnessSession","VoiceCallHarnessTool").contains(method))
@@ -240,7 +251,7 @@ final class BotAccount {
      */
     JSONObject usageStatus() throws Exception {
         bound();JSONObject context=auth.core.backendContext();bound();
-        return recovering(HTTP,"DashboardService","GetSandUsageStatus",new JSONObject(),context,this::bound);
+        return recovering(Net.HTTP,"DashboardService","GetSandUsageStatus",new JSONObject(),context,this::bound);
     }
     /** A GrokBotService request with this sign-in's token and team. */
     private static Request.Builder backendRequest(String method,JSONObject context)throws Exception {return backendRequest("GrokBotService",method,context);}
@@ -290,7 +301,7 @@ final class BotAccount {
         verifyHistoryBinding(binding,false);
         if(!binding.optString("agentId").equals(body.optString("agentId")))throw new GrokCore.Failure("Grok Bot changed. Nothing was sent.",true);
         JSONObject context=auth.core.backendContext();verifyHistoryBinding(binding,false);
-        return recovering(HTTP,"VoiceCallHarnessTool",body,context,()->verifyHistoryBinding(binding,false));
+        return recovering(Net.HTTP,"VoiceCallHarnessTool",body,context,()->verifyHistoryBinding(binding,false));
     }
     /** A call-scoped lease, created after normal renewal, never used for later tool calls. */
     NativeVoiceSession.Backend startupBackend(JSONObject requestedBinding) throws Exception {
@@ -304,7 +315,7 @@ final class BotAccount {
             verifyHistoryBinding(binding,true);
             if(method.equals("VoiceCallHarnessSession")&&!binding.getString("agentId").equals(body.optString("agentId")))
                 throw new GrokCore.Failure("Grok Bot changed. Start the call again.",true);
-            JSONObject result=recovering(HTTP,method,body,credentials,()->verifyHistoryBinding(binding,true));verifyHistoryBinding(binding,true);return result;
+            JSONObject result=recovering(Net.HTTP,method,body,credentials,()->verifyHistoryBinding(binding,true));verifyHistoryBinding(binding,true);return result;
         };
     }
     /** Read-only account settings. Optional UI enhancement; failure must not block Bots. */
@@ -349,6 +360,7 @@ final class BotAccount {
         synchronized(core){synchronized(GrokAuthCore.LOCK){
             bound();sameIdentity(identity);JSONObject current=auth.state();
             core.saveBotPreferences(preferences,current.getString("account_key"),current.getString("auth_generation"));
+            try{GrokTileService.writeSummary(app,core.cachedRoster(current.getString("account_key"),current.getString("auth_generation")));}catch(Exception ignored){}
             return preferences;
         }}
     }
@@ -544,7 +556,7 @@ final class BotAccount {
             RequestBody payload=new RequestBody(){public MediaType contentType(){return MediaType.get("application/json; charset=utf-8");}
                 public long contentLength(){return bytes.length;}public boolean isOneShot(){return true;}
                 public void writeTo(okio.BufferedSink sink)throws java.io.IOException{sink.write(bytes);}};
-            okhttp3.Call call=(method.equals("recordVoiceCall")?HTTP:HISTORY).newCall(request.post(payload).build());call.timeout().timeout(timeoutMs,TimeUnit.MILLISECONDS);
+            okhttp3.Call call=(method.equals("recordVoiceCall")?Net.HTTP:Net.HISTORY).newCall(request.post(payload).build());call.timeout().timeout(timeoutMs,TimeUnit.MILLISECONDS);
             try(Response response=call.execute()){
                 if(response.code()!=200&&!(method.equals("recordVoiceCall")&&response.code()==204))throw new GrokCore.Failure("History sync failed (HTTP "+response.code()+").",true,"",response.code());
                 byte[] received=response.body()==null?new byte[0]:GrokVault.readBounded(response.body().byteStream(),1024*1024);
@@ -569,10 +581,6 @@ final class BotAccount {
         void connected(String identity);
         boolean frame(String data) throws Exception;
     }
-    // The stream stays open; the gateway sends a keep-alive about every 15 s, so a longer silence is a dead link.
-    // Each attempt dials fresh: a pooled connection that died with the last network would hang until that timeout.
-    private static final OkHttpClient EVENTS=HTTP.newBuilder().readTimeout(45,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS)
-        .connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).build();
     /**
      * Reads the gateway's live event stream with the same credentials as its /api calls, as Grok Bot Android
      * 1.17.0 does, until it ends, the sink stops or the call is cancelled. Blocking.
@@ -589,7 +597,7 @@ final class BotAccount {
             .url(config.getString("gatewayUrl")+"/events?channels="+java.net.URLEncoder.encode(channels,"UTF-8")+"&surface=mobile")
             .header("Accept","text/event-stream").header("Accept-Encoding","identity");
         signed(request,config);
-        okhttp3.Call call=EVENTS.newCall(request.build());sink.opened(call);
+        okhttp3.Call call=Net.EVENTS.newCall(request.build());sink.opened(call);
         try(Response response=call.execute()){
             if(response.code()!=200||response.body()==null){
                 // Like the gateway's /api calls: a moved gateway gets a fresh config on the next attempt.
@@ -808,7 +816,7 @@ final class BotAccount {
             public boolean isOneShot(){return true;}
             public void writeTo(okio.BufferedSink sink)throws java.io.IOException{sink.write(bytes);}
         };
-        okhttp3.Call call=SERVER_EVENTS.newCall(backendRequest("WatchGrokBotTranscripts",context).header("Content-Type","application/connect+json").post(payload).build());
+        okhttp3.Call call=Net.SERVER_EVENTS.newCall(backendRequest("WatchGrokBotTranscripts",context).header("Content-Type","application/connect+json").post(payload).build());
         sink.opened(call);
         try(Response response=call.execute()){
             if(response.code()!=200||response.body()==null){
@@ -823,16 +831,12 @@ final class BotAccount {
             while(true){JSONObject frame=frames.next();if(frame==null||!sink.frame(frame))return;}
         }
     }
-    // The server sends some frame at least every 35 s (the official client's stall limit), so a longer silence is a dead link.
-    private static final OkHttpClient SERVER_EVENTS=HTTP.newBuilder().readTimeout(40,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS)
-        .connectionPool(new okhttp3.ConnectionPool(0,1,TimeUnit.SECONDS)).build();
-
     private static JSONObject gateway(JSONObject config,String method,JSONObject body) throws Exception {
         if(!java.util.Arrays.asList("listAgents","setVoiceCallPresence","sendPrompt","getAgentTranscriptTail","setAgentUnread","resolveAutoReviewApproval","getTrays","submitUserForm","dismissUserForm","respondToWidget","dismissWidget").contains(method))throw new GrokCore.Failure("This Grok operation is not enabled.",true);
         JSONObject valid=GrokCore.validateConfig(config);
         if(BuildConfig.DEBUG&&debugGatewayDown)throw new GrokCore.Failure("Grok request failed (HTTP 404).",true,"",404);
         Request.Builder request=signed(new Request.Builder().url(valid.getString("gatewayUrl")+"/api/"+method),valid);
-        if("listAgents".equals(method))return execute(ROSTER,request,body,true,true);
+        if("listAgents".equals(method))return execute(Net.ROSTER,request,body,true,true);
         if(!"sendPrompt".equals(method))return execute(request,body,true);
         try{return execute(request,body,false);}
         catch(GrokCore.Failure refused){
@@ -846,7 +850,7 @@ final class BotAccount {
         try{JSONObject error=new JSONObject(new String(received,StandardCharsets.UTF_8));String code=error.optString("failureCode",error.optString("code"));return code.matches("[a-z_/-]{1,60}")?code:"";}
         catch(Exception unreadable){return "";}
     }
-    private static JSONObject execute(Request.Builder request,JSONObject body,boolean arrayAllowed) throws Exception {return execute(HTTP,request,body,arrayAllowed);}
+    private static JSONObject execute(Request.Builder request,JSONObject body,boolean arrayAllowed) throws Exception {return execute(Net.HTTP,request,body,arrayAllowed);}
     /**
      * The last gateway reply on this thread, for Report a problem: ms until the reply started, ms to read
      * it, and its size in bytes; -1 when unknown. Tells a slow server from a slow link.

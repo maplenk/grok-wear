@@ -39,7 +39,41 @@ public final class GrokTileService extends TileService {
     // Pinned Bots past this are left to the app: a round tile fits two chips beside the Talk one.
     static final int MAX_PINNED=2;static final int NAME_MAX=40,PINNED_SHORT=11;
     private static final int INK=0xff101012,CHIP=0xff202022,WHITE=0xffffffff,SECONDARY=0xff8d8d93;
+    private static final java.util.regex.Pattern SPACES=java.util.regex.Pattern.compile("\\s+");
+    private static final String SUMMARY_SUFFIX=".tile-v1";
     private static final ExecutorService READ=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-tile");t.setDaemon(true);return t;});
+
+    /** Photo-free summary ({present, bots:[{id,name}], preferences:{mainAgentId,pinnedAgentIds}}) for Tile & Complication. */
+    static JSONObject summaryOf(JSONObject roster)throws Exception{
+        JSONObject out=new JSONObject().put("present",roster!=null&&roster.optBoolean("present"));
+        if(!out.optBoolean("present"))return out;
+        JSONArray srcBots=roster.optJSONArray("bots"),dstBots=new JSONArray();
+        if(srcBots!=null)for(int i=0;i<srcBots.length();i++){JSONObject b=srcBots.optJSONObject(i);if(b==null)continue;
+            String id=b.optString("id","");if(id.isEmpty()||id.length()>512)continue;
+            dstBots.put(new JSONObject().put("id",id).put("name",b.optString("name","")));}
+        out.put("bots",dstBots);
+        JSONObject srcPrefs=roster.optJSONObject("preferences"),dstPrefs=new JSONObject();
+        if(srcPrefs!=null){
+            if(srcPrefs.has("mainAgentId"))dstPrefs.put("mainAgentId",srcPrefs.optString("mainAgentId",""));
+            JSONArray pins=srcPrefs.optJSONArray("pinnedAgentIds");if(pins!=null)dstPrefs.put("pinnedAgentIds",pins);
+        }
+        return out.put("preferences",dstPrefs);
+    }
+    static void writeSummary(Context context,JSONObject roster){
+        try{GrokVault vault=new GrokVault(context,SUMMARY_SUFFIX);JSONObject next=summaryOf(roster);
+            if(!SameJson.same(vault.read(),next))vault.write(next);}catch(Exception ignored){}
+    }
+    static void forgetSummary(Context context){
+        try{GrokVault vault=new GrokVault(context,SUMMARY_SUFFIX);if(vault.read().length()>0)vault.write(new JSONObject());}catch(Exception ignored){}
+    }
+    /** Reads the tiny encrypted photo-free summary; falls back once to cachedRoster on upgrade from older versions. */
+    static JSONObject readSummary(Context context)throws Exception{
+        JSONObject summary=new GrokVault(context,SUMMARY_SUFFIX).read();
+        if(summary.has("present"))return summary;
+        JSONObject full=new BotAccount(context).cachedRoster();
+        writeSummary(context,full);
+        return summaryOf(full);
+    }
 
     /** The app's roster or pins changed: redraw the Tile if it's on the watch. */
     static void refresh(Context context){try{getUpdater(context).requestUpdate(GrokTileService.class);}catch(RuntimeException ignored){}
@@ -66,7 +100,7 @@ public final class GrokTileService extends TileService {
             if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512)return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}
         return null;
     }
-    static String name(String raw){String n=raw.replaceAll("\\s+"," ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
+    static String name(String raw){String n=SPACES.matcher(raw).replaceAll(" ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
     static String shorten(String n,int max){return n.codePointCount(0,n.length())<=max?n:n.substring(0,n.offsetByCodePoints(0,max-1)).trim()+"…";}
 
     @NonNull @Override protected ListenableFuture<TileBuilders.Tile> onTileRequest(@NonNull RequestBuilders.TileRequest request){
@@ -74,11 +108,10 @@ public final class GrokTileService extends TileService {
         return CallbackToFutureAdapter.getFuture(done->{READ.execute(()->{
             JSONObject picked;
             // Signed out (or the saved sign-in can't be read): the tile just opens the app.
-            try{picked=pick(new BotAccount(getApplicationContext()).cachedRoster());}
+            try{picked=pick(readSummary(getApplicationContext()));}
             catch(Exception unread){try{picked=pick(null);}catch(Exception never){done.setException(never);return;}}
             try{done.set(new TileBuilders.Tile.Builder().setResourcesVersion(RESOURCES)
-                // The app pushes changes; this is only a backstop for a redraw it missed.
-                .setFreshnessIntervalMillis(30*60_000L)
+                // The app pushes updates via GrokTileService.refresh() on roster/pin/sign-out changes; no periodic wakeup needed.
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(this,device,picked))).build());}
             catch(Exception failed){done.setException(failed);}
         });return "grok-tile";});
