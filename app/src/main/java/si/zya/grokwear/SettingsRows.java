@@ -214,7 +214,7 @@ final class SettingsRows {
         text.setTextColor(tint==Look.primary?Look.onSurface:tint);
         text.setTypeface(MainActivity.font(500));
         text.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        text.setSingleLine(true);text.setEllipsize(TextUtils.TruncateAt.END);
+        text.setSingleLine(true);text.setHorizontallyScrolling(false);text.setEllipsize(TextUtils.TruncateAt.END);
         text.setIncludeFontPadding(false);
         text.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,-2,1);

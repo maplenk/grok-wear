@@ -54,7 +54,7 @@ final class ChatChrome {
         name.setTextSize(fontScale>1.2f?14f:16f);
         name.setTextColor(Look.botText(botColor));
         name.setTypeface(MainActivity.font(600));
-        name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setSingleLine(true);name.setHorizontallyScrolling(false);name.setEllipsize(TextUtils.TruncateAt.END);
         name.setIncludeFontPadding(false);
         name.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         name.setAccessibilityHeading(true);
@@ -103,7 +103,7 @@ final class ChatChrome {
         line.setTypeface(MainActivity.font(500));
         line.setGravity(Gravity.CENTER);
         line.setIncludeFontPadding(false);
-        line.setSingleLine(true);line.setEllipsize(TextUtils.TruncateAt.END);
+        line.setSingleLine(true);line.setHorizontallyScrolling(false);line.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=Math.round(10*d);p.bottomMargin=Math.round(2*d);
         chat.addView(line,p);
@@ -124,7 +124,7 @@ final class ChatChrome {
         TextView label=new TextView(context);
         label.setText(R.string.chat_new_messages);
         label.setTextSize(11f);label.setTextColor(accent);label.setTypeface(MainActivity.font(600));
-        label.setIncludeFontPadding(false);label.setSingleLine(true);
+        label.setIncludeFontPadding(false);label.setSingleLine(true);label.setHorizontallyScrolling(false);
         label.setPadding(Math.round(6*d),0,Math.round(6*d),0);
         row.addView(label,new LinearLayout.LayoutParams(-2,-2));
         row.addView(right,new LinearLayout.LayoutParams(0,lineH,1));

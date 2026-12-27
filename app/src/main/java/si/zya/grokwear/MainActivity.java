@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     private boolean callStream;private int volumeControlStream=AudioManager.USE_DEFAULT_STREAM_TYPE;
     private Button qrCancel;
     // The call screen, updated in place while the call lasts, and its captions, kept across screen rebuilds.
-    private CallStageView callView;private CallVolumeArc volumeArc;private final CaptionLog captionLog=new CaptionLog();private String captionPhase="";private boolean cancelledCall;private long captionCrownAt;
+    private CallStageView callView;private final CallStageView.State callState=new CallStageView.State();private CallVolumeArc volumeArc;private final CaptionLog captionLog=new CaptionLog();private String captionPhase="";private boolean cancelledCall;private long captionCrownAt;
     private String captionLine="",renderedScreen="";private boolean bottomAction;private int shownCallAccent=WHITE;private long shownDurationSec=-1;private String shownDurationText="";
     private final java.util.Map<String,BotRowHolder> botRows=new java.util.HashMap<>();
     private PrimaryHeroHolder primaryHero;
@@ -1795,7 +1795,7 @@ public class MainActivity extends Activity {
         // Captions follow playback; muting the mic doesn't stop them.
         if(!speaker.isEmpty())captionLog.update("You".equalsIgnoreCase(speaker),caption,preview?"":captionLine);
         if(callView==null)return;
-        CallStageView.State state=new CallStageView.State();state.bot=botName;state.visible=visible;state.lines=captionLog.lines();state.captions=wantCaptions();
+        CallStageView.State state=callState;state.bot=botName;state.visible=visible;state.lines=captionLog.lines();state.captions=wantCaptions();
         state.connecting=phase.equals("connecting");state.paused=phase.equals("paused");state.muted=preview?previewMuted:snap.muted;state.speaking=phase.equals("speaking");
         state.level=preview?(state.speaking?.55f:phase.equals("listening")?.22f:0):state.speaking?snap.outputLevel:snap.inputLevel;
         long budgetElapsed=preview?previewElapsed():snap.deadlineElapsedMs>0?300000-Math.max(0,snap.deadlineElapsedMs-android.os.SystemClock.elapsedRealtime()):0;String warning=callLimitNotice(budgetElapsed);

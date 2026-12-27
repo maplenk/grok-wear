@@ -31,7 +31,8 @@ final class AfterCallStage {
     static Bitmap capture(View view){
         if(view==null||view.getWidth()<=0||view.getHeight()<=0)return null;
         try{
-            Bitmap shot=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.ARGB_8888);
+            // The call screen is opaque black, so RGB_565 halves crossfade snapshot RAM (412 KB vs 824 KB at 454 px).
+            Bitmap shot=Bitmap.createBitmap(view.getWidth(),view.getHeight(),Bitmap.Config.RGB_565);
             view.draw(new Canvas(shot));
             return shot;
         }catch(RuntimeException|OutOfMemoryError ignored){return null;}
@@ -96,14 +97,14 @@ final class AfterCallStage {
         middleScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
 
         TextView heading=label(context,context.getString(R.string.after_call_ended),tight?13.5f:compact?15f:16.5f,Look.onSurface,MainActivity.font(600));
-        heading.setSingleLine(true);heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setSingleLine(true);heading.setHorizontallyScrolling(false);heading.setEllipsize(TextUtils.TruncateAt.END);
         heading.setAccessibilityHeading(true);
         if(durationLine!=null&&!durationLine.isEmpty())heading.setContentDescription(context.getString(R.string.after_call_ended_time,durationLine));
         content.addView(heading,new LinearLayout.LayoutParams(-1,-2));
 
         if(durationLine!=null&&!durationLine.isEmpty()){
             TextView len=label(context,BidiFormatter.getInstance().unicodeWrap(durationLine),tight?11.5f:compact?13f:14.5f,Look.onSurfaceVariant,MainActivity.font(500));
-            len.setSingleLine(true);len.setEllipsize(TextUtils.TruncateAt.END);
+            len.setSingleLine(true);len.setHorizontallyScrolling(false);len.setEllipsize(TextUtils.TruncateAt.END);
             len.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
             lp.topMargin=Math.round((tight?1:2)*density);
@@ -155,7 +156,7 @@ final class AfterCallStage {
         done.setAllCaps(false);done.setIncludeFontPadding(false);
         done.setMinHeight(0);done.setMinimumHeight(0);
         done.setPadding(Math.round(16*density),0,Math.round(16*density),0);
-        done.setSingleLine(true);done.setEllipsize(TextUtils.TruncateAt.END);
+        done.setSingleLine(true);done.setHorizontallyScrolling(false);done.setEllipsize(TextUtils.TruncateAt.END);
         done.setStateListAnimator(null);done.setElevation(0);
         done.setContentDescription(context.getString(R.string.action_done));
         done.setBackground(PagesLook.card(Look.GLASS_FILL,Look.GLASS_RIM,doneH/2f*density,strokePx));

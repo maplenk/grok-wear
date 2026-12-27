@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
@@ -14,8 +15,10 @@ import android.view.View;
  */
 final class TypingDotsView extends View {
     private static final long PERIOD_MS=1100L;
-    private static final long FRAME_MS=33L;
+    // 24 ms lands cleanly on the 2nd vsync (33.3 ms = steady 30 fps) on 60 Hz panels instead of overshooting to 20 fps.
+    private static final long FRAME_MS=24L;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Rect visibleRect=new Rect();
     private final long startedAt=SystemClock.uptimeMillis();
     private boolean attached,scheduled;
     private int color=Look.onSurfaceVariant;
@@ -32,7 +35,7 @@ final class TypingDotsView extends View {
     void setDotColor(int value){if(value!=color){color=value;paint.setColor(color);invalidate();}}
 
     private boolean canAnimate(){
-        return attached&&isShown()&&getWindowVisibility()==VISIBLE&&ValueAnimator.areAnimatorsEnabled();
+        return attached&&isShown()&&getWindowVisibility()==VISIBLE&&ValueAnimator.areAnimatorsEnabled()&&getGlobalVisibleRect(visibleRect);
     }
 
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;invalidate();}
