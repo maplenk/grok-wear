@@ -17,7 +17,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
 import com.google.zxing.BarcodeFormat;
-import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.common.BitMatrix;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -582,7 +582,7 @@ public class MainActivity extends Activity {
         label(getString(preview?R.string.qr_demo_note:R.string.qr_scan),12,SECONDARY);
         action(getString(R.string.action_new_code),()->beginLogin());qrCancel=action(getString(R.string.action_cancel),()->cancelLogin());qrCancel.setEnabled(preview||!loginAttempt.isEmpty());
     }
-    private void drawQr(ImageView image,String data){try{BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription(getString(R.string.qr_unavailable));}}
+    private void drawQr(ImageView image,String data){try{BitMatrix bits=new QRCodeWriter().encode(data,BarcodeFormat.QR_CODE,320,320);Bitmap bitmap=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);for(int y=0;y<320;y++)for(int x=0;x<320;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);image.setImageBitmap(bitmap);}catch(Exception ignored){image.setContentDescription(getString(R.string.qr_unavailable));}}
     private void loadQr(ImageView image){task(()->account.pendingLogin(),value->{String url=value.optString("login_url","");loginAttempt=value.optString("login_attempt","");if(qrCancel!=null)qrCancel.setEnabled(!loginAttempt.isEmpty());if(!url.isEmpty())drawQr(image,url);else{screen="expired";render();}});}
     private java.util.List<JSONObject> orderedBots(){java.util.ArrayList<JSONObject> result=new java.util.ArrayList<>();java.util.HashSet<String> added=new java.util.HashSet<>();JSONArray pins=botPreferences.optJSONArray("pinnedAgentIds");if(pins!=null)for(int p=0;p<pins.length();p++)for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&pins.optString(p).equals(b.optString("id"))&&added.add(b.optString("id")))result.add(b);}for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&added.add(b.optString("id")))result.add(b);}return result;}
     private JSONObject primaryBot(){String id=botPreferences.optString("mainAgentId","");if(id.isEmpty())return null;for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&id.equals(b.optString("id")))return b;}return null;}
@@ -2034,7 +2034,7 @@ public class MainActivity extends Activity {
     private int drawDenseQr(ImageView image,String data,int most){
         try{java.util.Map<com.google.zxing.EncodeHintType,Object> hints=new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
             hints.put(com.google.zxing.EncodeHintType.MARGIN,2);hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
-            BitMatrix bits=new MultiFormatWriter().encode(data,BarcodeFormat.QR_CODE,0,0,hints);int modules=bits.getWidth();
+            BitMatrix bits=new QRCodeWriter().encode(data,BarcodeFormat.QR_CODE,0,0,hints);int modules=bits.getWidth();
             Bitmap bitmap=Bitmap.createBitmap(modules,modules,Bitmap.Config.ARGB_8888);
             for(int y=0;y<modules;y++)for(int x=0;x<modules;x++)bitmap.setPixel(x,y,bits.get(x,y)?Color.BLACK:Color.WHITE);
             android.graphics.drawable.BitmapDrawable sharp=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);sharp.setFilterBitmap(false);
