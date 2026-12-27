@@ -230,6 +230,10 @@
 <string name="captions_latest">Latest captions</string>
 <string name="call_reconnecting">Reconnecting…</string>
 <string name="call_ending">Ending…</string>
+    <!-- The dimmed call screen while the wrist is down -->
+    <string name="ambient_in_call">In call</string>
+    <string name="ambient_muted">Muted</string>
+    <string name="ambient_dropped">Call dropped</string>
     <!-- %1$s: the rest of the status, such as 1:42 -->
     <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->
     <string name="call_minute_left">1 min left</string>

@@ -123,6 +123,11 @@ public final class BotAvatarView extends View {
         case "Music Bot":return new String[]{"star","violet"};case "Recipe Bot":return new String[]{"egg","brown"};default:return new String[]{"blob","blue"};}}
     /** Only call for avatarShape/avatarColor metadata already supplied by the account schema. */
     public void setAvatar(String shape,String color){if(designs==null)return;this.shape=designs.source.optJSONObject("shapes").has(shape)?shape:"blob";this.color=designs.colors.containsKey(color)?color:"";refresh();}
+    /** Adds this Bot's outline and resting eyes to the paths, in the artwork's 100 units. A photo is a circle. */
+    void outline(Path body,Path eyes){
+        if(face==null||photo!=null){body.addCircle(50,50,46,Path.Direction.CW);return;}
+        body.addPath(face.body);try{for(Path eye:designs.face(shape,"neutral").eyes)eyes.addPath(eye);}catch(Exception missing){for(Path eye:face.eyes)eyes.addPath(eye);}
+    }
     /** Audio meters belong to WaveformView; unchanged state never schedules a redraw. */
     public void state(String value,int unusedAccent,float level){this.level=Math.max(0,Math.min(1,level));String next=AvatarPolicy.state(value);if(next.equals(state))return;
         if(lively){System.arraycopy(pose,0,from,0,pose.length);bridging=true;}

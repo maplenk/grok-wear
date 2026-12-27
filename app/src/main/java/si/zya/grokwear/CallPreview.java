@@ -11,7 +11,9 @@ final class CallPreview {
         log.clear();
         switch(name){
             case "calling":return "connecting";
-            case "connected":return "listening";
+            case "connected":case "ambient":return "listening";
+            case "ambient_calling":return "connecting";
+            case "ambient_muted":return "muted";
             case "captions":log.update(false,HELLO,"");return "speaking";
             case "captions_long":log.update(false,LONG,"");return "speaking";
             case "captions_scrolled":log.update(false,HELLO,"");log.update(true,"What's on today?","");log.update(false,LONG,"");return "listening";
