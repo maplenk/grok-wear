@@ -256,13 +256,16 @@
 
     <!-- Notifications, and their channels in the watch's settings -->
     <string name="channel_voice">Voice chat</string>
-    <string name="channel_replies">Bot replies</string>
+    <string name="channel_replies">Bot messages</string>
+    <string name="channel_attention">Needs your input</string>
+    <string name="channel_system_alerts">Account &amp; system alerts</string>
     <string name="channel_waiting">Waiting for replies</string>
     <string name="notice_voice_return">Voice chat · Tap to return</string>
     <string name="notice_voice_muted">Voice chat · muted</string>
     <string name="notice_voice_connecting">Connecting to your Bot</string>
     <string name="notice_waiting">Waiting for a reply</string>
     <string name="notice_reply">Reply</string>
+    <string name="notice_mark_read">Mark as read</string>
     <!-- %1$s: Bot name, or bot_your_bot_inline -->
     <string name="notice_reply_to">Reply to %1$s</string>
     <!-- What the lock screen shows in place of the text -->
@@ -270,7 +273,7 @@
     <string name="notice_new">New notice</string>
     <!-- A reply whose text the watch doesn't have -->
     <string name="notice_new_message">New message</string>
-    <string name="notice_needs_ok">Needs your OK</string>
+    <string name="notice_needs_ok">Waiting for you</string>
     <string name="notice_answer_in_chat">Answer in the chat</string>
 
     <!-- The Tile and the watch-face complication -->

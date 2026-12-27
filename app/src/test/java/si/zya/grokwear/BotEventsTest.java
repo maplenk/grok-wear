@@ -326,4 +326,76 @@ public class BotEventsTest {
         assertTrue(waits.isEmpty());
         assertEquals(-1,waits.nextExpiryDelayMs(5000+idleDelay));
     }
+    @Test public void mutedBotsNeverAlertIncludingApprovalsQuestionsAndUsageAndMissingFieldsAlert()throws Exception{
+        // Missing or malformed fields default to alert ("all" for own Bot, "only_me" for shared Bot).
+        assertEquals("all",BotEvents.notifyMode(null));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject()));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled","false").put("notifyOnlyMe","true")));
+        assertEquals("mute",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",false)));
+        assertEquals("mute",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",false).put("notifyOnlyMe",true)));
+        assertEquals("only_me",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true)));
+        assertEquals("only_me",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("viewerIsOwner",false)));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",false).put("viewerIsOwner",false)));
+        assertTrue(BotEvents.shouldAlert(new JSONObject(),false));
+        assertTrue(BotEvents.shouldAlert(new JSONObject(),true));
+        assertFalse(BotEvents.shouldAlert(new JSONObject().put("notifyOnUpdatesEnabled",false),false));
+        assertFalse(BotEvents.shouldAlert(new JSONObject().put("notifyOnUpdatesEnabled",false),true));
+        // Official meaning of notifyOnlyMe: own replies/questions/approvals alert; ambiguous unread rise on shared Bot does not.
+        JSONObject ownOnlyMe=new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",true);
+        assertTrue(BotEvents.shouldAlert(ownOnlyMe,false));assertTrue(BotEvents.shouldAlert(ownOnlyMe,true));
+        JSONObject sharedOnlyMe=new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false);
+        assertTrue("direct reply to own message still alerts",BotEvents.shouldAlert(sharedOnlyMe,false));
+        assertFalse("ambiguous unread rise on shared Bot does not alert",BotEvents.shouldAlert(sharedOnlyMe,true));
+        // Muted Bot suppresses reply, unread rise, approval, call question, widget question, found, and usage.
+        JSONObject muted=GrokCore.rosterRow(agent(1,false).put("notifyOnUpdatesEnabled",false),0);
+        assertFalse(muted.getBoolean("notifyOnUpdatesEnabled"));
+        BotEvents.Waits waits=new BotEvents.Waits();
+        waits.start("bot-1","Muted","m1",0);waits.prefs("bot-1",muted);
+        assertNull(waits.entry("bot-1",BotEvents.entry(reply("Hi"))));assertFalse(waits.waiting("bot-1"));
+        waits.start("bot-1","Muted","m2",0);waits.prefs("bot-1",muted);
+        assertNull("approval suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(ApprovalsTest.entry("pending",ApprovalsTest.phoneCall()))));
+        assertFalse(waits.waiting("bot-1"));
+        waits.start("bot-1","Muted","m3",0);waits.prefs("bot-1",muted);
+        assertNull("widget question suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(WidgetsTest.entry(WidgetsTest.widget())),0));
+        waits.start("bot-1","Muted","m4",0);waits.prefs("bot-1",muted);
+        assertNull("call question suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(CallQuestionsTest.entry(CallQuestionsTest.phoneCallQuestion())),CallQuestionsTest.REVEAL));
+        waits.start("bot-1","Muted","m5",0);waits.prefs("bot-1",muted);
+        assertNull("catch-up reply suppressed for muted Bot",waits.found("bot-1","m5",BotEvents.entry(reply("Late"))));
+        waits.start("bot-1","Muted","m6",0);waits.prefs("bot-1",muted);
+        assertNull("usage suppressed for muted Bot",waits.usage(BotEvents.parse(pushed(usageTray("t1").put("createdAt",1000))).value.getJSONObject("tray"),1000,1000));
+        // Unread count bump on a muted Bot suppresses and clears the wait.
+        waits.start("bot-1","Muted","m7",0);
+        assertNull(waits.bot(muted,100));
+        assertNull(waits.bot(GrokCore.rosterRow(agent(2,false).put("notifyOnUpdatesEnabled",false),0),200));
+        assertFalse(waits.waiting("bot-1"));
+        // Shared Bot with notifyOnlyMe ignores unread rise (keeps waiting for own reply) and alerts on direct entry.
+        waits.start("bot-1","Team","m8",0);
+        assertNull(waits.bot(GrokCore.rosterRow(agent(1,true).put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false),0),100));
+        assertNull(waits.bot(GrokCore.rosterRow(agent(2,true).put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false),0),200));
+        assertTrue("still waiting for own reply after teammate unread bump",waits.waiting("bot-1"));
+        assertEquals("Answer",waits.entry("bot-1",BotEvents.entry(reply("Answer"))).getString("text"));
+    }
+    @Test public void aFileOnlyBotReplyRaisesAReplyAlertAndIsFoundByChatCheck()throws Exception{
+        JSONObject fileEntry=new JSONObject().put("id","att-1").put("seq",13).put("kind","send-message").put("timestampMs",1100)
+            .put("message",new JSONObject().put("type","attachment").put("url","/workspace/bot/invoice.pdf").put("file_name","invoice.pdf"));
+        BotEvents.Event parsed=BotEvents.parse(appended("bot-1",fileEntry));
+        assertTrue(parsed.value.getBoolean("reply"));assertEquals("File: invoice.pdf",parsed.value.getString("text"));
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Billing","m1",0);
+        JSONObject alert=waits.entry("bot-1",parsed.value);
+        assertNotNull(alert);assertEquals("File: invoice.pdf",alert.getString("text"));assertTrue(waits.isEmpty());
+        // Photo-only reply also alerts.
+        JSONObject photoEntry=new JSONObject().put("id","att-2").put("seq",14).put("kind","send-message").put("timestampMs",1200)
+            .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/pic.png"));
+        assertEquals("Photo",BotEvents.entry(photoEntry).getString("text"));
+        assertTrue(BotEvents.entry(photoEntry).getBoolean("reply"));
+        // Catch-up replyAfter finds a file-only reply after the user's message.
+        JSONObject job=new JSONObject().put("nonce","nonce").put("text","Send the invoice");
+        JSONObject tail=new JSONObject().put("entries",new JSONArray().put(mine()).put(fileEntry));
+        JSONObject found=GrokCore.replyAfter(tail,job);
+        assertNotNull(found);assertEquals("File: invoice.pdf",found.getString("text"));
+        // A user attachment is user, never a reply; broken/empty attachment is neither.
+        JSONObject userFile=new JSONObject().put("id","ua-1").put("kind","user-attachment").put("file_name","notes.txt");
+        assertTrue(BotEvents.entry(userFile).getBoolean("user"));assertFalse(BotEvents.entry(userFile).getBoolean("reply"));
+        assertFalse(BotEvents.entry(new JSONObject().put("id","bad").put("kind","send-message").put("message",new JSONObject().put("type","attachment"))).getBoolean("reply"));
+    }
 }

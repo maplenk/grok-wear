@@ -44,7 +44,7 @@ public class HistoryCoordinatorTest {
         raw.put(text("channel","user","slack",5).put("channel","slack:channel"));raw.put(text("stream","assistant","partial",6).put("isStreaming",true));
         raw.put(new JSONObject().put("id","permission").put("kind","send-message").put("message",new JSONObject().put("type","secret-request").put("secret","do-not-render")));
         raw.put(new JSONObject().put("id","suppressed-card").put("kind","send-message").put("suppressed",true).put("message",new JSONObject().put("type","text").put("content","hidden")));
-        f.page.put("entries",raw);JSONArray result=f.core.page(f.current,null,20).getJSONArray("entries");assertEquals(2,result.length());assertEquals("user",result.getJSONObject(0).getString("role"));assertEquals("Hello",result.getJSONObject(1).getString("text"));assertFalse(result.toString().contains("do-not-render"));
+        f.page.put("entries",raw);JSONArray result=f.core.page(f.current,null,20).getJSONArray("entries");assertEquals(3,result.length());assertEquals("user",result.getJSONObject(0).getString("role"));assertEquals("Hello",result.getJSONObject(1).getString("text"));assertEquals("system",result.getJSONObject(2).getString("role"));assertEquals("Secure form · Answer on your phone",result.getJSONObject(2).getString("text"));assertFalse(result.toString().contains("do-not-render"));
     }
     @Test public void approvalRequestsBecomeCardsWithTheirIds()throws Exception {
         Fixture f=new Fixture();JSONObject request=ApprovalsTest.entry("pending",ApprovalsTest.phoneCall()).put("seq",7);request.remove("author");
@@ -347,5 +347,116 @@ public class HistoryCoordinatorTest {
         // Clear clears both stores.
         split.clear();
         assertFalse(pages.value.has("binding"));assertFalse(outbox.value.has("binding"));
+    }
+    @Test public void unknownCardsBecomePlainRowsAndHiddenOrSettledEntriesStaySkipped()throws Exception {
+        Fixture f=new Fixture();
+        JSONArray raw=new JSONArray()
+            .put(text("u","user","Draft an email",1))
+            .put(new JSONObject().put("id","c1").put("kind","send-message").put("timestampMs",2)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject().put("subject","Secret subject"))))
+            .put(new JSONObject().put("id","c2").put("kind","send-message").put("timestampMs",3)
+                .put("message",new JSONObject().put("type","calendar-event").put("event",new JSONObject().put("subject","Standup"))))
+            .put(new JSONObject().put("id","c3").put("kind","send-message").put("timestampMs",4)
+                .put("message",new JSONObject().put("type","connector").put("connector","slack")))
+            .put(new JSONObject().put("id","c4").put("kind","send-message").put("timestampMs",5)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject()
+                    .put("title","Enter API key").put("instruction","Paste your token here")
+                    .put("fields",new JSONArray().put(new JSONObject().put("id","k").put("type","password").put("value","top-secret"))))))
+            .put(new JSONObject().put("id","c5").put("kind","send-message").put("timestampMs",6)
+                .put("message",new JSONObject().put("type","future-card").put("request",new JSONObject().put("status","pending"))))
+            .put(new JSONObject().put("id","c6").put("kind","send-message").put("timestampMs",7)
+                .put("message",new JSONObject().put("type","future-info")))
+            .put(new JSONObject().put("id","c7").put("kind","mcp-app").put("timestampMs",8))
+            // Entries that MUST stay hidden:
+            .put(new JSONObject().put("id","phone-call-question:oc_1:0").put("kind","send-message").put("timestampMs",9)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject().put("title","Stale"))))
+            .put(new JSONObject().put("id","answered-form").put("kind","send-message").put("formResolution","submitted").put("timestampMs",10)
+                .put("message",new JSONObject().put("type","user-form").put("formRequest",new JSONObject().put("title","Done"))))
+            .put(new JSONObject().put("id","sent-draft").put("kind","send-message").put("draftSendState","sent").put("timestampMs",11)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","deleted-card").put("kind","send-message").put("deleted",true).put("timestampMs",12)
+                .put("message",new JSONObject().put("type","calendar-event").put("event",new JSONObject())))
+            .put(new JSONObject().put("id","streaming-card").put("kind","send-message").put("streaming",true).put("timestampMs",13)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","suppressed-card").put("kind","send-message").put("suppressed",true).put("timestampMs",14)
+                .put("message",new JSONObject().put("type","email-draft").put("draft",new JSONObject())))
+            .put(new JSONObject().put("id","settled-perm").put("kind","send-message").put("timestampMs",15)
+                .put("message",new JSONObject().put("type","local-tool-permission").put("ask",new JSONObject().put("status","denied"))))
+            .put(new JSONObject().put("id","stopped-notice").put("kind","notice").put("text","A background task was stopped because...").put("timestampMs",16))
+            .put(new JSONObject().put("id","broken-type").put("kind","send-message").put("timestampMs",17)
+                .put("message",new JSONObject().put("type","")))
+            .put(new JSONObject().put("id","error-card").put("kind","send-message").put("timestampMs",18)
+                .put("message",new JSONObject().put("type","error")));
+        f.page.put("entries",raw);
+        JSONArray rows=f.core.page(f.current,null,50).getJSONArray("entries");
+        assertEquals(8,rows.length());
+        assertEquals("user",rows.getJSONObject(0).getString("role"));
+        assertEquals("Email draft · Answer on your phone",rows.getJSONObject(1).getString("text"));
+        assertEquals("system",rows.getJSONObject(1).getString("role"));
+        assertEquals("Calendar event · Open on your phone",rows.getJSONObject(2).getString("text"));
+        assertEquals("Connector request · Answer on your phone",rows.getJSONObject(3).getString("text"));
+        assertEquals("Secure form · Answer on your phone",rows.getJSONObject(4).getString("text"));
+        assertEquals("Answer on your phone",rows.getJSONObject(5).getString("text"));
+        assertEquals("Open on your phone",rows.getJSONObject(6).getString("text"));
+        assertEquals("App card · Open on your phone",rows.getJSONObject(7).getString("text"));
+        // Secure form contents must never leak into rows.
+        assertFalse(rows.toString().contains("top-secret"));
+        assertFalse(rows.toString().contains("Paste your token"));
+        assertFalse(rows.toString().contains("Enter API key"));
+        // Voice context prepare() skips system fallback rows and keeps only user/assistant turns.
+        assertEquals(1,f.core.prepare(f.current).turns().length());
+        // Broken/missing inputs return "".
+        assertEquals("",HistoryCoordinator.fallbackCardText(null));
+        assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject()));
+        assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject().put("id","x").put("kind","send-message").put("message","not-an-object")));
+    }
+    @Test public void photosAndFilesFromUserAndBotBecomeReadableRowsWithoutLeakingPathsOrTokens()throws Exception {
+        Fixture f=new Fixture();
+        JSONArray raw=new JSONArray()
+            .put(text("u1","user","Look at this",1))
+            .put(new JSONObject().put("id","ua1").put("kind","user-attachment").put("file_path","/workspace/grok-bot-files/a/user/vacation.jpg").put("file_name","vacation.jpg").put("timestampMs",2))
+            .put(new JSONObject().put("id","ua2").put("kind","user-attachment").put("file_path","/workspace/grok-bot-files/a/user/spec.pdf").put("file_name","spec.pdf").put("timestampMs",3))
+            .put(new JSONObject().put("id","ba1").put("kind","send-message").put("timestampMs",4)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/img/chart.png?sig=secret")))
+            .put(new JSONObject().put("id","ba2").put("kind","send-message").put("timestampMs",5)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/files/Q4%20report.pdf?token=secret123")))
+            .put(new JSONObject().put("id","ba3").put("kind","send-message").put("timestampMs",6)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/").put("mimeType","application/pdf")))
+            .put(new JSONObject().put("id","ba4").put("kind","send-message").put("timestampMs",7)
+                .put("message",new JSONObject().put("type","text").put("content","").put("images",new JSONArray().put(new JSONObject().put("url","https://cdn.example.invalid/x.webp")))))
+            // Broken, deleted, streaming, or other user's attachment -> skipped.
+            .put(new JSONObject().put("id","empty-att").put("kind","send-message").put("timestampMs",8)
+                .put("message",new JSONObject().put("type","attachment")))
+            .put(new JSONObject().put("id","del-att").put("kind","user-attachment").put("deleted",true).put("file_name","gone.pdf").put("timestampMs",9))
+            .put(new JSONObject().put("id","other-user-att").put("kind","user-attachment").put("file_name","other.pdf").put("fromUser",new JSONObject().put("name","Other")).put("timestampMs",10));
+        f.page.put("entries",raw);
+        JSONArray rows=f.core.page(f.current,null,50).getJSONArray("entries");
+        assertEquals(7,rows.length());
+        assertEquals("user",rows.getJSONObject(1).getString("role"));assertEquals("Photo",rows.getJSONObject(1).getString("text"));assertEquals("attachment",rows.getJSONObject(1).getString("source"));
+        assertEquals("user",rows.getJSONObject(2).getString("role"));assertEquals("File: spec.pdf",rows.getJSONObject(2).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(3).getString("role"));assertEquals("Photo",rows.getJSONObject(3).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(4).getString("role"));assertEquals("File: Q4 report.pdf",rows.getJSONObject(4).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(5).getString("role"));assertEquals("File",rows.getJSONObject(5).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(6).getString("role"));assertEquals("Photo",rows.getJSONObject(6).getString("text"));
+        assertFalse(rows.toString().contains("secret123"));
+        assertFalse(rows.toString().contains("/workspace/"));
+        // Voice context prepare() skips attachment rows and keeps only text turns.
+        assertEquals(1,f.core.prepare(f.current).turns().length());
+        assertEquals("",HistoryCoordinator.attachmentText(null));
+        assertEquals("",HistoryCoordinator.attachmentText(new JSONObject().put("kind","user-attachment")));
+    }
+    @Test public void normalizedMessagesKeepFullSafeLinksForOpenOnPhoneAndDropUnsafeOnes()throws Exception {
+        Fixture f=new Fixture();
+        f.page.put("entries",new JSONArray()
+            .put(text("u","user","Check [Guide](https://www.example.com/a/b?x=1) and [Bad](https://good.com@evil.com/p)",1))
+            .put(new JSONObject().put("id","b").put("kind","send-message").put("timestampMs",2)
+                .put("message",new JSONObject().put("type","text").put("content","No links here"))));
+        JSONArray rows=f.core.page(f.current,null,20).getJSONArray("entries");
+        JSONArray links=rows.getJSONObject(0).getJSONArray("links");
+        assertEquals(1,links.length());
+        assertEquals("Guide",links.getJSONObject(0).getString("label"));
+        assertEquals("https://www.example.com/a/b?x=1",links.getJSONObject(0).getString("url"));
+        assertEquals("example.com",links.getJSONObject(0).getString("host"));
+        assertFalse("message without links omits links field",rows.getJSONObject(1).has("links"));
     }
 }

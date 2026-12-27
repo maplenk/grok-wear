@@ -247,6 +247,13 @@ final class ServerTranscripts {
                 long unread=Math.max(0,c.optLong("unreadCount",0)),threads=Math.max(0,c.optLong("unreadThreadCount",0));
                 row.put("unreadCount",unread).put("hasUnread",unread>0||threads>0);
                 row.put("hiddenFromSidebar",Boolean.TRUE.equals(c.opt("hiddenFromSidebar")));
+                long updatedAt=msOf(c.opt("updatedAtMs"));
+                Object notify=c.opt("notifyOnUpdatesEnabled");
+                if(notify instanceof Boolean)row.put("notifyOnUpdatesEnabled",notify);
+                else if(notify==null&&updatedAt>0)row.put("notifyOnUpdatesEnabled",false);
+                Object onlyMe=c.opt("notifyOnlyMe");
+                if(onlyMe instanceof Boolean)row.put("notifyOnlyMe",onlyMe);
+                else if(onlyMe==null&&updatedAt>0)row.put("notifyOnlyMe",false);
                 long viewed=msOf(c.opt("lastViewedAtMs")),activity=msOf(c.opt("lastActivityAtMs"));
                 if(viewed>0)row.put("lastViewedAt",viewed);else row.remove("lastViewedAt");
                 if(activity>0)row.put("lastActivityAt",activity);else row.remove("lastActivityAt");

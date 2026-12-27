@@ -402,7 +402,7 @@ final class GrokCore {
         if(AvatarPolicy.validShape(avatarShape))candidate.put("avatarShape",avatarShape);
         if(AvatarPolicy.validColor(avatarColor))candidate.put("avatarColor",avatarColor);
         // Native entity metadata is optional: absence never implies read/idle status.
-        for(String key:new String[]{"hasUnread","isRunning","isRunningTurn","isComposingMessage"})
+        for(String key:new String[]{"hasUnread","isRunning","isRunningTurn","isComposingMessage","notifyOnUpdatesEnabled","notifyOnlyMe"})
             if(b.opt(key) instanceof Boolean)candidate.put(key,b.opt(key));
         // Hidden in the account's sidebar: server rows send hiddenFromSidebar, gateway rows isHiddenFromSidebar.
         Object hidden=b.opt("hiddenFromSidebar");if(!(hidden instanceof Boolean))hidden=b.opt("isHiddenFromSidebar");
