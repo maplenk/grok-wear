@@ -146,6 +146,9 @@ public class MainActivity extends Activity {
     private String receiptIdentity="",receiptSync="";private long receiptElapsed;
     /** When the after-call summary appeared (monotonic), so an old one gives way to the Bot page. */
     private long endedAtElapsed;
+    private final AfterCall.TapGuard afterCallGuard=new AfterCall.TapGuard(android.os.SystemClock::elapsedRealtime);
+    private Bitmap afterCallFade;
+    private String previewSync="";
     /** Where the transcript and the reader go back to. */
     private String transcriptReturnScreen="ready",readerReturnScreen="ready";private boolean previewCalled;private boolean receiptRefreshPending;private JSONObject avatarTheme;
     private JSONObject selectedMetadata=new JSONObject();private JSONObject botPreferences=new JSONObject();private LinearLayout transcriptBody;private boolean micTicked;
@@ -323,8 +326,8 @@ public class MainActivity extends Activity {
         if(screen.equals("ready")){openBotPicker();}else if(!screen.equals("bots")&&!screen.equals("welcome")){goHome();}else finish();
     }
     public void setPreviewScreen(String value){if(!preview||!BuildConfig.DEBUG)return;
-        previewEpoch++;simulated=false;previewSaving=false;caption="";speaker="";safeError="";
-        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}previewCalled=screen.equals("ended")||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
+        previewEpoch++;simulated=false;previewSaving=false;previewSync="";caption="";speaker="";safeError="";
+        screen=value==null?"welcome":value;if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon"))settingsReturnScreen="bots";previewElapsedMs=screen.equals("last_minute")?240000:42000;if(screen.equals("last_minute"))screen="listening";if(screen.equals("done_saving")){previewSaving=true;screen="done";}if(screen.equals("ended_saving")){previewSaving=true;screen="ended";}boolean previewNoWords=screen.equals("ended_no_words");if(previewNoWords)screen="ended";if(screen.equals("ended_later")){previewSync="uncertain";screen="ended";}if(screen.equals("ended_not_saved")){previewSync="rejected";screen="ended";}if(screen.equals("ended"))endedAtElapsed=android.os.SystemClock.elapsedRealtime();previewCalled=(screen.equals("ended")&&!previewNoWords)||screen.equals("call_transcript");if(screen.equals("call_transcript"))transcriptReturnScreen="ended";if(screen.equals("completed"))screen="done";if(screen.equals("chats"))screen="recent";previewMuted=screen.equals("muted");
         if(screen.equals("speaking")){speaker=botName;caption="Your next meeting is at ten. You have time for a short walk.";}
         if(screen.equals("thinking")){speaker="You";caption="What is next on my calendar?";}
         if(screen.equals("home_primary")){try{bots=new JSONArray().put(new JSONObject().put("id","preview-primary").put("name","Main Bot").put("lastMessagePreview","Ready when you are"));botPreferences=new JSONObject().put("mainAgentId","preview-primary");}catch(Exception ignored){}screen="bots";}else if(screen.equals("bots")){botPreferences=new JSONObject();}
@@ -392,6 +395,8 @@ public class MainActivity extends Activity {
     private void render(){
         syncCallVolume();
         // Re-rendering the same screen (history refresh, sync status) keeps the reader's place.
+        if(screen.equals("ended")&&isCallScreen(renderedScreen)){if(afterCallFade!=null&&!afterCallFade.isRecycled())afterCallFade.recycle();afterCallFade=AfterCallStage.capture(root);}
+        else if(!screen.equals("ended")&&afterCallFade!=null){if(!afterCallFade.isRecycled())afterCallFade.recycle();afterCallFade=null;}
         final int keepY=currentScroll!=null&&screen.equals(renderedScreen)&&!isCall()?currentScroll.getScrollY():0;renderedScreen=screen;bottomAction=false;
         if(!screen.equals("bots"))pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
@@ -1720,31 +1725,24 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams ep=edgeParams();root.addView(primary,ep);return primary;
     }
     /**
-     * After a call, like the official watch app's summary: the Bot, how long the call ran and where its transcript is
-     * in reaching the chat. Call again is pinned like Talk; it waits while the transcript is still being prepared.
+     * After a call, matching Apple Watch 1.34: cross-fades from the call screen, shows "Call ended" and the real
+     * length in the middle (plus confirmed transcript status), Done at the bottom where Hang up was, Chat/Transcript
+     * at top start and Call again at top end. All three ignore taps for 700 ms.
      */
     private void afterCall(){
-        // Face beside the name, so the summary and both buttons fit above Call again without scrolling.
-        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER);
-        BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state("done",accent(),0);face.running(visible);avatars.add(face);
-        face.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);heading.addView(face,new LinearLayout.LayoutParams(dp(30),dp(30)));
-        TextView name=text(botName,16,WHITE);name.setTypeface(font(600),Typeface.NORMAL);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setAccessibilityHeading(true);
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-2,-2);np.setMarginStart(dp(6));heading.addView(name,np);
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(10);body.addView(heading,hp);gap(4);
+        currentScroll.setVisibility(View.GONE);
+        if(endedAtElapsed<=0)endedAtElapsed=android.os.SystemClock.elapsedRealtime();
+        afterCallGuard.markShownAt(endedAtElapsed);
         long ms=preview?previewElapsedMs:hasCurrentReceipt()&&receiptElapsed>0?receiptElapsed:VoiceService.snapshot().elapsedMs;
-        label(ms>0?getString(R.string.after_call_ended_time,duration(ms)):getString(R.string.after_call_ended),14,SECONDARY);
-        String sync=preview?(previewSaving?"Saving shared history":"synced"):hasCurrentReceipt()?receiptSync:VoiceService.snapshot().syncStatus;
-        int saved=AfterCall.syncLine(sync);if(saved!=0)label(getString(saved),12,SECONDARY);
-        gap(8);
-        LinearLayout next=new LinearLayout(this);next.setGravity(Gravity.CENTER);
-        // The transcript when the call had words; otherwise straight to the chat.
+        String len=ms>0?duration(ms):"";
+        String sync=preview?(previewSaving?"Saving shared history":!previewSync.isEmpty()?previewSync:"synced"):hasCurrentReceipt()?receiptSync:VoiceService.snapshot().syncStatus;
+        int saved=AfterCall.syncLine(sync);
         boolean words=CallTranscript.hasWords(lastCallHere());
-        next.addView(words?compact(getString(R.string.action_transcript),R.drawable.ic_m_history,()->openTranscript()):compact(getString(R.string.action_open_chat),R.drawable.ic_m_chat,()->openChatAfterCall()),new LinearLayout.LayoutParams(-2,dp(36)));
-        LinearLayout.LayoutParams dp36=new LinearLayout.LayoutParams(dp(36),dp(36));dp36.setMarginStart(dp(6));Button done=compact("",R.drawable.ic_m_close,()->goHome());done.setContentDescription(getString(R.string.action_done));next.addView(done,dp36);
-        body.addView(next,new LinearLayout.LayoutParams(-1,-2));
-        // Waits while the transcript is still being prepared, and looks it.
-        String again=getString(R.string.action_call_again);Button call=edgeAction(again,()->talkAgain());call.setCompoundDrawablesRelativeWithIntrinsicBounds(new VoiceGlyph(),null,null,null);call.setCompoundDrawablePadding(dp(6));centreIcon(call,again);
-        boolean ready=!historyStaging();call.setEnabled(ready);call.setAlpha(ready?1f:.5f);
+        BotAvatarView face=new BotAvatarView(this);applyAvatar(face,botName,selectedMetadata);face.state("done",accent(),0);face.running(visible);avatars.add(face);
+        Bitmap fade=afterCallFade;afterCallFade=null;
+        AfterCallStage.build(this,root,side,roundScreen(),getResources().getConfiguration().fontScale,
+            accent(),len,saved,words,historyStaging(),afterCallGuard,fade,face,
+            ()->{if(words)openTranscript();else openChatAfterCall();},()->talkAgain(),()->openBotPicker());
     }
     /** The last call with the Bot open, from the call record kept in memory; demo mode makes one up. */
     private JSONObject lastCallHere(){return preview?(previewCalled?previewTranscript():null):CallTranscript.forBot(VoiceService.lastCall(),selectedMetadata.optString("id",""));}
@@ -2204,7 +2202,7 @@ public class MainActivity extends Activity {
         else{clearPendingTalk();safeError=getString(R.string.talk_mic_needed);screen="ready";render();}
     }
     private void toggleMute(){if(preview){previewEpoch++;simulated=false;if(screen.equals("paused")){screen="listening";previewMuted=false;}else{previewMuted=!previewMuted;screen=previewMuted?"muted":"listening";}render();}else VoiceService.toggleMute(this);}
-    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";previewCalled=true;screen="ended";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);screen=live?"ended":"ready";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
+    private void endCall(){root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);if(preview){previewEpoch++;simulated=false;previewMuted=false;caption="";previewCalled=true;endedAtElapsed=android.os.SystemClock.elapsedRealtime();screen="ended";render();}else{boolean live=VoiceService.snapshot().liveStartedAt>0;VoiceService.stop(this);screen=live?"ended":"ready";if(live)endedAtElapsed=android.os.SystemClock.elapsedRealtime();render();}}
     private void demo(){int mine=++previewEpoch;simulated=true;previewMuted=false;previewCallStartMs=0;screen="connecting";caption="";render();String[] states={"listening","thinking","speaking","listening","thinking","speaking","listening","thinking","speaking","speaking","ended"};for(int i=0;i<states.length;i++){final int turn=i;main.postDelayed(()->{if(!visible||!preview||mine!=previewEpoch)return;screen=states[turn];if(screen.equals("ended"))previewCalled=true;if(previewCallStartMs==0&&screen.equals("listening"))previewCallStartMs=android.os.SystemClock.elapsedRealtime();caption=turn==states.length-2?"Goodbye, talk soon.":screen.equals("thinking")?"What is next on my calendar?":screen.equals("speaking")?"Your next meeting is at ten.":"";speaker=screen.equals("thinking")?"You":botName;render();},1300L+i*1400L);}}  // Listening at 1.3 s: the measured warm Talk to Listening, not faster.
     private void recover(){if(preview){setPreviewScreen("ready");}else{safeError="";accountLink="";GrokAuthCore.releaseHold();loadAccount();}}
     /** Needs attention: what Grok said, where to fix it on the phone, and a way to start over. */

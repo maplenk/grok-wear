@@ -28,9 +28,12 @@ public class PagesLookTest {
             assertTrue("secondary duration over glow mid for "+hex,Look.contrast(Look.onSurfaceVariant,washMid)>=4.5);
             assertTrue("saved green over glow mid for "+hex,Look.contrast(Look.tertiary,washMid)>=4.5);
             assertTrue("error red over glow mid for "+hex,Look.contrast(Look.error,washMid)>=4.5);
-            // Glass StageButton white icon over HOME glow bottom >= 3:1.
+            // Glass StageButton white icon and Done pill text over HOME glow bottom (>= 4.5:1 text, >= 3:1 icon).
             int glassOverGlow=PagesLook.over(Look.GLASS_FILL,washBot);
             assertTrue("StageButton icon over glow bottom for "+hex,Look.contrast(0xffffffff,glassOverGlow)>=3.0);
+            assertTrue("Done pill text over glow bottom for "+hex,Look.contrast(Look.onSurface,glassOverGlow)>=4.5);
+            int donePressed=PagesLook.over(PagesLook.PRESS_WASH,glassOverGlow);
+            assertTrue("Done pill pressed text for "+hex,Look.contrast(Look.onSurface,donePressed)>=4.5);
         }
     }
 

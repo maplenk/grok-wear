@@ -190,7 +190,7 @@
 
     <!-- Call dropped -->
     <string name="dropped_title">Call dropped</string>
-    <string name="action_talk_again">Talk again</string>
+    <string name="action_talk_again">Call again</string>
 
     <!-- Account problems -->
     <string name="account_offline_title">Can’t reach Grok</string>
