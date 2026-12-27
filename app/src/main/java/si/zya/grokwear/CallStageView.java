@@ -41,7 +41,7 @@ final class CallStageView extends FrameLayout {
     private final Paint measurePaint=new Paint();
     private final Rings rings;private final BotAvatarView face;private final View faceTap;private final TextView name,status;
     private final CaptionPane captions;private final StageButton calling,mute,hang,audio,latest;
-    private boolean first=true,captionsShown,lastStatusWords,lastStatusConnecting;private int muteLook=-1;private float[] from;
+    private boolean first=true,captionsShown,live,lastStatusWords,lastStatusConnecting;private int muteLook=-1;private float[] from;
     private String lastStatusText="";private CallStatus.Place lastStatusPlace;private float lastStatusSize=13;
 
     /** from is where the face was on the last screen (see faceOn), so it travels from there; null to start in place. */
@@ -67,11 +67,12 @@ final class CallStageView extends FrameLayout {
         // fades out on top of it. Hang up itself stays opaque; animating its alpha from 0 lost its icon on the emulator.
         calling=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,22);calling.place(this,side/2,RoundStage.hangUpY(side));
         calling.setVisibility(GONE);calling.setClickable(false);calling.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // Under Hang up, so where their touch circles meet, Hang up's own circle stays Hang up.
-        latest=new StageButton(context,RoundStage.LATEST,RoundStage.TOUCH).fill(0xf2303033).icon(R.drawable.ic_m_chevron_down,18);
-        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side/2,RoundStage.latestY(side));
-        latest.setVisibility(GONE);
         audio=new StageButton(context,visual,RoundStage.TOUCH);audio.setOnClickListener(v->{tick(v);actions.audio();});audio.place(this,side-sideX,sideY);refreshAudio();
+        // While the words are scrolled back, "newest" stands in for Audio: next to Hang up a missed tap would end the call,
+        // and above the buttons it would cover the words. On top, so during the swap a tap only goes to the newest words.
+        latest=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_chevron_down,24);
+        latest.setContentDescription(context.getString(R.string.captions_latest));latest.setOnClickListener(v->{tick(v);captions.newest();});latest.place(this,side-sideX,sideY);
+        latest.setVisibility(GONE);
         captions.onFollowChanged(this::showLatest);
         for(View control:new View[]{mute,hang,audio,latest})tapOnly(control);
         // A screen reader's order: name, status, words, Mute, Hang up, Audio.
@@ -120,14 +121,14 @@ final class CallStageView extends FrameLayout {
     boolean scrolledUp(){return captionsShown&&captions.scrolledUp();}
     void newest(){captions.newest();}
     void refreshAudio(){Context c=getContext();audio.icon(AudioRouteSheet.icon(c),22);audio.setContentDescription(AudioRouteSheet.label(c));}
-    private void showLatest(){latest.setVisibility(scrolledUp()?VISIBLE:GONE);}
+    private void showLatest(){boolean up=scrolledUp(),animate=!first&&ValueAnimator.areAnimatorsEnabled();fade(latest,up,animate);fade(audio,live&&!up,animate);}
 
     void update(State s){
         boolean animate=!first&&ValueAnimator.areAnimatorsEnabled();
         Context context=getContext();
         boolean botSpoke=false;for(CaptionLog.Line l:s.lines)botSpoke|=!l.user;
         boolean words=s.captions&&botSpoke&&!s.connecting;
-        captionsShown=words;
+        captionsShown=words;live=!s.connecting;
         captions.sync(s.lines,s.bot,context.getString(R.string.speaker_you),words);
         fade(captions,words,animate);fade(rings,!words,animate);showLatest();
 
@@ -155,7 +156,7 @@ final class CallStageView extends FrameLayout {
         if(place!=null&&!android.text.TextUtils.equals(status.getText(),s.status)){status.setText(s.status);status.setContentDescription(context.getString(R.string.call_status_description,s.status));}
         width(name,px(nameRoom));width(status,px(onName?nameRoom:underRoom));
         boolean named=!s.connecting&&!onName;
-        fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);fade(audio,!s.connecting,animate);
+        fade(name,named,animate);fade(status,place!=null,animate);fade(mute,!s.connecting,animate);
         float headerShift=px(header/2)*(rtl?-1:1);
         move(name,headerShift,0,1,animate);
         if(place!=null)move(status,onName?headerShift:0,onName?0:px(underY-nameY),1,animate);

@@ -58,7 +58,9 @@ public final class NativeVoiceSessionTest {
         void callback(String expected)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String event=callbacks.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(expected.equals(event))return;if(event==null)break;}throw new AssertionError("Missing callback "+expected);}
         void barrier()throws Exception{String marker="barrier-"+UUID.randomUUID();events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript",marker).toString());long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String text=captions.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(marker.equals(text))return;if(text==null)break;}throw new AssertionError("Missing ordered barrier");}
         public void onState(String state){callbacks.add(state);}public void onAudio(byte[] bytes){heard=bytes.clone();audioCount.incrementAndGet();callbacks.add("audio");}
-        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");}public void onSpeechStarted(){callbacks.add("speech");}
+        /** Holds the session's own thread at the next caption until released, so events can pile up behind it. */
+        volatile CountDownLatch hold;
+        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");CountDownLatch held=hold;if(held!=null)try{held.await(3,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}}public void onSpeechStarted(){callbacks.add("speech");}
         public void onComplete(String reason){completions.incrementAndGet();callbacks.add("complete");}public void onFailure(String safe){failures.incrementAndGet();callbacks.add("failure");}
         public void onDisconnected(String safe){disconnections.incrementAndGet();callbacks.add("disconnected");}
         public void onReady(){ready.incrementAndGet();callbacks.add("ready");}
@@ -808,8 +810,13 @@ public final class NativeVoiceSessionTest {
             byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i+1);
             String delta="{\"type\":\"response.audio.delta\",\"delta\":\""+Base64.getEncoder().encodeToString(pcm)+"\"}";
             // Enqueue a burst of audio deltas immediately followed by cancelReply on caller thread.
+            // The session's thread is held meanwhile: otherwise it may rightly play the first one before the interrupt.
+            CountDownLatch release=new CountDownLatch(1);f.hold=release;
+            f.events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript","held").toString());
+            assertEquals("held",f.captions.poll(3,TimeUnit.SECONDS));
             for(int i=0;i<8;i++)f.events.message(delta);
             f.session.cancelReply();
+            f.hold=null;release.countDown();
             f.frame("response.cancel");f.barrier();
             assertEquals("Stale queued deltas should be dropped on immediate interrupt",0,f.audioCount.get());
             // A subsequent new response still plays normally.
