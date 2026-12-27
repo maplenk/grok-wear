@@ -236,6 +236,7 @@
     <string name="call_unmute">Unmute</string>
     <string name="call_resume">Resume</string>
     <string name="call_hang_up">Hang up</string>
+    <string name="audio_output">Audio output</string>
     <string name="call_mic_muted">Microphone muted</string>
     <!-- TalkBack: the mute button's state -->
     <string name="call_paused_state">Call paused. Tap to resume</string>
