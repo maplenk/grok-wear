@@ -236,11 +236,11 @@
     <string name="report_qr_description">QR code for a new GitHub issue</string>
     <string name="report_text_email">Your phone opens an email to Grok Wear’s developer with the details filled in. Say what happened, then send it.</string>
     <string name="report_text_issue">Your phone opens a new GitHub issue with the details filled in. Say what happened, then submit it. GitHub issues are public.</string>
-    <string name="report_contents">It includes your watch model, the app version and a short log of recent loads and calls: times, networks and errors. Nothing from your chats or account.</string>
+    <string name="report_contents">It includes your watch model, the app version, your sign-in’s status and a short log of recent loads and calls: times, networks and errors. Nothing from your chats, and no names, IDs or tokens.</string>
     <!-- %1$s: the log ID, as sent in the report -->
     <string name="report_log_id">Log ID %1$s is in the message, so the developer can find the logs you sent.</string>
     <string name="report_send_logs_title">Send logs to the developer (Sentry)</string>
-    <string name="report_send_logs_text">Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account or sign-in. Kept up to 30 days.</string>
+    <string name="report_send_logs_text">Off by default. When on, Send logs uploads these details and the full recent log (up to 60 lines of times, networks and errors) to Sentry, the developer’s error service, and adds a Log ID to the message. Never your chats, Bot names, account IDs or tokens. Kept up to 30 days.</string>
     <!-- %1$s: On or Off -->
     <string name="report_send_logs_toggle">Send logs: %1$s</string>
     <string name="report_send_logs_on_description">Send logs to the developer through Sentry, on. Off by default. Double-tap to turn off</string>
