@@ -101,8 +101,8 @@ public final class GrokTileService extends TileService {
         if(!picked.optBoolean("signedIn"))
             chips.add(new Text.Builder(context,context.getString(R.string.tile_signed_out)).setTypography(Typography.TYPOGRAPHY_BODY1).setColor(argb(SECONDARY)).setMaxLines(2).build());
         else{
-            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent(context.getString(R.string.action_talk)).setSecondaryLabelContent(main.getString("name"))
-                .setIconContent(MIC).setChipColors(primary).setContentDescription(context.getString(R.string.bot_talk_description,main.getString("name"))).setWidth(DimensionBuilders.expand()).build());
+            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent(context.getString(R.string.action_call)).setSecondaryLabelContent(main.getString("name"))
+                .setIconContent(MIC).setChipColors(primary).setContentDescription(context.getString(R.string.chat_call_description,main.getString("name"))).setWidth(DimensionBuilders.expand()).build());
             // Pinned Bots share one row of small chips: two full chips don't fit above All Bots on a round screen.
             if(pinned.length()>0){LayoutElementBuilders.Row.Builder row=new LayoutElementBuilders.Row.Builder();int cap=pinned.length()>1?PINNED_SHORT:NAME_MAX;
                 for(int i=0;i<pinned.length();i++){JSONObject b=pinned.getJSONObject(i);if(i>0)row.addContent(new LayoutElementBuilders.Spacer.Builder().setWidth(DimensionBuilders.dp(4)).build());

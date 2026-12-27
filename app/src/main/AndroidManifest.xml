@@ -53,6 +53,7 @@
         </activity>
         <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" />
         <service android:name=".ReplyAlertService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".ReplyAlertService$MarkReadReceiver" android:exported="false" />
         <!-- Bound by Android only while Grok Wear is the digital assistant. -->
         <service android:name=".GrokAssistantService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/grok_assistant" />
