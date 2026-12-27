@@ -205,7 +205,12 @@ final class AudioRoute {
     /** A device came or went. Without a choice the call's own routing handles it, as it always has. */
     void devicesChanged(){
         String wanted=pending!=null?pending:choice;
-        if(wanted.equals(AUTO))return;
+        if(wanted.equals(AUTO)){
+            // Still on the way back to Automatic: what that means has just changed.
+            if(pending!=null){attempts=plans(rows().get(0),hardware.sdk(),hardware.outputs(),hardware.communicationDevices(),hardware.mediaVolume(),hardware.rawMic());
+                attempt=0;hardware.apply(attempts.get(0));}
+            return;
+        }
         Row row=find(rows(),wanted);
         // Grok Bot for Android drops a picked device that disconnects without a word; only a switch still under way failed.
         if(row==null){if(pending!=null)failed=targetName;automatic();return;}

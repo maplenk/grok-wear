@@ -160,6 +160,13 @@ public class AudioRouteTest {
         String buds=row(watch,"Buds").id;assertEquals(buds,AudioRoute.idle(rows,buds).checked);
         assertEquals("auto",AudioRoute.idle(alone,buds).checked);
     }
+    @Test public void aHeadsetThatGoesAwayOnTheWayToAutomaticIsNotAFailure(){
+        Watch watch=new Watch();watch.buds();AudioRoute route=new AudioRoute(watch);
+        route.choose("speaker",0);long now=run(route,200,1000);
+        watch.stuck=true;route.choose("auto",now);
+        watch.outputs.remove(A2DP);watch.calls.remove(SCO);watch.stuck=false;route.devicesChanged();run(route,now+200,now+2000);
+        assertEquals("auto",route.state().checked);assertNull(route.state().failed);
+    }
     @Test public void pickingAutomaticAgainLetsGo(){
         Watch watch=new Watch();watch.buds();watch.routed=SCO;watch.communication=SCO;AudioRoute route=new AudioRoute(watch);
         route.choose("speaker",0);long now=run(route,200,1000);
