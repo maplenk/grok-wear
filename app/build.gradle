@@ -19,6 +19,18 @@ android {
     namespace = 'si.zya.grokwear'
     compileSdk = 37
     buildFeatures { buildConfig = true }
+    androidResources {
+        // Ship only the app's own languages (every res/values-xx folder) instead of 85+ AndroidX library translations.
+        localeFilters += ['en'] + (file('src/main/res').list() ?: []).findAll { it ==~ /values-(b\+.+|[a-z]{2,3}(-r[A-Z]{2})?)/ }.collect { it - 'values-' }
+        // OkHttp's 133 KB cookie domain list is unused: Grok Wear never uses cookies or topPrivateDomain().
+        ignoreAssetsPattern = '!PublicSuffixDatabase.list:!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    packaging {
+        resources {
+            // Kotlin compiler metadata and duplicate AndroidX Apache-2.0 files (covered by THIRD_PARTY_NOTICES.md).
+            excludes += ['META-INF/androidx/**/LICENSE.txt', 'kotlin/**/*.kotlin_builtins', 'DebugProbesKt.bin']
+        }
+    }
     defaultConfig {
         applicationId = 'si.zya.grokwear'
         minSdk = 30
@@ -67,8 +79,11 @@ dependencies {
     implementation 'androidx.wear.protolayout:protolayout:1.4.2'
     implementation 'androidx.wear.protolayout:protolayout-material:1.4.2'
     implementation 'androidx.concurrent:concurrent-futures:1.1.0'
-    // The watch-face complication.
-    implementation 'androidx.wear.watchface:watchface-complications-data-source:1.3.0'
+    // The watch-face complication. Its POM declares a legacy androidx.preference dependency that drags in
+    // appcompat, fragment, and recyclerview (16 libraries, 205 PNGs) with zero bytecode references in complications.
+    implementation('androidx.wear.watchface:watchface-complications-data-source:1.3.0') {
+        exclude group: 'androidx.preference'
+    }
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20260814'
     androidTestImplementation 'androidx.test:runner:1.7.0'

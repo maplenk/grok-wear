@@ -114,6 +114,52 @@ final class BotPages {
         return out;
     }
 
+    /**
+     * Whether any visible (non-hidden) Bot OTHER than {@code currentBotId} needs you
+     * ({@code awaiting == true}: approvals or questions waiting for an answer).
+     * Plain unread messages, working status, and hidden Bots do not count.
+     */
+    static boolean anotherBotNeedsYou(JSONArray bots,String currentBotId,Set<String> localHidden){
+        if(bots==null||bots.length()==0)return false;
+        Set<String> hidden=effectiveHidden(bots,localHidden);
+        String current=currentBotId==null?"":currentBotId;
+        for(int i=0;i<bots.length();i++){
+            JSONObject b=bots.optJSONObject(i);if(b==null)continue;
+            String id=b.optString("id","");
+            if(id.isEmpty()||id.equals(current)||hidden.contains(id))continue;
+            if(b.optBoolean("awaiting"))return true;
+        }
+        return false;
+    }
+
+    /** Section title shown under the clock while browsing Home pages (02-browse.png). */
+    enum SectionKind { MAIN, PINNED, CUSTOM, BOTS }
+    static final class SectionInfo {
+        final SectionKind kind;
+        final String customName;
+        SectionInfo(SectionKind kind,String customName){this.kind=kind;this.customName=customName;}
+    }
+
+    static SectionInfo sectionOf(JSONObject bot,JSONObject preferences){
+        if(bot==null)return new SectionInfo(SectionKind.BOTS,"");
+        String id=bot.optString("id","");
+        JSONObject prefs=preferences==null?new JSONObject():preferences;
+        if(!id.isEmpty()&&id.equals(prefs.optString("mainAgentId","")))return new SectionInfo(SectionKind.MAIN,"");
+        JSONArray pins=prefs.optJSONArray("pinnedAgentIds");
+        if(pins!=null)for(int i=0;i<pins.length();i++)if(id.equals(pins.optString(i,"")))return new SectionInfo(SectionKind.PINNED,"");
+        JSONArray sections=prefs.optJSONArray("sections");
+        if(sections!=null)for(int i=0;i<sections.length();i++){
+            JSONObject s=sections.optJSONObject(i);if(s==null)continue;
+            if(GrokCore.OTHER_SECTION.equals(s.optString("id","")))continue;
+            JSONArray ids=s.optJSONArray("agentIds");
+            if(ids!=null)for(int k=0;k<ids.length();k++)if(id.equals(ids.optString(k,""))){
+                String name=s.optString("name","").trim();
+                return name.isEmpty()?new SectionInfo(SectionKind.BOTS,""):new SectionInfo(SectionKind.CUSTOM,name);
+            }
+        }
+        return new SectionInfo(SectionKind.BOTS,"");
+    }
+
     /** Keeps the current page by Bot id across live updates; falls back to a clamped index if removed. */
     static int resolveIndex(List<JSONObject> pages,String currentId,int fallbackIndex){
         if(pages==null||pages.isEmpty())return -1;

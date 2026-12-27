@@ -239,8 +239,55 @@ public final class BotPagesTest {
         assertTrue(pulled>0&&pulled<limit);
         // Crown at ends reports atEnd with no page change.
         BotPages.Gesture.CrownResult topEnd=g.onCrownStep(-1,3,0);
-        assertFalse(topEnd.moved);assertTrue(topEnd.atEnd);assertEquals(0,topEnd.targetIndex);
+        assertFalse(topEnd.moved);assertTrue(topEnd.atEnd);        assertEquals(0,topEnd.targetIndex);
         BotPages.Gesture.CrownResult botEnd=g.onCrownStep(1,3,2);
         assertFalse(botEnd.moved);assertTrue(botEnd.atEnd);assertEquals(2,botEnd.targetIndex);
+    }
+
+    // --- Amber "another Bot needs you" dot on the Bot list button ---
+
+    @Test public void anotherBotNeedsYouHandlesNoneCurrentOtherHiddenAndPageChange()throws Exception{
+        // None awaiting (plain unread and working do not count).
+        JSONArray none=new JSONArray()
+            .put(bot("a","Main").put("hasUnread",true).put("unreadCount",5))
+            .put(bot("b","Research").put("isRunning",true).put("hasUnread",true));
+        assertFalse(BotPages.anotherBotNeedsYou(none,"a",Set.of()));
+
+        // Only the current Bot is awaiting -> dot stays off.
+        JSONArray onlyCurrent=new JSONArray()
+            .put(bot("a","Main").put("awaiting",true))
+            .put(bot("b","Research").put("hasUnread",true));
+        assertFalse(BotPages.anotherBotNeedsYou(onlyCurrent,"a",Set.of()));
+
+        // Page change away from the awaiting Bot -> dot turns on!
+        assertTrue(BotPages.anotherBotNeedsYou(onlyCurrent,"b",Set.of()));
+
+        // Another visible Bot is awaiting -> dot turns on; paging onto it clears dot.
+        JSONArray other=new JSONArray()
+            .put(bot("a","Main"))
+            .put(bot("b","Release").put("awaiting",true));
+        assertTrue(BotPages.anotherBotNeedsYou(other,"a",Set.of()));
+        assertFalse(BotPages.anotherBotNeedsYou(other,"b",Set.of()));
+
+        // Hidden awaiting Bot (watch-hidden or hiddenFromSidebar) does NOT count.
+        assertFalse(BotPages.anotherBotNeedsYou(other,"a",Set.of("b")));
+        JSONArray sidebarHidden=new JSONArray()
+            .put(bot("a","Main"))
+            .put(bot("b","Release").put("awaiting",true).put("hiddenFromSidebar",true));
+        assertFalse(BotPages.anotherBotNeedsYou(sidebarHidden,"a",Set.of()));
+    }
+
+    @Test public void sectionOfIdentifiesMainPinnedCustomAndDefaultBots()throws Exception{
+        JSONObject prefs=new JSONObject()
+            .put("mainAgentId","m")
+            .put("pinnedAgentIds",new JSONArray().put("m").put("p"))
+            .put("sections",new JSONArray()
+                .put(new JSONObject().put("id","s1").put("name","Work").put("agentIds",new JSONArray().put("w"))));
+        assertEquals(BotPages.SectionKind.MAIN,BotPages.sectionOf(bot("m","Main"),prefs).kind);
+        assertEquals(BotPages.SectionKind.PINNED,BotPages.sectionOf(bot("p","Pin"),prefs).kind);
+        BotPages.SectionInfo work=BotPages.sectionOf(bot("w","Worker"),prefs);
+        assertEquals(BotPages.SectionKind.CUSTOM,work.kind);
+        assertEquals("Work",work.customName);
+        assertEquals(BotPages.SectionKind.BOTS,BotPages.sectionOf(bot("o","Other"),prefs).kind);
     }
 }

@@ -311,4 +311,17 @@ public class BotEventsTest {
         assertTrue(alert.getBoolean("approval"));assertEquals("Concierge",alert.getString("name"));assertEquals("Book a table for 2 at 7pm tonight",alert.getString("text"));
         assertTrue(waits.isEmpty());
     }
+    @Test public void nextExpiryDelayTargetsExactLimitOrIdleDeadline()throws Exception{
+        BotEvents.Waits waits=new BotEvents.Waits();
+        assertEquals(-1,waits.nextExpiryDelayMs(1000));
+        waits.start("bot-1","Alpha","m1",1000);
+        assertEquals(BotEvents.Waits.LIMIT_MS+1,waits.nextExpiryDelayMs(1000));
+        // Marking the Bot idle shortens the next wakeup to QUIET_MS instead of polling every 15 s.
+        assertNull(waits.bot(new JSONObject().put("id","bot-1").put("isRunning",false),5000));
+        long idleDelay=waits.nextExpiryDelayMs(5000);
+        assertEquals(BotEvents.Waits.QUIET_MS+1,idleDelay);
+        waits.expire(5000+idleDelay);
+        assertTrue(waits.isEmpty());
+        assertEquals(-1,waits.nextExpiryDelayMs(5000+idleDelay));
+    }
 }

@@ -25,7 +25,7 @@ import org.json.JSONObject;
 final class BotRowView {
     private static final int GREEN=0xff6dd58c,ORANGE=0xffffb340,UNREAD_BLUE=0xff1084fe,UNREAD_INK=0xff101012;
 
-    final LinearLayout hitRow;
+    final SettingsRows.TouchRow hitRow;
     private final Context context;
     private final float density;
     private final boolean preview;
@@ -44,12 +44,8 @@ final class BotRowView {
         boolean largeFont=context.getResources().getConfiguration().fontScale>1.2f;
         int minH=dp(largeFont?62:52);
 
-        // Outer clickable row stays unscaled at screen edges (EdgeScale descends into tag "list").
-        hitRow=new LinearLayout(context);
-        hitRow.setTag("list");
-        hitRow.setOrientation(LinearLayout.VERTICAL);
-        hitRow.setClickable(true);
-        hitRow.setFocusable(true);
+        // Outer clickable row stays unscaled at screen edges; EdgeScale scales only the VISUAL_TAG card child.
+        hitRow=new SettingsRows.TouchRow(context);
         hitRow.setMinimumHeight(minH);
         hitRow.setOnFocusChangeListener((v,hasFocus)->{
             if(hasFocus){focusRect.set(0,0,v.getWidth(),v.getHeight());v.requestRectangleOnScreen(focusRect,false);}
@@ -59,12 +55,12 @@ final class BotRowView {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setMinimumHeight(minH);
         card.setPadding(dp(10),dp(6),dp(10),dp(6));
-        card.setDuplicateParentStateEnabled(true);
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(Look.surface);
         bg.setCornerRadius(dp(26));
         card.setBackground(new RippleDrawable(ColorStateList.valueOf(Look.alpha(Look.onSurface,.16f)),bg,null));
-        hitRow.addView(card,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        hitRow.setVisual(card);
+        hitRow.addView(card,new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.WRAP_CONTENT,Gravity.CENTER_VERTICAL));
 
         // Avatar box (static face in the list: only settled Home face animates).
         FrameLayout avatar=new FrameLayout(context);
@@ -192,6 +188,7 @@ final class BotRowView {
         String nextKey=id+"|"+name+"|"+shape+"|"+color+"|"+photo.hashCode();
         if(!nextKey.equals(avatarKey)){
             avatarKey=nextKey;
+            face.botKey=id.isEmpty()?"name:"+name:id;
             face.setPreview(preview);
             face.setBotName(name);
             if(!preview&&!id.isEmpty())face.setAvatar(shape,color);

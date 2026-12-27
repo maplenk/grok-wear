@@ -28,15 +28,20 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Home screen: one Bot per vertical page, after the Apple Watch app.
- * Replaces the vertical ScrollView on Home so vertical drags page 1:1 with neighbour peek and
- * glow blending, horizontal swipes belong to Wear OS dismiss, crown steps one Bot per detent,
- * and only a clean tap on the settled Call button can start a call.
+ * Home screen: one Bot per vertical page, after the Apple Watch app and 01-home / 02-browse.
+ * Replaces the vertical ScrollView on Home so vertical drags page 1:1 with neighbour peek,
+ * two-colour glow transition, section title under the clock while browsing, amber "another Bot
+ * needs you" dot on the Bot list button, horizontal swipes yielding to Wear OS dismiss, crown
+ * stepping one Bot per detent, and only a clean tap on the settled Call button starting a call.
  */
 final class BotPagerView extends FrameLayout {
     interface Callbacks {
@@ -44,34 +49,41 @@ final class BotPagerView extends FrameLayout {
         void onOpenChat(JSONObject bot);
         void onCall(JSONObject bot);
         void onOpenList();
-        void onOpenSettings();
+        void onOpenSettings(JSONObject bot);
     }
 
     private static final int GREEN=0xff6dd58c,ORANGE=0xffffb340,UNREAD_BLUE=0xff1084fe;
     /** BotAvatarView draws its non-lively face at 76% of its view box. */
     private static final float AVATAR_FILL=.76f;
     /** Distance between current and peeking neighbour centres as a share of stage height. */
-    private static final float STRIDE_RATIO=.85f;
+    private static final float STRIDE_RATIO=.78f;
     private static final float PRESSED_SCALE=.92f;
+    private static final long DOT_FADE_MS=150;
 
     private final float density,sideDp;
     private final int stagePx;
     private final BotPages.Gesture gesture;
     private final CrownSteps crownSteps=new CrownSteps();
-    private final GlowDrawable glowDrawable;
-    private final View glowView;
+    private final BrowseGlowView glowView;
     private final PageSlot currentSlot,neighbourSlot;
+    private final FrameLayout controls;
     private final StageButton chatButton,listButton,callButton,settingsButton;
+    private final View needsYouDot;
+    private final TextView browseSection;
     private final Rect hitRect=new Rect();
 
     private Callbacks callbacks;
     private boolean preview,hostVisible=true,controlsEnabled=true;
+    private Map<String,Double> initialIdleSeconds;
     private List<JSONObject> pages=new ArrayList<>();
+    private JSONArray rosterBots=new JSONArray();
+    private JSONObject preferences=new JSONObject();
+    private Set<String> hiddenIds=Collections.emptySet();
     private String mainId="",currentId="";
     private int index=-1,neighbourIndex=-1;
-    private int currentGlowColor=0xffffffff,neighbourGlowColor=0xffffffff,lastGlowColor=0;
+    private int currentGlowColor=0xffffffff,neighbourGlowColor=0xffffffff;
     private float visualOffsetPx;
-    private boolean animating,snapCancelled,dispatchingTouchUp,previewDragging;
+    private boolean animating,snapCancelled,dispatchingTouchUp,previewDragging,needsYouShown;
     private int snapTargetIndex=-1;
     private ValueAnimator snapAnimator;
     private VelocityTracker velocityTracker;
@@ -81,6 +93,9 @@ final class BotPagerView extends FrameLayout {
 
     // Deferred roster updates received while a finger is down so rows/pages never jump mid-touch.
     private List<JSONObject> deferredPages;
+    private JSONArray deferredRoster;
+    private JSONObject deferredPrefs;
+    private Set<String> deferredHidden;
     private String deferredMainId;
 
     BotPagerView(Context context){this(context,null);}
@@ -96,11 +111,10 @@ final class BotPagerView extends FrameLayout {
         setClipToPadding(false);
         setFocusable(true);
 
-        // 1. Bottom layer: static Bot-coloured glow on its own View.
-        glowDrawable=new GlowDrawable(GlowDrawable.Kind.HOME,0xffffffff);
-        glowView=new View(context);
-        glowView.setBackground(glowDrawable);
-        glowView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // 1. Bottom layer: Bot-coloured glow (two simultaneous glows while browsing, zero allocations per frame).
+        glowView=new BrowseGlowView(context);
+        glowView.setFaceCenterY(px(RoundStage.homeFaceY(sideDp)));
+        glowView.setReducedMotion(reducedMotion());
         addView(glowView,new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT));
 
         // 2. Middle layer: moving page slots (neighbour stays GONE except while dragging/snapping).
@@ -112,14 +126,37 @@ final class BotPagerView extends FrameLayout {
         currentSlot=new PageSlot(context,true);
         addView(currentSlot,stageParams());
 
-        // 3. Top layer: four static StageButtons placed strictly from RoundStage.
+        // 3. Browsing section title under the clock (fades in as buttons fade out, 02-browse.png).
+        FrameLayout browseChrome=new FrameLayout(context);
+        browseChrome.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        addView(browseChrome,stageParams());
+
+        float fontScale=getResources().getConfiguration().fontScale;
+        float sectionY=RoundStage.callNameY(sideDp,fontScale);
+        float sectionSp=sideDp<205f&&fontScale>1.2f?12.5f:14f;
+        float sectionH=sectionSp*Math.max(1f,fontScale)*1.3f;
+        float sectionW=Math.max(72f,RoundStage.width(sideDp,sectionY-sectionH/2f,sectionY+sectionH/2f,10f));
+        browseSection=new TextView(context);
+        browseSection.setTextSize(TypedValue.COMPLEX_UNIT_SP,sectionSp);
+        browseSection.setTypeface(MainActivity.font(600));
+        browseSection.setSingleLine(true);
+        browseSection.setEllipsize(TextUtils.TruncateAt.END);
+        browseSection.setHorizontallyScrolling(false);
+        browseSection.setIncludeFontPadding(false);
+        browseSection.setGravity(Gravity.CENTER);
+        browseSection.setAlpha(0f);
+        browseSection.setVisibility(INVISIBLE);
+        LayoutParams secP=new LayoutParams(px(sectionW),px(sectionH+2f),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        secP.topMargin=px(sectionY-sectionH/2f);
+        browseChrome.addView(browseSection,secP);
+
+        // 4. Top layer: four static StageButtons placed strictly from RoundStage + amber dot on Bot list button.
         float visual=RoundStage.sideVisual(sideDp);
         float iconDp=visual*.46f;
         float topX=RoundStage.homeTopX(sideDp),topY=RoundStage.homeTopY(sideDp);
         float botX=RoundStage.homeBottomX(sideDp),botY=RoundStage.homeBottomY(sideDp);
 
-        // Buttons sit inside a stage-sized overlay so square or non-square screens stay centred.
-        FrameLayout controls=new FrameLayout(context);
+        controls=new FrameLayout(context);
         controls.setClipChildren(false);
         controls.setClipToPadding(false);
         addView(controls,stageParams());
@@ -133,6 +170,24 @@ final class BotPagerView extends FrameLayout {
         listButton.setContentDescription(context.getString(R.string.tile_all_bots));
         listButton.setOnClickListener(v->onControlClick(listButton));
         listButton.place(controls,sideDp-topX,topY);
+
+        // 9 dp amber dot with 1.5 dp black ring at upper outer edge of listButton, mirrored in RTL.
+        // Sibling overlay so listButton's 48 dp touch target and position never change.
+        float dotDp=9f,btnR=visual/2f;
+        int dotPx=px(dotDp);
+        needsYouDot=new View(context);
+        GradientDrawable dotBg=new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(ORANGE);
+        dotBg.setStroke(Math.max(1,px(1.5f)),Look.BACKGROUND);
+        needsYouDot.setBackground(dotBg);
+        needsYouDot.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        needsYouDot.setAlpha(0f);
+        needsYouDot.setVisibility(GONE);
+        LayoutParams dotP=new LayoutParams(dotPx,dotPx,Gravity.TOP|Gravity.START);
+        dotP.setMarginStart(px(sideDp-topX+btnR*.68f-dotDp/2f));
+        dotP.topMargin=px(topY-btnR*.68f-dotDp/2f);
+        controls.addView(needsYouDot,dotP);
 
         callButton=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,iconDp);
         callButton.setContentDescription(context.getString(R.string.action_call));
@@ -153,6 +208,12 @@ final class BotPagerView extends FrameLayout {
 
     void setPreview(boolean preview){this.preview=preview;}
     void setCallbacks(Callbacks callbacks){this.callbacks=callbacks;}
+    /** Preserves settled idle faces across screen rebuilds (PR #128). */
+    void setInitialIdleSeconds(Map<String,Double> seconds){initialIdleSeconds=seconds;}
+    /** Returning to the app: greet once as on a fresh screen, then resume running. */
+    void greetAndResume(){currentSlot.face.greet();setHostVisible(true);}
+    /** The settled page's BotAvatarView, for saving idle seconds on rebuild. */
+    BotAvatarView currentFace(){return index>=0&&index<pages.size()?currentSlot.face:null;}
 
     void setControlsEnabled(boolean enabled){
         if(controlsEnabled==enabled)return;
@@ -194,6 +255,16 @@ final class BotPagerView extends FrameLayout {
         return true;
     }
 
+    /**
+     * Visible face position and body width in dp ({@code {centerX, centerY, bodyWidth}}),
+     * matching {@link CallStageView#faceOn} so Calling travels seamlessly from Home's face.
+     */
+    float[] faceFromDp(){
+        float[] pxBounds=new float[3];
+        if(!faceBounds(pxBounds))return null;
+        return new float[]{pxBounds[0]/density,pxBounds[1]/density,pxBounds[2]*.92f/density};
+    }
+
     /** Visible face bounds as a {@link RectF} in this view's pixel coordinates. */
     boolean faceRect(RectF out){
         if(out==null)return false;
@@ -209,9 +280,12 @@ final class BotPagerView extends FrameLayout {
      * Any live update while a touch is down immediately taints the press so no button can fire,
      * and defers reordering until the finger lifts so the screen never jumps under a finger.
      */
-    void setPages(List<JSONObject> nextPages,String nextMainId,String preferredBotId){
+    void setPages(List<JSONObject> nextPages,JSONArray nextRoster,JSONObject nextPrefs,Set<String> nextHidden,String preferredBotId){
         List<JSONObject> safe=nextPages==null?new ArrayList<>():new ArrayList<>(nextPages);
-        String main=nextMainId==null?"":nextMainId;
+        JSONArray roster=nextRoster==null?new JSONArray():nextRoster;
+        JSONObject prefs=nextPrefs==null?new JSONObject():nextPrefs;
+        Set<String> hidden=nextHidden==null?Collections.emptySet():nextHidden;
+        String main=prefs.optString("mainAgentId","");
         boolean initial=pages.isEmpty()&&index<0;
 
         if(!initial){
@@ -220,15 +294,21 @@ final class BotPagerView extends FrameLayout {
         }
         if(gesture.touchActive()||animating){
             deferredPages=safe;
+            deferredRoster=roster;
+            deferredPrefs=prefs;
+            deferredHidden=hidden;
             deferredMainId=main;
             return;
         }
-        applyPagesNow(safe,main,initial?preferredBotId:currentId);
+        applyPagesNow(safe,roster,prefs,hidden,main,initial?preferredBotId:currentId,initial);
     }
 
-    private void applyPagesNow(List<JSONObject> nextPages,String nextMainId,String keepId){
-        deferredPages=null;deferredMainId=null;
+    private void applyPagesNow(List<JSONObject> nextPages,JSONArray nextRoster,JSONObject nextPrefs,Set<String> nextHidden,String nextMainId,String keepId,boolean initial){
+        deferredPages=null;deferredRoster=null;deferredPrefs=null;deferredHidden=null;deferredMainId=null;
         pages=nextPages;
+        rosterBots=nextRoster;
+        preferences=nextPrefs;
+        hiddenIds=nextHidden;
         mainId=nextMainId;
         int resolved=BotPages.resolveIndex(pages,keepId,index<0?0:index);
         index=resolved;
@@ -238,6 +318,7 @@ final class BotPagerView extends FrameLayout {
             currentId="";
             currentSlot.setVisibility(GONE);
             neighbourSlot.setVisibility(GONE);
+            updateNeedsYouDot(false,!initial);
             return;
         }
         JSONObject bot=pages.get(index);
@@ -247,8 +328,10 @@ final class BotPagerView extends FrameLayout {
         currentSlot.setVisibility(VISIBLE);
         currentSlot.bind(bot,currentId.equals(mainId),index,pages.size());
         currentGlowColor=BotPages.glowColor(bot,preview);
-        setGlow(currentGlowColor);
+        glowView.setReducedMotion(reducedMotion());
+        glowView.setRest(currentGlowColor);
         updateButtonLabels(bot);
+        updateNeedsYouDot(BotPages.anotherBotNeedsYou(rosterBots,currentId,hiddenIds),!initial);
         if(!animating&&Math.abs(visualOffsetPx)<.5f){
             resetSlotTransforms();
             neighbourSlot.setVisibility(GONE);
@@ -260,18 +343,21 @@ final class BotPagerView extends FrameLayout {
     private void flushDeferredPages(){
         if(deferredPages!=null&&!gesture.touchActive()&&!animating){
             List<JSONObject> pending=deferredPages;
+            JSONArray roster=deferredRoster;
+            JSONObject prefs=deferredPrefs;
+            Set<String> hidden=deferredHidden;
             String pendingMain=deferredMainId;
-            deferredPages=null;deferredMainId=null;
-            applyPagesNow(pending,pendingMain,currentId);
+            deferredPages=null;deferredRoster=null;deferredPrefs=null;deferredHidden=null;deferredMainId=null;
+            applyPagesNow(pending,roster,prefs,hidden,pendingMain,currentId,false);
         }
     }
 
-    /** Preview mode only: freezes the pager mid-drag so device-check captures the transition. */
+    /** Preview mode only: freezes the pager mid-drag so device-check captures the colourful transition. */
     void setPreviewDrag(float fraction){
         if(pages.size()<2||index<0)return;
         previewDragging=true;
         cancelSnapAnimator();
-        float offset=-Math.max(-.9f,Math.min(.9f,fraction))*stridePx();
+        float offset=-Math.max(-.95f,Math.min(.95f,fraction))*stridePx();
         visualOffsetPx=offset;
         gesture.setOffsetPx(offset);
         updateDragVisuals(offset);
@@ -317,7 +403,6 @@ final class BotPagerView extends FrameLayout {
         snapAnimator.setDuration(180);
         snapAnimator.addUpdateListener(a->{
             float f=(float)a.getAnimatedValue();
-            // Smooth out-and-back half sine with zero overshoot.
             float off=(float)Math.sin(f*Math.PI)*peak;
             visualOffsetPx=off;
             gesture.setOffsetPx(off);
@@ -487,7 +572,7 @@ final class BotPagerView extends FrameLayout {
         if(control==callButton)callbacks.onCall(bot);
         else if(control==chatButton||control==currentSlot.faceHit)callbacks.onOpenChat(bot);
         else if(control==listButton)callbacks.onOpenList();
-        else if(control==settingsButton)callbacks.onOpenSettings();
+        else if(control==settingsButton)callbacks.onOpenSettings(bot);
     }
 
     private float stridePx(){return Math.max(1f,stagePx*STRIDE_RATIO);}
@@ -495,6 +580,7 @@ final class BotPagerView extends FrameLayout {
     private void updateDragVisuals(float offset){
         float stride=stridePx();
         float frac=Math.min(1f,Math.abs(offset)/stride);
+        int dir=offset<0?1:offset>0?-1:0;
         int nb=offset<0?index+1:offset>0?index-1:-1;
         boolean hasNeighbour=nb>=0&&nb<pages.size()&&Math.abs(offset)>=.5f;
 
@@ -516,13 +602,46 @@ final class BotPagerView extends FrameLayout {
             neighbourSlot.setTranslationY(nbY);
             float nbScale=.92f+.08f*frac;
             neighbourSlot.setScaleX(nbScale);neighbourSlot.setScaleY(nbScale);
-            neighbourSlot.setAlpha(.35f+.65f*frac);
-            setGlow(Look.mix(currentGlowColor,neighbourGlowColor,frac));
+            neighbourSlot.setAlpha(.45f+.55f*frac);
+
+            // Two simultaneous glows tied frame by frame to drag/crown offset (02-browse.png).
+            glowView.setReducedMotion(reducedMotion());
+            glowView.setBrowse(currentGlowColor,neighbourGlowColor,offset,frac,dir);
+
+            // Fade buttons out & reveal coloured section title under clock while browsing.
+            float browseBlend=Math.min(1f,frac*3.2f);
+            float restBlend=Math.max(0f,1f-browseBlend);
+            controls.setAlpha(restBlend);
+            controls.setVisibility(restBlend<.02f?INVISIBLE:VISIBLE);
+
+            JSONObject leadBot=frac>=.5f?pages.get(nb):pages.get(index);
+            int leadColor=frac>=.5f?neighbourGlowColor:currentGlowColor;
+            String secText=sectionTitleFor(leadBot);
+            if(!TextUtils.equals(browseSection.getText(),secText))browseSection.setText(secText);
+            browseSection.setTextColor(Look.botText(leadColor));
+            // Gentle dip at the 50% handoff so section text swaps cleanly.
+            float secAlpha=browseBlend*(1f-.25f*(1f-Math.min(1f,Math.abs(frac-.5f)*6f)));
+            browseSection.setAlpha(secAlpha);
+            browseSection.setVisibility(secAlpha>.02f?VISIBLE:INVISIBLE);
         }else{
             neighbourSlot.setVisibility(GONE);
             neighbourSlot.face.running(false);
             currentSlot.setScaleX(1f);currentSlot.setScaleY(1f);currentSlot.setAlpha(1f);
-            setGlow(currentGlowColor);
+            glowView.setRest(currentGlowColor);
+            controls.setAlpha(1f);
+            controls.setVisibility(VISIBLE);
+            browseSection.setAlpha(0f);
+            browseSection.setVisibility(INVISIBLE);
+        }
+    }
+
+    private String sectionTitleFor(JSONObject bot){
+        BotPages.SectionInfo info=BotPages.sectionOf(bot,preferences);
+        switch(info.kind){
+            case MAIN:return getContext().getString(R.string.bot_primary);
+            case PINNED:return getContext().getString(R.string.pin_pinned);
+            case CUSTOM:return info.customName;
+            default:return getContext().getString(R.string.bots_title);
         }
     }
 
@@ -586,7 +705,7 @@ final class BotPagerView extends FrameLayout {
         resetSlotTransforms();
         neighbourSlot.setVisibility(GONE);
         neighbourSlot.face.running(false);
-        setGlow(currentGlowColor);
+        glowView.setRest(currentGlowColor);
         syncRunningFace();
         flushDeferredPages();
     }
@@ -598,10 +717,29 @@ final class BotPagerView extends FrameLayout {
         currentId=bot.optString("id","");
         currentSlot.bind(bot,currentId.equals(mainId),index,pages.size());
         currentGlowColor=BotPages.glowColor(bot,preview);
-        setGlow(currentGlowColor);
+        glowView.setRest(currentGlowColor);
         updateButtonLabels(bot);
+        updateNeedsYouDot(BotPages.anotherBotNeedsYou(rosterBots,currentId,hiddenIds),true);
         if(callbacks!=null)callbacks.onPageChanged(bot);
         sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED);
+    }
+
+    private void updateNeedsYouDot(boolean show,boolean animate){
+        listButton.setContentDescription(getContext().getString(show?R.string.home_list_needs_you_description:R.string.tile_all_bots));
+        if(show==needsYouShown&&((show&&needsYouDot.getVisibility()==VISIBLE)||(!show&&needsYouDot.getVisibility()==GONE)))return;
+        needsYouShown=show;
+        needsYouDot.animate().cancel();
+        if(!animate||reducedMotion()){
+            needsYouDot.setAlpha(show?1f:0f);
+            needsYouDot.setVisibility(show?VISIBLE:GONE);
+            return;
+        }
+        if(show){
+            needsYouDot.setVisibility(VISIBLE);
+            needsYouDot.animate().alpha(1f).setDuration(DOT_FADE_MS).withEndAction(null).start();
+        }else{
+            needsYouDot.animate().alpha(0f).setDuration(DOT_FADE_MS).withEndAction(()->{if(!needsYouShown)needsYouDot.setVisibility(GONE);}).start();
+        }
     }
 
     private void cancelSnapAnimator(){
@@ -612,13 +750,8 @@ final class BotPagerView extends FrameLayout {
     private void resetSlotTransforms(){
         currentSlot.setTranslationY(0);currentSlot.setScaleX(1f);currentSlot.setScaleY(1f);currentSlot.setAlpha(1f);
         neighbourSlot.setTranslationY(0);neighbourSlot.setScaleX(1f);neighbourSlot.setScaleY(1f);neighbourSlot.setAlpha(1f);
-    }
-
-    private void setGlow(int color){
-        int opaque=color|0xff000000;
-        if(opaque==lastGlowColor)return;
-        lastGlowColor=opaque;
-        glowDrawable.set(GlowDrawable.Kind.HOME,opaque);
+        controls.setAlpha(1f);controls.setVisibility(VISIBLE);
+        browseSection.setAlpha(0f);browseSection.setVisibility(INVISIBLE);
     }
 
     private void syncRunningFace(){
@@ -659,6 +792,7 @@ final class BotPagerView extends FrameLayout {
 
     @Override protected void onDetachedFromWindow(){
         cancelSnapAnimator();
+        needsYouDot.animate().cancel();
         if(velocityTracker!=null){velocityTracker.recycle();velocityTracker=null;}
         currentSlot.face.running(false);
         neighbourSlot.face.running(false);
@@ -730,7 +864,6 @@ final class BotPagerView extends FrameLayout {
             star.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             star.setVisibility(GONE);
             LayoutParams sp=new LayoutParams(starPx,starPx,Gravity.TOP|Gravity.START);
-            // Offset (+0.36, +0.36) of face diameter from face centre places it neatly on the lower-end rim.
             sp.setMarginStart(px(sideDp/2f+faceDp*.36f-starDp/2f));
             sp.topMargin=px(faceYDp+faceDp*.36f-starDp/2f);
             addView(star,sp);
@@ -786,10 +919,15 @@ final class BotPagerView extends FrameLayout {
             String avatarKey=id+"|"+name+"|"+shape+"|"+color+"|"+photo.hashCode();
             if(!avatarKey.equals(boundAvatarKey)){
                 boundAvatarKey=avatarKey;
+                face.botKey=id.isEmpty()?"name:"+name:id;
                 face.setPreview(preview);
                 face.setBotName(name);
                 if(!id.isEmpty())face.setAvatar(shape,color);
                 if(!photo.isEmpty())face.setPhotoDataUrl(photo);
+                if(initialIdleSeconds!=null){
+                    Double prior=initialIdleSeconds.get(face.botKey);
+                    if(prior!=null)face.continueIdle(prior);
+                }
                 face.state("ready",0xffffffff,0f);
             }
 
@@ -805,7 +943,6 @@ final class BotPagerView extends FrameLayout {
                 statusDot.setVisibility(VISIBLE);
             }
 
-            // Combined TalkBack label on faceHit: name, Primary Bot, page X of N, real status, Open chat.
             if(faceHit.isClickable()){
                 StringBuilder desc=new StringBuilder();
                 desc.append(BidiFormatter.getInstance().unicodeWrap(name));

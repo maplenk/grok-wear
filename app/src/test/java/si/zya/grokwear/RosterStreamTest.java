@@ -54,12 +54,14 @@ public class RosterStreamTest {
         assertEquals("data:image/webp;base64,"+repeat('S',40)+"26",bots.getJSONObject(0).getString("avatarDataUrl"));
     }
     @Test public void shrunkPhotosStopAtTheirBudget()throws Exception{
-        RosterStream.Photos large=value->"data:image/webp;base64,"+repeat('W',10_000);
+        int[] calls={0};
+        RosterStream.Photos large=value->{calls[0]++;return "data:image/webp;base64,"+repeat('W',10_000);};
         byte[] kept=RosterStream.read(new ByteArrayInputStream(roster(120,6_000).getBytes(StandardCharsets.UTF_8)),new long[1],large);
         JSONArray bots=new JSONObject(new String(kept,StandardCharsets.UTF_8)).getJSONArray("agents");
         int with=0;for(int i=0;i<bots.length();i++)if(!bots.getJSONObject(i).getString("avatarDataUrl").isEmpty())with++;
-        // 1 MB of 10,023-character photos: 104 fit.
+        // 1 MB of 10,023-character photos: 104 fit; remaining Bots past the budget are not decoded.
         assertEquals(104,with);
+        assertEquals(105,calls[0]);
         assertTrue(bots.getJSONObject(104).getString("avatarDataUrl").isEmpty());
         assertEquals("Bot 119",bots.getJSONObject(119).getString("name"));
     }
@@ -96,5 +98,29 @@ public class RosterStreamTest {
         assertThrows(GrokVault.ResponseTooLarge.class,()->RosterStream.read(new ByteArrayInputStream(json),raw,fake,1000,1_000_000));
         assertTrue(raw[0]>1000);
         assertThrows(GrokVault.ResponseTooLarge.class,()->RosterStream.read(new ByteArrayInputStream(json),new long[1],fake,1_000_000,1000));
+    }
+    @Test public void photoCacheReusesShrunkResultAcrossRefreshesAndClearsOnSignOut()throws Exception{
+        int[] calls={0};
+        PhotoShrink.Cache cache=new PhotoShrink.Cache(v->{calls[0]++;return "data:image/webp;base64,"+repeat('W',40);},4,500);
+        String json="{\"agents\":["+bot(0,"data:image/png;base64,"+repeat('A',100))+","+bot(1,"data:image/png;base64,"+repeat('B',100))+","+bot(2,"data:image/png;base64,"+repeat('C',100))+"]}";
+        byte[] body=json.getBytes(StandardCharsets.UTF_8);
+        RosterStream.read(new ByteArrayInputStream(body),new long[1],cache);
+        assertEquals(3,calls[0]);
+        RosterStream.read(new ByteArrayInputStream(body),new long[1],cache);
+        assertEquals("unchanged photos hit cache on refresh",3,calls[0]);
+        cache.clear();
+        RosterStream.read(new ByteArrayInputStream(body),new long[1],cache);
+        assertEquals("cleared cache re-shrinks",6,calls[0]);
+    }
+    @Test public void fastPhotoDataUrlValidationMatchesExactGrammar(){
+        assertTrue(GrokCore.validPhotoDataUrl("data:image/png;base64,AQID"));
+        assertTrue(GrokCore.validPhotoDataUrl("data:image/jpeg;base64,ab+/09=="));
+        assertTrue(GrokCore.validPhotoDataUrl("data:image/webp;base64,A="));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/png;base64,"));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/png;base64,=="));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/png;base64,A==="));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/gif;base64,AQID"));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/png;base64,AQ ID"));
+        assertFalse(GrokCore.validPhotoDataUrl("data:image/png;base64,AQ=ID"));
     }
 }
