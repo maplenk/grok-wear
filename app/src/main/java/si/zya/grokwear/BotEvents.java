@@ -110,12 +110,25 @@ final class BotEvents {
     static JSONObject entry(JSONObject e)throws Exception {
         if(e==null)return null;
         String kind=GrokCore.text(e,"kind"),role=GrokCore.text(e,"role"),text="";
-        boolean hidden=present(e,"suppressed")||present(e,"fromAgent")||present(e,"toAgent")||!GrokCore.text(e,"channel").isEmpty()
+        boolean hidden=present(e,"suppressed")||e.optBoolean("deleted")||e.optBoolean("isDeleted")||present(e,"deletedAt")||present(e,"deletedAtMs")
+            ||present(e,"fromAgent")||present(e,"toAgent")||!GrokCore.text(e,"channel").isEmpty()
             ||e.optBoolean("isStreaming")||e.optBoolean("streaming");
         boolean reply=false,user=false;
-        if(!hidden&&kind.equals("message")){user=role.equals("user");if(role.equals("assistant")){reply=true;text=GrokCore.entryText(e);}}
+        if(!hidden&&kind.equals("message")){
+            user=role.equals("user");
+            if(role.equals("assistant")){
+                text=GrokCore.entryText(e);
+                if(text.isEmpty())text=HistoryCoordinator.attachmentText(e);
+                reply=!text.isEmpty()||!GrokCore.text(e,"content").isEmpty()||e.has("content");
+            }
+        }
+        else if(!hidden&&kind.equals("user-attachment")){user=true;}
         else if(!hidden&&kind.equals("send-message")){JSONObject message=e.optJSONObject("message");
-            if(message!=null&&"text".equals(message.optString("type"))&&message.optString("channel").isEmpty()){reply=true;text=GrokCore.text(message,"content");}}
+            if(message!=null&&message.optString("channel").isEmpty()){
+                String mType=message.optString("type");
+                if("text".equals(mType)){reply=true;text=GrokCore.text(message,"content");if(text.isEmpty())text=HistoryCoordinator.attachmentText(e);}
+                else if("attachment".equals(mType)){String att=HistoryCoordinator.attachmentText(e);if(!att.isEmpty()){reply=true;text=att;}}
+            }}
         // Shown as the chat shows it: **bold** and other markdown marks never reach a notification.
         if(!text.isEmpty()){text=WHITESPACE_OR_CTRL.matcher(MessageText.plain(text)).replaceAll(" ").trim();if(text.length()>4096)text=text.substring(0,4096);}
         JSONObject out=new JSONObject().put("reply",reply).put("user",user).put("text",reply?text:"");

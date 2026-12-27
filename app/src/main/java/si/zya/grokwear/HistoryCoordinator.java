@@ -59,7 +59,7 @@ final class HistoryCoordinator {
             }
             // A missing voice-call detail leaves its summary row; the remaining text is still current.
             JSONArray entries=page.getJSONArray("entries");List<JSONObject> older=new ArrayList<>();
-            for(int i=0;i<entries.length();i++){JSONObject row=entries.getJSONObject(i);String role=row.optString("role");if(!role.equals("user")&&!role.equals("assistant"))continue;String key=row.getString("id")+"@"+row.optString("seq");if(seen.add(key))older.add(row);}
+            for(int i=0;i<entries.length();i++){JSONObject row=entries.getJSONObject(i);String role=row.optString("role");if(!role.equals("user")&&!role.equals("assistant")||row.optString("source").equals("attachment"))continue;String key=row.getString("id")+"@"+row.optString("seq");if(seen.add(key))older.add(row);}
             older.addAll(eligible);eligible=older;more=page.optBoolean("hasMore");
             List<JSONObject> window=recent(eligible);
             if(window.size()>=20||!more||page.optBoolean("stale"))break;
@@ -204,10 +204,13 @@ final class HistoryCoordinator {
             else if(question!=null){role="question";text=question.getString("prompt").isEmpty()?CallQuestions.asking(question):question.getString("prompt");}
             else if(widget!=null){role="widget";text=widget.getString("prompt").isEmpty()?"Question":widget.getString("prompt");}
             else if(phoneTool!=null){role="phone_tool";text="Wants to use your phone";}
-            else if(kind.equals("message")){if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||e.optBoolean("isStreaming"))continue;role=e.optString("role");if(!role.equals("user")&&!role.equals("assistant"))continue;if(role.equals("user")&&!ownUser(e,binding))continue;text=string(e,"content");call=voiceChannel(e.optString("channel"));}
+            else if(kind.equals("message")){if(e.opt("suppressed")!=null&&e.opt("suppressed")!=JSONObject.NULL||e.optBoolean("isStreaming"))continue;role=e.optString("role");if(!role.equals("user")&&!role.equals("assistant"))continue;if(role.equals("user")&&!ownUser(e,binding))continue;text=string(e,"content");if(text.isEmpty()){text=attachmentText(e);if(!text.isEmpty())source="attachment";}call=voiceChannel(e.optString("channel"));}
+            else if(kind.equals("user-attachment")){if(e.optBoolean("isStreaming")||e.optBoolean("streaming")||!ownUser(e,binding))continue;role="user";source="attachment";text=attachmentText(e);}
             else if(kind.equals("send-message")){
                 JSONObject m=e.optJSONObject("message");if(m==null||!m.optString("channel").isEmpty()||e.optBoolean("streaming")||e.optBoolean("isStreaming"))continue;
-                if(m.optString("type").equals("text")){role="assistant";text=string(m,"content");call=voiceChannel(m.optString("channel"));}
+                String mType=m.optString("type");
+                if(mType.equals("text")){role="assistant";text=string(m,"content");if(text.isEmpty()){text=attachmentText(e);if(!text.isEmpty())source="attachment";}call=voiceChannel(m.optString("channel"));}
+                else if(mType.equals("attachment")){role="assistant";source="attachment";text=attachmentText(e);call=voiceChannel(m.optString("channel"));}
                 else{text=fallbackCardText(e);if(text.isEmpty())continue;role="system";}
             }
             else if(kind.equals("mcp-app")){if(e.optBoolean("streaming")||e.optBoolean("isStreaming"))continue;text="App card · Open on your phone";}
@@ -482,6 +485,91 @@ final class HistoryCoordinator {
         }
         String action=waiting?"Answer on your phone":"Open on your phone";
         return label.isEmpty()?action:label+" · "+action;
+    }
+    private static final Set<String> IMAGE_EXTS=new HashSet<>(Arrays.asList(
+        ".avif",".bmp",".gif",".heic",".heif",".hif",".ico",".jpeg",".jpg",".png",".svg",".webp"));
+    private static boolean hasImageExt(String pathOrName){
+        if(pathOrName==null||pathOrName.isEmpty())return false;
+        String clean=stripQueryFragment(pathOrName).toLowerCase(Locale.ROOT);
+        int dot=clean.lastIndexOf('.');
+        return dot>=0&&IMAGE_EXTS.contains(clean.substring(dot));
+    }
+    private static String stripQueryFragment(String raw){
+        int cut=raw.length();
+        int q=raw.indexOf('?'),h=raw.indexOf('#');
+        if(q>=0&&q<cut)cut=q;if(h>=0&&h<cut)cut=h;
+        return raw.substring(0,cut);
+    }
+    private static String baseName(String raw){
+        if(raw==null||raw.isEmpty())return "";
+        if(raw.regionMatches(true,0,"data:",0,5))return "";
+        String clean=stripQueryFragment(raw);
+        // Strip scheme://host so a bare domain URL isn't mistaken for a filename.
+        int scheme=clean.indexOf("://");
+        if(scheme>=0){int slash=clean.indexOf('/',scheme+3);if(slash<0)return "";clean=clean.substring(slash+1);}
+        int slash=Math.max(clean.lastIndexOf('/'),clean.lastIndexOf('\\'));
+        String tail=slash>=0?clean.substring(slash+1):clean;
+        try{tail=java.net.URLDecoder.decode(tail,"UTF-8");}catch(Exception ignored){}
+        tail=BotEvents.prose(tail);
+        if(tail.equals(".")||tail.equals(".."))return "";
+        return tail.length()>120?tail.substring(0,120):tail;
+    }
+    private static String describeAttachment(String name,String pathOrUrl,String mime,boolean hasDimensions){
+        String safeName=baseName(name);
+        if(safeName.isEmpty())safeName=baseName(pathOrUrl);
+        boolean isImage=(mime!=null&&mime.toLowerCase(Locale.ROOT).startsWith("image/"))
+            ||(pathOrUrl!=null&&pathOrUrl.regionMatches(true,0,"data:image/",0,11))
+            ||hasImageExt(safeName)||hasImageExt(pathOrUrl)
+            ||(hasDimensions&&safeName.indexOf('.')<0);
+        if(isImage)return "Photo";
+        return safeName.isEmpty()?"File":"File: "+safeName;
+    }
+    /**
+     * Plain display row for a photo or file entry (user-attachment, send-message type attachment, or attachment-only
+     * message): "Photo", "File: name.pdf", or "File". Never exposes workspace paths, query params, or credentials.
+     */
+    static String attachmentText(JSONObject entry){
+        if(entry==null||isDeleted(entry))return "";
+        String kind=string(entry,"kind");
+        if("user-attachment".equals(kind)){
+            String name=firstNonEmpty(entry,"file_name","fileName","name");
+            String path=firstNonEmpty(entry,"file_path","filePath","url");
+            String mime=firstNonEmpty(entry,"mimeType","mime_type","contentType");
+            boolean dims=entry.optLong("width",0)>0&&entry.optLong("height",0)>0;
+            if(name.isEmpty()&&path.isEmpty()&&mime.isEmpty()&&!dims)return "";
+            return describeAttachment(name,path,mime,dims);
+        }
+        if("send-message".equals(kind)){
+            JSONObject m=entry.optJSONObject("message");if(m==null)return "";
+            String type=string(m,"type");
+            if("attachment".equals(type)){
+                String name=firstNonEmpty(m,"file_name","fileName","name");
+                String url=firstNonEmpty(m,"url","file_path","filePath");
+                String mime=firstNonEmpty(m,"mimeType","mime_type","contentType");
+                boolean dims=m.optLong("width",0)>0&&m.optLong("height",0)>0;
+                if(name.isEmpty()&&url.isEmpty()&&mime.isEmpty()&&!dims)return "";
+                return describeAttachment(name,url,mime,dims);
+            }
+            if("text".equals(type))return mediaArrayText(m.optJSONArray("images"),m.optJSONArray("attachments"));
+        }
+        if("message".equals(kind))return mediaArrayText(entry.optJSONArray("images"),entry.optJSONArray("attachments"));
+        return "";
+    }
+    private static String mediaArrayText(JSONArray images,JSONArray attachments){
+        if(images!=null&&images.length()>0)return "Photo";
+        if(attachments!=null&&attachments.length()>0){
+            JSONObject first=attachments.optJSONObject(0);
+            if(first==null)return "File";
+            String name=firstNonEmpty(first,"file_name","fileName","name");
+            String path=firstNonEmpty(first,"url","file_path","filePath");
+            String mime=firstNonEmpty(first,"mimeType","mime_type","contentType");
+            return describeAttachment(name,path,mime,first.optLong("width",0)>0&&first.optLong("height",0)>0);
+        }
+        return "";
+    }
+    private static String firstNonEmpty(JSONObject o,String... keys){
+        for(String k:keys){String v=string(o,k).trim();if(!v.isEmpty())return v;}
+        return "";
     }
     private static String string(JSONObject o,String key){return o.opt(key) instanceof String?o.optString(key):"";}
     private static long number(JSONObject o,String key)throws Exception{Long value=cursor(o.opt(key));if(value==null)throw fail("Unsupported history timestamp.");return value;}

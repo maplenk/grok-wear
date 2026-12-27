@@ -402,4 +402,39 @@ public class HistoryCoordinatorTest {
         assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject()));
         assertEquals("",HistoryCoordinator.fallbackCardText(new JSONObject().put("id","x").put("kind","send-message").put("message","not-an-object")));
     }
+    @Test public void photosAndFilesFromUserAndBotBecomeReadableRowsWithoutLeakingPathsOrTokens()throws Exception {
+        Fixture f=new Fixture();
+        JSONArray raw=new JSONArray()
+            .put(text("u1","user","Look at this",1))
+            .put(new JSONObject().put("id","ua1").put("kind","user-attachment").put("file_path","/workspace/grok-bot-files/a/user/vacation.jpg").put("file_name","vacation.jpg").put("timestampMs",2))
+            .put(new JSONObject().put("id","ua2").put("kind","user-attachment").put("file_path","/workspace/grok-bot-files/a/user/spec.pdf").put("file_name","spec.pdf").put("timestampMs",3))
+            .put(new JSONObject().put("id","ba1").put("kind","send-message").put("timestampMs",4)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/img/chart.png?sig=secret")))
+            .put(new JSONObject().put("id","ba2").put("kind","send-message").put("timestampMs",5)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/files/Q4%20report.pdf?token=secret123")))
+            .put(new JSONObject().put("id","ba3").put("kind","send-message").put("timestampMs",6)
+                .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/").put("mimeType","application/pdf")))
+            .put(new JSONObject().put("id","ba4").put("kind","send-message").put("timestampMs",7)
+                .put("message",new JSONObject().put("type","text").put("content","").put("images",new JSONArray().put(new JSONObject().put("url","https://cdn.example.invalid/x.webp")))))
+            // Broken, deleted, streaming, or other user's attachment -> skipped.
+            .put(new JSONObject().put("id","empty-att").put("kind","send-message").put("timestampMs",8)
+                .put("message",new JSONObject().put("type","attachment")))
+            .put(new JSONObject().put("id","del-att").put("kind","user-attachment").put("deleted",true).put("file_name","gone.pdf").put("timestampMs",9))
+            .put(new JSONObject().put("id","other-user-att").put("kind","user-attachment").put("file_name","other.pdf").put("fromUser",new JSONObject().put("name","Other")).put("timestampMs",10));
+        f.page.put("entries",raw);
+        JSONArray rows=f.core.page(f.current,null,50).getJSONArray("entries");
+        assertEquals(7,rows.length());
+        assertEquals("user",rows.getJSONObject(1).getString("role"));assertEquals("Photo",rows.getJSONObject(1).getString("text"));assertEquals("attachment",rows.getJSONObject(1).getString("source"));
+        assertEquals("user",rows.getJSONObject(2).getString("role"));assertEquals("File: spec.pdf",rows.getJSONObject(2).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(3).getString("role"));assertEquals("Photo",rows.getJSONObject(3).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(4).getString("role"));assertEquals("File: Q4 report.pdf",rows.getJSONObject(4).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(5).getString("role"));assertEquals("File",rows.getJSONObject(5).getString("text"));
+        assertEquals("assistant",rows.getJSONObject(6).getString("role"));assertEquals("Photo",rows.getJSONObject(6).getString("text"));
+        assertFalse(rows.toString().contains("secret123"));
+        assertFalse(rows.toString().contains("/workspace/"));
+        // Voice context prepare() skips attachment rows and keeps only text turns.
+        assertEquals(1,f.core.prepare(f.current).turns().length());
+        assertEquals("",HistoryCoordinator.attachmentText(null));
+        assertEquals("",HistoryCoordinator.attachmentText(new JSONObject().put("kind","user-attachment")));
+    }
 }

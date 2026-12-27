@@ -375,4 +375,27 @@ public class BotEventsTest {
         assertTrue("still waiting for own reply after teammate unread bump",waits.waiting("bot-1"));
         assertEquals("Answer",waits.entry("bot-1",BotEvents.entry(reply("Answer"))).getString("text"));
     }
+    @Test public void aFileOnlyBotReplyRaisesAReplyAlertAndIsFoundByChatCheck()throws Exception{
+        JSONObject fileEntry=new JSONObject().put("id","att-1").put("seq",13).put("kind","send-message").put("timestampMs",1100)
+            .put("message",new JSONObject().put("type","attachment").put("url","/workspace/bot/invoice.pdf").put("file_name","invoice.pdf"));
+        BotEvents.Event parsed=BotEvents.parse(appended("bot-1",fileEntry));
+        assertTrue(parsed.value.getBoolean("reply"));assertEquals("File: invoice.pdf",parsed.value.getString("text"));
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Billing","m1",0);
+        JSONObject alert=waits.entry("bot-1",parsed.value);
+        assertNotNull(alert);assertEquals("File: invoice.pdf",alert.getString("text"));assertTrue(waits.isEmpty());
+        // Photo-only reply also alerts.
+        JSONObject photoEntry=new JSONObject().put("id","att-2").put("seq",14).put("kind","send-message").put("timestampMs",1200)
+            .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/pic.png"));
+        assertEquals("Photo",BotEvents.entry(photoEntry).getString("text"));
+        assertTrue(BotEvents.entry(photoEntry).getBoolean("reply"));
+        // Catch-up replyAfter finds a file-only reply after the user's message.
+        JSONObject job=new JSONObject().put("nonce","nonce").put("text","Send the invoice");
+        JSONObject tail=new JSONObject().put("entries",new JSONArray().put(mine()).put(fileEntry));
+        JSONObject found=GrokCore.replyAfter(tail,job);
+        assertNotNull(found);assertEquals("File: invoice.pdf",found.getString("text"));
+        // A user attachment is user, never a reply; broken/empty attachment is neither.
+        JSONObject userFile=new JSONObject().put("id","ua-1").put("kind","user-attachment").put("file_name","notes.txt");
+        assertTrue(BotEvents.entry(userFile).getBoolean("user"));assertFalse(BotEvents.entry(userFile).getBoolean("reply"));
+        assertFalse(BotEvents.entry(new JSONObject().put("id","bad").put("kind","send-message").put("message",new JSONObject().put("type","attachment"))).getBoolean("reply"));
+    }
 }
