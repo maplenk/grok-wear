@@ -11,7 +11,7 @@ import android.service.voice.VoiceInteractionService;
 public final class GrokAssistantService extends VoiceInteractionService {
     /** The assistant gesture from the lock screen: the same call as the button, once the watch is unlocked. */
     @Override public void onLaunchVoiceAssistFromKeyguard(){
-        try{startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+        try{startActivity(new Intent(this,HomeActivity.class).setAction(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
         catch(RuntimeException refused){}
     }
 }
