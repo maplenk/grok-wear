@@ -56,7 +56,7 @@ final class BotPagerView extends FrameLayout {
     /** BotAvatarView draws its non-lively face at 76% of its view box. */
     private static final float AVATAR_FILL=.76f;
     /** Distance between current and peeking neighbour centres as a share of stage height. */
-    private static final float STRIDE_RATIO=.78f;
+    private static final float STRIDE_RATIO=.72f;
     private static final float PRESSED_SCALE=.92f;
     private static final long DOT_FADE_MS=150;
 
@@ -68,7 +68,7 @@ final class BotPagerView extends FrameLayout {
     private final PageSlot currentSlot,neighbourSlot;
     private final FrameLayout controls;
     private final StageButton chatButton,listButton,callButton,settingsButton;
-    private final View needsYouDot;
+    private final View needsYouDot,browseScrim;
     private final TextView browseSection;
     private final Rect hitRect=new Rect();
 
@@ -126,7 +126,7 @@ final class BotPagerView extends FrameLayout {
         currentSlot=new PageSlot(context,true);
         addView(currentSlot,stageParams());
 
-        // 3. Browsing section title under the clock (fades in as buttons fade out, 02-browse.png).
+        // 3. Browsing top scrim + coloured section title under the clock (fades in as buttons fade out, 02-browse.png).
         FrameLayout browseChrome=new FrameLayout(context);
         browseChrome.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         addView(browseChrome,stageParams());
@@ -136,6 +136,13 @@ final class BotPagerView extends FrameLayout {
         float sectionSp=sideDp<205f&&fontScale>1.2f?12.5f:14f;
         float sectionH=sectionSp*Math.max(1f,fontScale)*1.3f;
         float sectionW=Math.max(72f,RoundStage.width(sideDp,sectionY-sectionH/2f,sectionY+sectionH/2f,10f));
+
+        browseScrim=new View(context);
+        browseScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff000000,0xf0000000,0x00000000}));
+        browseScrim.setAlpha(0f);
+        browseScrim.setVisibility(INVISIBLE);
+        browseChrome.addView(browseScrim,new LayoutParams(LayoutParams.MATCH_PARENT,px(sectionY+sectionH/2f+20f),Gravity.TOP));
+
         browseSection=new TextView(context);
         browseSection.setTextSize(TypedValue.COMPLEX_UNIT_SP,sectionSp);
         browseSection.setTypeface(MainActivity.font(600));
@@ -185,8 +192,8 @@ final class BotPagerView extends FrameLayout {
         needsYouDot.setAlpha(0f);
         needsYouDot.setVisibility(GONE);
         LayoutParams dotP=new LayoutParams(dotPx,dotPx,Gravity.TOP|Gravity.START);
-        dotP.setMarginStart(px(sideDp-topX+btnR*.68f-dotDp/2f));
-        dotP.topMargin=px(topY-btnR*.68f-dotDp/2f);
+        dotP.setMarginStart(px(sideDp-topX+btnR*.58f-dotDp/2f));
+        dotP.topMargin=px(topY-btnR*.58f-dotDp/2f);
         controls.addView(needsYouDot,dotP);
 
         callButton=new StageButton(context,visual,RoundStage.TOUCH).icon(R.drawable.ic_m_call,iconDp);
@@ -608,11 +615,13 @@ final class BotPagerView extends FrameLayout {
             glowView.setReducedMotion(reducedMotion());
             glowView.setBrowse(currentGlowColor,neighbourGlowColor,offset,frac,dir);
 
-            // Fade buttons out & reveal coloured section title under clock while browsing.
-            float browseBlend=Math.min(1f,frac*3.2f);
+            // Fade buttons out & reveal top scrim + coloured section title under clock while browsing.
+            float browseBlend=Math.min(1f,frac*3.8f);
             float restBlend=Math.max(0f,1f-browseBlend);
             controls.setAlpha(restBlend);
             controls.setVisibility(restBlend<.02f?INVISIBLE:VISIBLE);
+            browseScrim.setAlpha(browseBlend);
+            browseScrim.setVisibility(browseBlend>.02f?VISIBLE:INVISIBLE);
 
             JSONObject leadBot=frac>=.5f?pages.get(nb):pages.get(index);
             int leadColor=frac>=.5f?neighbourGlowColor:currentGlowColor;
@@ -630,6 +639,8 @@ final class BotPagerView extends FrameLayout {
             glowView.setRest(currentGlowColor);
             controls.setAlpha(1f);
             controls.setVisibility(VISIBLE);
+            browseScrim.setAlpha(0f);
+            browseScrim.setVisibility(INVISIBLE);
             browseSection.setAlpha(0f);
             browseSection.setVisibility(INVISIBLE);
         }
@@ -751,6 +762,7 @@ final class BotPagerView extends FrameLayout {
         currentSlot.setTranslationY(0);currentSlot.setScaleX(1f);currentSlot.setScaleY(1f);currentSlot.setAlpha(1f);
         neighbourSlot.setTranslationY(0);neighbourSlot.setScaleX(1f);neighbourSlot.setScaleY(1f);neighbourSlot.setAlpha(1f);
         controls.setAlpha(1f);controls.setVisibility(VISIBLE);
+        browseScrim.setAlpha(0f);browseScrim.setVisibility(INVISIBLE);
         browseSection.setAlpha(0f);browseSection.setVisibility(INVISIBLE);
     }
 

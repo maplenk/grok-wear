@@ -959,12 +959,16 @@ public class MainActivity extends Activity {
             }
             if(value.equals("home_primary")||value.equals("home_main")){
                 for(int i=0;i<bots.length();i++)bots.getJSONObject(i).remove("awaiting");
+                JSONArray pins=new JSONArray().put("preview-primary").put(bots.getJSONObject(1).getString("id")).put(bots.getJSONObject(4).getString("id")).put(bots.getJSONObject(3).getString("id"));
+                botPreferences.put("pinnedAgentIds",pins);
                 homeBotId="preview-primary";screen="bots";return;
             }
             if(value.equals("home_needs_you")){
                 // Main Bot with star, while another visible Bot (Release Bot) is awaiting -> 9 dp amber dot on List button (01-home.png).
                 for(int i=0;i<bots.length();i++)bots.getJSONObject(i).remove("awaiting");
                 bots.getJSONObject(4).put("awaiting",true);
+                JSONArray pins=new JSONArray().put("preview-primary").put(bots.getJSONObject(1).getString("id")).put(bots.getJSONObject(4).getString("id")).put(bots.getJSONObject(3).getString("id"));
+                botPreferences.put("pinnedAgentIds",pins);
                 homeBotId="preview-primary";screen="bots";return;
             }
             if(value.equals("home_page")){
@@ -977,7 +981,7 @@ public class MainActivity extends Activity {
                 for(int i=0;i<bots.length();i++)bots.getJSONObject(i).remove("awaiting");
                 JSONArray pins=new JSONArray().put("preview-primary").put(bots.getJSONObject(4).getString("id")).put(bots.getJSONObject(1).getString("id")).put(bots.getJSONObject(2).getString("id"));
                 botPreferences.put("pinnedAgentIds",pins);
-                homeBotId=bots.getJSONObject(4).getString("id");previewDragFraction=.42f;screen="bots";return;
+                homeBotId=bots.getJSONObject(4).getString("id");previewDragFraction=.26f;screen="bots";return;
             }
             screen="bots";
         }catch(Exception ignored){screen="bots";}

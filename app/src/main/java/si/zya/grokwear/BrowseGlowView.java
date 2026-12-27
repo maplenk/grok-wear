@@ -76,8 +76,8 @@ final class BrowseGlowView extends View {
         if(!auraCache.containsKey(opaque)){
             auraCache.put(opaque,new RadialGradient(
                 0f,0f,1f,
-                new int[]{Look.alpha(opaque,.46f),Look.alpha(opaque,.20f),Look.alpha(opaque,0f)},
-                new float[]{0f,.52f,1f},
+                new int[]{Look.alpha(opaque,.56f),Look.alpha(opaque,.26f),Look.alpha(opaque,0f)},
+                new float[]{0f,.50f,1f},
                 Shader.TileMode.CLAMP
             ));
         }
