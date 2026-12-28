@@ -3,6 +3,11 @@
 <p align="center">Talk to your Grok Bots from your wrist. Pick up the same chat on your phone.</p>
 
 <p align="center">
+  <a href="https://x.com/NAMANKHATOR/status/2137573274741829987"><img src="docs/media/grok-wear-0.9.webp" width="92%" alt="Grok Wear 0.9: pick a Bot on the watch, call it, and read the reply as captions"></a>
+  <br><sub><a href="https://x.com/NAMANKHATOR/status/2137573274741829987">Watch with sound</a> · illustrative call</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/screenshot-bots.png" width="29%" alt="Home showing Main Bot, with chat, Bot list, call and settings buttons">
   <img src="docs/media/screenshot-call.png" width="34%" alt="Voice call with Main Bot, with mute, audio and hang-up buttons">
   <img src="docs/media/screenshot-bot-page.png" width="29%" alt="Chat with a Bot drafting a summary">
@@ -10,7 +15,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/maplenk/grok-wear/releases/latest">Download APK</a></strong> ·
-  <a href="docs/INSTALL.md">Install on your watch</a> ·
+  <a href="#quick-setup-with-zya">Install on your watch</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="PRIVACY.md">Privacy</a>
 </p>
@@ -19,9 +24,22 @@
 
 > **Unofficial project.** Grok Wear is independent and is not affiliated with, endorsed by or sponsored by xAI or Cursor. Grok and Grok Bot are trademarks of xAI. See [NOTICE.md](NOTICE.md).
 
+## Quick setup with Zya
+
+No adb and no wireless debugging. [Zya](https://play.google.com/store/apps/details?id=si.zya.app), our own app for sending files to a watch, delivers Grok Wear over the internet.
+
+1. **On the watch,** install **Zya: APK & File Transfer** from the Play Store. Open it and tap **Receive once** to get an eight-digit code. The code lasts three minutes.
+2. **On your phone or computer,** open **[zya.si/grok](https://zya.si/grok)**, choose **Send to watch** and enter the code. The page fetches the latest Grok Wear release.
+3. **Compare the six-digit numbers** on both screens. If they match, tap the checkmark on the watch and keep Zya open while the file arrives.
+4. **Tap Install** on the watch and confirm. The first time, Zya may show **Check app source**: tap it, allow installs from Zya, then go back and tap **Install**.
+
+To update, send it again the same way. Your sign-in and settings stay.
+
+Prefer adb? Follow the [manual install guide](docs/INSTALL.md).
+
 ## Your first conversation
 
-1. [Install the APK](docs/INSTALL.md) over Wi-Fi. Allow about ten minutes for the first install with a computer.
+1. Install Grok Wear with the steps above and open it on the watch.
 2. Tap **Sign in** on the watch. Scan the QR code with your phone and approve the sign-in in your browser.
 3. Turn the crown or swipe up to pick a Bot. Tap the phone button for a hands-free call, or open the chat to dictate or type a question. You can review the text before sending.
 
