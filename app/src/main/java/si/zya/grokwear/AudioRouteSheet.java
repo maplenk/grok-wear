@@ -165,6 +165,8 @@ final class AudioRouteSheet {
             // Room to bring the first and last row away from the round edge.
             list.setPadding(Math.round(width*.09f),Math.round(height*.11f),Math.round(width*.09f),Math.round(height*.3f));
             scroll.addView(list,new ViewGroup.LayoutParams(-1,-2));setContentView(scroll);
+            // A dialog is its own window and doesn't take this from the screen under it.
+            if(Screenshots.blocked(activity.getWindow()))Screenshots.apply(getWindow(),true);
             setTitle(activity.getString(R.string.audio_output));
             setOnDismissListener(d->{
                 list.removeCallbacks(done);VoiceService.removeListener(changed);

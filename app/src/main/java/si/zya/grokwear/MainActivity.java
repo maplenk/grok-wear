@@ -469,6 +469,8 @@ public class MainActivity extends Activity {
     /** The call screen's status line now, also for the dimmed screen. */
     private String callLine="";
     private void drawScreen(){
+        // Before the new screen is drawn, so a sign-in code is never on screen unprotected. The demo has nothing to hide.
+        if(!preview)Screenshots.apply(getWindow(),Screenshots.blocked(Screenshots.allowed(this),screen));
         syncCallVolume();
         // Re-rendering the same screen (history refresh, sync status) keeps the reader's place.
         if(screen.equals("ended")&&isCallScreen(renderedScreen)){if(afterCallFade!=null&&!afterCallFade.isRecycled())afterCallFade.recycle();afterCallFade=AfterCallStage.capture(root);}
@@ -2333,6 +2335,8 @@ public class MainActivity extends Activity {
         switchRow(getString(R.string.settings_assistant_button),getString(button?R.string.settings_assistant_button_on:R.string.settings_assistant_button_off,target),button,R.drawable.ic_m_sparkle,()->toggleButton());
         if(Look.dynamicAvailable()||preview){boolean colors=Look.watchColors(this);
             switchRow(getString(R.string.settings_watch_colors),getString(colors?R.string.settings_watch_colors_on:R.string.settings_watch_colors_off),colors,R.drawable.ic_m_palette,()->{Look.setWatchColors(this,!colors);render();GrokTileService.refresh(this);});}
+        boolean shots=Screenshots.allowed(this);
+        switchRow(getString(R.string.settings_screenshots),getString(shots?R.string.settings_screenshots_on:R.string.settings_screenshots_off),shots,R.drawable.ic_m_screenshot,()->{Screenshots.allow(this,!shots);render();});
         iconRow(getString(R.string.settings_app_icon),getString(shownIcon().name),shownIcon(),null,()->{screen="app_icon";render();});
         listHeader(getString(R.string.settings_help));
         SettingsRows.actionRow(this,body,getString(R.string.action_report_problem),R.drawable.ic_m_flag,Look.primary,()->{navigation++;openReport("","settings");});

@@ -64,6 +64,9 @@
     <string name="settings_watch_colors">Watch colors</string>
     <string name="settings_watch_colors_on">Matches your watch face</string>
     <string name="settings_watch_colors_off">Black and white</string>
+    <string name="settings_screenshots">Screenshots</string>
+    <string name="settings_screenshots_on">Allowed, and can show your chats</string>
+    <string name="settings_screenshots_off">Blocked, and hidden in recent apps</string>
     <string name="settings_home_shows">Home shows</string>
     <string name="settings_home_shows_one">One Bot</string>
     <string name="settings_home_shows_list">Bot list</string>

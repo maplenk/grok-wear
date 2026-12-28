@@ -65,7 +65,7 @@ This is an experimental client. It talks to Grok Bot's **private, undocumented c
 - Your sign-in stays on the watch, encrypted with a key held in the Android Keystore. It is sent only to Grok Bot's own servers.
 - Audio streams directly between the watch and xAI's realtime voice service. No other server is involved, and no audio is stored.
 - The final text of each call is saved to your Bot's history in your Grok account, as the official apps do.
-- No analytics, ads or tracking. Screenshots of account screens are blocked.
+- No analytics, ads or tracking. Screenshots of account screens are blocked unless you allow them in Settings; the sign-in screen is always blocked.
 
 See [privacy and optional diagnostics](PRIVACY.md) or [report a vulnerability](SECURITY.md).
 
