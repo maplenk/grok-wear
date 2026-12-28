@@ -133,6 +133,7 @@ public class MessageTextTest {
         // Non-table pipes and fenced code blocks stay untouched.
         assertEquals("a | b", MessageText.plain("a | b"));
         assertEquals("| a | b |\n| --- | --- |", MessageText.plain("```\n| a | b |\n| --- | --- |\n```"));
+    }
 
     @Test public void cutTextNeverEndsInHalfAnEmoji() {
         assertEquals("abc", MessageText.cut("abc", 3));
