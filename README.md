@@ -3,9 +3,9 @@
 <p align="center">Talk to your Grok Bots from your wrist. Pick up the same chat on your phone.</p>
 
 <p align="center">
-  <img src="docs/media/screenshot-bots.png" width="29%" alt="Bot list with Research Bot working">
-  <img src="docs/media/screenshot-call.png" width="34%" alt="Voice call with Main Bot and microphone and hang-up controls">
-  <img src="docs/media/screenshot-bot-page.png" width="29%" alt="Notes Bot answering a question about the next meeting">
+  <img src="docs/media/screenshot-bots.png" width="29%" alt="Home showing Main Bot, with chat, Bot list, call and settings buttons">
+  <img src="docs/media/screenshot-call.png" width="34%" alt="Voice call with Main Bot, with mute, audio and hang-up buttons">
+  <img src="docs/media/screenshot-bot-page.png" width="29%" alt="Chat with a Bot drafting a summary">
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 1. [Install the APK](docs/INSTALL.md) over Wi-Fi. Allow about ten minutes for the first install with a computer.
 2. Tap **Sign in** on the watch. Scan the QR code with your phone and approve the sign-in in your browser.
-3. Pick a Bot. Tap **Talk** for a hands-free call or **Message** to dictate or type a question. You can review the text before sending.
+3. Turn the crown or swipe up to pick a Bot. Tap the phone button for a hands-free call, or open the chat to dictate or type a question. You can review the text before sending.
 
 ## What you can do from your wrist
 

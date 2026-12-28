@@ -6,7 +6,9 @@
 
 - **Sign in on your phone.** The watch shows a QR code; you approve the sign-in in your phone's browser. Nothing is typed on the watch. If Grok refuses the sign-in (the account, or your organisation's sign-in policy), the watch says so, with Sign in again and Try again.
 
-- **Pick any Bot.** Your Primary Bot sits at the top of Home, then your pinned Bots as big tiles, then the rest of your roster. If you've grouped your Bots into sections in the desktop app's sidebar, the rest follow those sections, in the same order. Tap a heading to fold its Bots away. Hold a Bot and choose Hide from list to move it into a folded Hidden group at the end. Folds and hidden Bots stay on the watch; the desktop sidebar doesn't change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
+- **Home.** Home shows one Bot at a time. Turn the crown or swipe up and down to browse: your Primary Bot first, then your pinned Bots, then the rest by latest activity. The buttons open the chat, the Bot list, a call and Settings; tapping the Bot's face opens the chat too. Browsing never starts a call, only a tap on the phone button does. An amber dot on the Bot list button means another Bot needs you. Prefer a list? Turn on **Settings → Home shows → Bot list**.
+
+- **Bot list.** Your Primary Bot is at the top, then your pinned Bots as big tiles, then the rest of your roster. If you've grouped your Bots into sections in the desktop app's sidebar, the rest follow those sections, in the same order. Tap a heading to fold its Bots away. Hold a Bot and choose Hide from list to move it into a folded Hidden group at the end. Folds and hidden Bots stay on the watch; the desktop sidebar doesn't change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
 
 - **Pinned Bots.** Hold a Bot to pin or unpin it, or use Pin on its page. Pins are your account's own list, shared with the official apps on your phone and desktop.
 
@@ -44,7 +46,7 @@
 
 ## Questions and approvals
 
-- **Needs you.** When a Bot is waiting for your answer, such as a question or a request for your OK, Home shows an orange "Needs you" under its name, or an orange dot on its pinned tile.
+- **Needs you.** When a Bot is waiting for your answer, such as a question or a request for your OK, Home shows an amber dot beside its name, and an amber dot on the Bot list button when it's another Bot. The Bot list says "Needs you" under its name, or shows the dot on its pinned tile.
 
 - **Quick questions.** When a Bot asks you something with ready answers ("Allow" or "Don't allow"), its chat shows them as buttons: one tap answers, or pick several and tap Done when more than one applies, and ✕ dismisses the question. Your answer shows at once and, if Grok turns it down, the buttons come back. A waiting reply alert buzzes with the question. When the Bot then needs your phone itself (to read your phone's calendar, say), the chat says to answer on your phone.
 
