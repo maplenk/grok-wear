@@ -302,6 +302,44 @@ public class GrokCoreTest {
         f.sendError=new java.io.IOException("network");f.c.submit(f.c.prepare("third"));
         try{f.c.prepare("fourth");fail();}catch(GrokCore.Failure expected){}assertEquals(3,f.calls.size());
     }
+    static JSONObject storedJob(Fixture f,String id)throws Exception {
+        JSONArray jobs=f.mem.data.getJSONArray("jobs");
+        for(int i=0;i<jobs.length();i++)if(id.equals(jobs.getJSONObject(i).getString("id")))return jobs.getJSONObject(i);
+        throw new AssertionError(id);
+    }
+    @Test public void aStuckMessageOnlyBlocksItsOwnBot()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("first");f.c.submit(stuck);
+        try{f.c.prepare("same Bot");fail();}catch(GrokCore.Failure expected){assertTrue(expected.getMessage().contains("this Bot"));}
+        storedJob(f,stuck).put("botId","other");
+        f.sendError=null;assertEquals("sent",f.c.submit(f.c.prepare("this Bot is free")).getString("state"));
+        assertEquals("unknown",f.c.job(stuck).getString("state"));
+    }
+    @Test public void anUnconfirmedMessageGivesUpTenMinutesAfterItsLastAttempt()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("hello");f.c.submit(stuck);
+        long old=System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000;
+        storedJob(f,stuck).put("created",old);
+        try{f.c.prepare("a retry moments ago still counts");fail();}catch(GrokCore.Failure expected){}
+        storedJob(f,stuck).put("attempted",old);
+        JSONObject shown=f.c.messages("main").getJSONObject(0);
+        assertEquals("failed",shown.getString("state"));assertTrue(shown.getBoolean("unconfirmed"));assertFalse(shown.has("resend"));
+        assertEquals("hello",shown.getString("text"));assertEquals(GrokCore.COULD_NOT_CONFIRM,shown.getString("notice"));
+        f.c.retry(stuck);f.c.poll(stuck);assertEquals("Never sent again on its own",1,Collections.frequency(f.calls,"sendPrompt"));
+        f.sendError=null;assertEquals("sent",f.c.submit(f.c.prepare("next")).getString("state"));
+    }
+    @Test public void aPollThatStillFindsNothingGivesUpOnceTimeIsUp()throws Exception {
+        Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String stuck=f.c.prepare("hello");f.c.submit(stuck);
+        f.tail=transcript();assertEquals("unknown",f.c.poll(stuck).getString("state"));
+        long old=System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000;storedJob(f,stuck).put("created",old).put("attempted",old);
+        assertEquals("failed",f.c.poll(stuck).getString("state"));
+    }
+    @Test public void aMessageLeftPreparedIsNotSentAndOnlyATapSendsIt()throws Exception {
+        Fixture f=new Fixture();String left=f.c.prepare("hello");
+        storedJob(f,left).put("created",System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000);
+        JSONObject shown=f.c.messages("main").getJSONObject(0);
+        assertEquals("failed",shown.getString("state"));assertTrue(shown.getBoolean("resend"));assertTrue(f.calls.isEmpty());
+        f.c.submit(left);assertTrue("submit never sends a settled message",f.calls.isEmpty());
+        assertEquals("sent",f.c.retry(left).getString("state"));assertEquals(1,Collections.frequency(f.calls,"sendPrompt"));
+    }
     @Test public void unknownConfirmsOnlyFromItsOwnNonceAndTextAndNeverResends()throws Exception {
         Fixture f=new Fixture();f.sendError=new java.io.IOException("network");String id=f.c.prepare("hello");f.c.submit(id);String nonce=f.c.job(id).getString("nonce");
         f.tail=transcript(entry("u","message","hello").put("clientNonce","other"));assertEquals("unknown",f.c.poll(id).getString("state"));
@@ -411,5 +449,48 @@ public class GrokCoreTest {
         Fixture g=new Fixture();GrokCore submit=GrokCoreTest.core(g.mem,g.c.transport,root->{throw new java.io.IOException("private-details");});
         JSONObject failed=submit.submit(submit.prepare("hello"));assertEquals("failed",failed.getString("state"));
         assertFalse(failed.toString().contains("private-details"));assertTrue(g.calls.isEmpty());
+    }
+    @Test public void hiddenFromSidebarCarriesThroughRosterSavedListAndClientStateBody()throws Exception {
+        // Server field, gateway field, missing, and malformed values all normalize to a boolean.
+        assertTrue(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar",true),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar",false),0).getBoolean("hiddenFromSidebar"));
+        assertTrue(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("isHiddenFromSidebar",true),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("isHiddenFromSidebar",false),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A"),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar","true"),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("isHiddenFromSidebar",1),0).getBoolean("hiddenFromSidebar"));
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar",JSONObject.NULL),0).getBoolean("hiddenFromSidebar"));
+        // Explicit hiddenFromSidebar wins over isHiddenFromSidebar; malformed hiddenFromSidebar falls back.
+        assertFalse(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar",false).put("isHiddenFromSidebar",true),0).getBoolean("hiddenFromSidebar"));
+        assertTrue(GrokCore.rosterRow(new JSONObject().put("id","a").put("name","A").put("hiddenFromSidebar","bad").put("isHiddenFromSidebar",true),0).getBoolean("hiddenFromSidebar"));
+        // Saved list, RosterIndex, summary, and saveHidden keep it in sync.
+        Memory mem=new Memory(),summaryMem=new Memory();
+        GrokCore c=new GrokCore(mem,mem.roster,summaryMem,(cfg,m,b)->new JSONObject().put("agents",new JSONArray()
+            .put(new JSONObject().put("id","srv").put("name","Server").put("harness","temporal").put("hiddenFromSidebar",true))
+            .put(new JSONObject().put("id","box").put("name","Box").put("harness","box").put("isHiddenFromSidebar",true))),
+            root->root.getJSONObject("config"));
+        c.linkBrowser(config(),"acc","gen");c.bots();c.select("srv");
+        JSONObject cached=c.cachedRoster("acc","gen");
+        assertTrue(cached.getJSONArray("bots").getJSONObject(0).getBoolean("hiddenFromSidebar"));
+        assertTrue(cached.getJSONArray("bots").getJSONObject(1).getBoolean("hiddenFromSidebar"));
+        assertTrue(c.rosterIndex("acc","gen").byId.get("srv").getBoolean("hiddenFromSidebar"));
+        assertTrue(c.rosterSummary("acc","gen").getJSONArray("bots").getJSONObject(0).getBoolean("hiddenFromSidebar"));
+        c.saveHidden("srv",false);
+        assertFalse(c.cachedRoster("acc","gen").getJSONArray("bots").getJSONObject(0).getBoolean("hiddenFromSidebar"));
+        assertFalse(c.view().getJSONObject("bot").getBoolean("hiddenFromSidebar"));
+        assertFalse(c.rosterSummary("acc","gen").getJSONArray("bots").getJSONObject(0).optBoolean("hiddenFromSidebar"));
+        // Official SetGrokBotAgentClientState body and response confirmation.
+        JSONObject hideBody=BotAccount.hiddenClientStateBody("agt_1",true);
+        assertEquals(2,hideBody.length());assertEquals("agt_1",hideBody.getString("agentId"));assertTrue(hideBody.getBoolean("hiddenFromSidebar"));
+        JSONObject showBody=BotAccount.hiddenClientStateBody("agt_1",false);
+        assertEquals(2,showBody.length());assertEquals("agt_1",showBody.getString("agentId"));assertFalse(showBody.getBoolean("hiddenFromSidebar"));
+        for(String bad:new String[]{null,"","bad\nid"}){
+            try{BotAccount.hiddenClientStateBody(bad,true);fail(String.valueOf(bad));}catch(GrokCore.Failure expected){}
+        }
+        assertTrue(BotAccount.confirmedHidden(new JSONObject().put("state",new JSONObject().put("agentId","agt_1").put("hiddenFromSidebar",true)),false));
+        assertFalse("proto3 omitted false in state means shown",BotAccount.confirmedHidden(new JSONObject().put("state",new JSONObject().put("agentId","agt_1")),true));
+        assertTrue("missing/broken state falls back to requested",BotAccount.confirmedHidden(null,true));
+        assertFalse(BotAccount.confirmedHidden(new JSONObject(),false));
+        assertTrue(BotAccount.confirmedHidden(new JSONObject().put("state",new JSONObject().put("hiddenFromSidebar","bad")),true));
     }
 }

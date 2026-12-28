@@ -33,7 +33,7 @@ public final class ComplicationSetupActivity extends Activity {
         if(instance<0){finish();return;}
         Look.load(this,false);
         int side=Math.min(getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Look.BACKGROUND);scroll.setVerticalScrollBarEnabled(true);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(true);
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setGravity(Gravity.CENTER_HORIZONTAL);
         int inset=Math.round(side*.12f);list.setPadding(inset,Math.round(side*.14f),inset,Math.round(side*.2f));
         scroll.addView(list,new ScrollView.LayoutParams(-1,-2));setContentView(scroll);
@@ -45,7 +45,7 @@ public final class ComplicationSetupActivity extends Activity {
         TextView title=text(getString(R.string.complication_setup_title),17,Look.onSurface);title.setTypeface(Typeface.create(Typeface.DEFAULT,600,false));title.setAccessibilityHeading(true);
         list.addView(title,new LinearLayout.LayoutParams(-2,-2));
         // The saved list is an encrypted file: read off the main thread.
-        new Thread(()->{JSONObject roster=null;try{roster=new BotAccount(getApplicationContext()).cachedRoster();}catch(Exception signedOutOrUnread){}
+        new Thread(()->{JSONObject roster=null;try{roster=new BotAccount(getApplicationContext()).rosterSummary();}catch(Exception signedOutOrUnread){}
             JSONObject found=roster;runOnUiThread(()->{if(!isFinishing())options(found);});},"grok-complication-setup").start();
     }
 

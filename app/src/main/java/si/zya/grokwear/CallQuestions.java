@@ -42,7 +42,7 @@ final class CallQuestions {
             String resolution=GrokCore.text(entry,"formResolution");if(resolution.equals("submitted")||resolution.equals("dismissed"))out.put("resolution",resolution);
             JSONArray outcomes=entry.optJSONArray("formFieldOutcomes");
             if(outcomes!=null)for(int i=0;i<Math.min(outcomes.length(),32);i++){JSONObject field=outcomes.optJSONObject(i);
-                if(field!=null&&"answer".equals(GrokCore.text(field,"id"))){String said=GrokCore.text(field,"submittedValue").trim();if(!said.isEmpty())out.put("answer",said.length()>MAX_ANSWER?said.substring(0,MAX_ANSWER):said);break;}}
+                if(field!=null&&"answer".equals(GrokCore.text(field,"id"))){String said=GrokCore.text(field,"submittedValue").trim();if(!said.isEmpty())out.put("answer",MessageText.cut(said,MAX_ANSWER));break;}}
             return out;
         }catch(Exception unreadable){return null;}
     }

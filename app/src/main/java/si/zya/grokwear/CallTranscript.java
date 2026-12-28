@@ -9,7 +9,7 @@ import org.json.JSONObject;
  */
 final class CallTranscript {
     private CallTranscript(){}
-    /** The call record's own limit (HistoryCoordinator). */
+    /** As many as the watch lists at once; a longer call shows its end, and its chat on the phone has the rest. */
     static final int MAX_TURNS=256;
 
     /**
@@ -19,7 +19,7 @@ final class CallTranscript {
      */
     static JSONObject from(JSONObject bot,JSONObject record)throws Exception{
         JSONArray turns=new JSONArray(),raw=record==null?null:record.optJSONArray("turns");
-        if(raw!=null)for(int i=0;i<raw.length()&&turns.length()<MAX_TURNS;i++){JSONObject t=raw.optJSONObject(i);if(t==null)continue;
+        if(raw!=null)for(int i=Math.max(0,raw.length()-MAX_TURNS);i<raw.length();i++){JSONObject t=raw.optJSONObject(i);if(t==null)continue;
             String text=t.optString("text").trim();if(text.isEmpty())continue;
             turns.put(new JSONObject().put("role","user".equals(t.optString("speaker"))?"user":"assistant").put("text",text).put("atMs",t.optLong("atMs",0)));}
         return new JSONObject().put("botId",bot==null?"":bot.optString("id")).put("botName",bot==null?"":bot.optString("name"))

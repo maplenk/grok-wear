@@ -36,7 +36,7 @@ public final class GrokComplicationService extends ComplicationDataSourceService
     @Override public void onComplicationRequest(ComplicationRequest request,ComplicationRequestListener listener){
         int instance=request.getComplicationInstanceId();
         READ.execute(()->{String name="",call=null;
-            try{JSONObject roster=new BotAccount(getApplicationContext()).cachedRoster();SharedPreferences prefs=prefs(this);
+            try{JSONObject roster=new BotAccount(getApplicationContext()).rosterSummary();SharedPreferences prefs=prefs(this);
                 JSONObject primary=GrokTileService.pick(roster).optJSONObject("primary");
                 JSONObject target=ComplicationChoice.target(prefs.getString(ComplicationChoice.key(instance),ComplicationChoice.MAIN),prefs.getString(ComplicationChoice.LAST_CALLED,""),roster);
                 if(target!=null){name=target.optString("name","");String id=target.optString("id","");
@@ -52,8 +52,8 @@ public final class GrokComplicationService extends ComplicationDataSourceService
 
     private ComplicationData data(ComplicationType type,String name,String bot,int instance){
         Icon mic=Icon.createWithResource(this,R.drawable.ic_tile_mic);
-        ComplicationText says=new PlainComplicationText.Builder(name.isEmpty()?"Open Grok Wear":"Talk to "+name).build();
-        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent(this,MainActivity.class).setAction("complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ComplicationText says=new PlainComplicationText.Builder(name.isEmpty()?getString(R.string.complication_open):getString(R.string.chat_call_description,name)).build();
+        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent(this,HomeActivity.class).setAction("complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(GrokTileService.TALK,!name.isEmpty()),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)
             // The non-exported alias, like a reply alert's Talk, so no other app can start a call with these extras.
             :PendingIntent.getActivity(this,("complication:"+instance).hashCode(),new Intent().setClassName(this,ReplyAlertService.NOTICE_ACTIVITY).setAction("complication:talk:"+instance)

@@ -39,6 +39,7 @@ public final class GrokTileService extends TileService {
     // Pinned Bots past this are left to the app: a round tile fits two chips beside the Talk one.
     static final int MAX_PINNED=2;static final int NAME_MAX=40,PINNED_SHORT=11;
     private static final int INK=0xff101012,CHIP=0xff202022,WHITE=0xffffffff,SECONDARY=0xff8d8d93;
+    private static final java.util.regex.Pattern SPACES=java.util.regex.Pattern.compile("\\s+");
     private static final ExecutorService READ=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"grok-tile");t.setDaemon(true);return t;});
 
     /** The app's roster or pins changed: redraw the Tile if it's on the watch. */
@@ -57,16 +58,19 @@ public final class GrokTileService extends TileService {
         JSONArray pins=prefs.optJSONArray("pinnedAgentIds");if(pins==null)return out;
         for(int i=0;i<pins.length()&&out.getJSONArray("pinned").length()<MAX_PINNED;i++){
             String id=pins.optString(i,"");if(id.isEmpty()||id.equals(main))continue;
-            JSONObject b=row(bots,id);if(b!=null)out.getJSONArray("pinned").put(b);
+            JSONObject b=row(bots,id,true);if(b!=null)out.getJSONArray("pinned").put(b);
         }
         return out;
     }
-    private static JSONObject row(JSONArray bots,String id)throws Exception{
+    private static JSONObject row(JSONArray bots,String id)throws Exception{return row(bots,id,false);}
+    private static JSONObject row(JSONArray bots,String id,boolean skipHidden)throws Exception{
         for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);
-            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512)return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}
+            if(b!=null&&id.equals(b.optString("id"))&&id.length()<=512){
+                if(skipHidden&&b.optBoolean("hiddenFromSidebar"))return null;
+                return new JSONObject().put("id",id).put("name",name(b.optString("name","")));}}
         return null;
     }
-    static String name(String raw){String n=raw.replaceAll("\\s+"," ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
+    static String name(String raw){String n=SPACES.matcher(raw).replaceAll(" ").trim();return n.isEmpty()?"Bot":shorten(n,NAME_MAX);}
     static String shorten(String n,int max){return n.codePointCount(0,n.length())<=max?n:n.substring(0,n.offsetByCodePoints(0,max-1)).trim()+"…";}
 
     @NonNull @Override protected ListenableFuture<TileBuilders.Tile> onTileRequest(@NonNull RequestBuilders.TileRequest request){
@@ -74,11 +78,11 @@ public final class GrokTileService extends TileService {
         return CallbackToFutureAdapter.getFuture(done->{READ.execute(()->{
             JSONObject picked;
             // Signed out (or the saved sign-in can't be read): the tile just opens the app.
-            try{picked=pick(new BotAccount(getApplicationContext()).cachedRoster());}
+            try{picked=pick(new BotAccount(getApplicationContext()).rosterSummary());}
             catch(Exception unread){try{picked=pick(null);}catch(Exception never){done.setException(never);return;}}
             try{done.set(new TileBuilders.Tile.Builder().setResourcesVersion(RESOURCES)
-                // The app pushes changes; this is only a backstop for a redraw it missed.
-                .setFreshnessIntervalMillis(30*60_000L)
+                // 0 disables periodic system wakeups: the app pushes updates via GrokTileService.refresh().
+                .setFreshnessIntervalMillis(0)
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(this,device,picked))).build());}
             catch(Exception failed){done.setException(failed);}
         });return "grok-tile";});
@@ -96,27 +100,27 @@ public final class GrokTileService extends TileService {
         LayoutElementBuilders.Column.Builder column=new LayoutElementBuilders.Column.Builder().setWidth(DimensionBuilders.expand());
         List<LayoutElementBuilders.LayoutElement> chips=new ArrayList<>();
         if(!picked.optBoolean("signedIn"))
-            chips.add(new Text.Builder(context,"Sign in on the watch app").setTypography(Typography.TYPOGRAPHY_BODY1).setColor(argb(SECONDARY)).setMaxLines(2).build());
+            chips.add(new Text.Builder(context,context.getString(R.string.tile_signed_out)).setTypography(Typography.TYPOGRAPHY_BODY1).setColor(argb(SECONDARY)).setMaxLines(2).build());
         else{
-            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent("Talk").setSecondaryLabelContent(main.getString("name"))
-                .setIconContent(MIC).setChipColors(primary).setContentDescription("Talk to "+main.getString("name")).setWidth(DimensionBuilders.expand()).build());
+            if(main!=null)chips.add(new Chip.Builder(context,open(context,"talk",null),device).setPrimaryLabelContent(context.getString(R.string.action_call)).setSecondaryLabelContent(main.getString("name"))
+                .setIconContent(MIC).setChipColors(primary).setContentDescription(context.getString(R.string.chat_call_description,main.getString("name"))).setWidth(DimensionBuilders.expand()).build());
             // Pinned Bots share one row of small chips: two full chips don't fit above All Bots on a round screen.
             if(pinned.length()>0){LayoutElementBuilders.Row.Builder row=new LayoutElementBuilders.Row.Builder();int cap=pinned.length()>1?PINNED_SHORT:NAME_MAX;
                 for(int i=0;i<pinned.length();i++){JSONObject b=pinned.getJSONObject(i);if(i>0)row.addContent(new LayoutElementBuilders.Spacer.Builder().setWidth(DimensionBuilders.dp(4)).build());
                     row.addContent(new CompactChip.Builder(context,shorten(b.getString("name"),cap),open(context,"bot:"+b.getString("id"),b.getString("id")),device).setChipColors(secondary).build());}
                 chips.add(row.build());}
-            if(chips.isEmpty())chips.add(new Text.Builder(context,"Pick a Primary Bot or pin Bots in the app").setTypography(Typography.TYPOGRAPHY_BODY2).setColor(argb(SECONDARY)).setMaxLines(3).build());
+            if(chips.isEmpty())chips.add(new Text.Builder(context,context.getString(R.string.tile_empty)).setTypography(Typography.TYPOGRAPHY_BODY2).setColor(argb(SECONDARY)).setMaxLines(3).build());
         }
         for(int i=0;i<chips.size();i++){if(i>0)column.addContent(new LayoutElementBuilders.Spacer.Builder().setHeight(DimensionBuilders.dp(6)).build());column.addContent(chips.get(i));}
         return new PrimaryLayout.Builder(device).setResponsiveContentInsetEnabled(true)
             .setPrimaryLabelTextContent(new Text.Builder(context,"Grok Wear").setTypography(Typography.TYPOGRAPHY_CAPTION1).setColor(argb(SECONDARY)).build())
             .setContent(column.build())
-            .setPrimaryChipContent(new CompactChip.Builder(context,picked.optBoolean("signedIn")?"All Bots":"Open",open(context,"list",null),device).setChipColors(secondary).build())
+            .setPrimaryChipContent(new CompactChip.Builder(context,picked.optBoolean("signedIn")?context.getString(R.string.tile_all_bots):context.getString(R.string.tile_open),open(context,"list",null),device).setChipColors(secondary).build())
             .build();
     }
     /** Opens the app: on its Bot list, a Bot's page (bot), or a call with the Primary Bot (talk). */
     private static ModifiersBuilders.Clickable open(Context context,String id,String bot){
-        ActionBuilders.AndroidActivity.Builder activity=new ActionBuilders.AndroidActivity.Builder().setPackageName(context.getPackageName()).setClassName(MainActivity.class.getName());
+        ActionBuilders.AndroidActivity.Builder activity=new ActionBuilders.AndroidActivity.Builder().setPackageName(context.getPackageName()).setClassName(HomeActivity.class.getName());
         if(bot!=null)activity.addKeyToExtraMapping(ReplyAlertService.OPEN_BOT,new ActionBuilders.AndroidStringExtra.Builder().setValue(bot).build());
         if("talk".equals(id))activity.addKeyToExtraMapping(TALK,new ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build());
         return new ModifiersBuilders.Clickable.Builder().setId(id.length()>64?id.substring(0,64):id)

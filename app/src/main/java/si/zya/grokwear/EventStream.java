@@ -19,6 +19,8 @@ final class EventStream {
     interface Listener {
         /** identity is the account ("account_key/auth_generation") the stream was opened for. */
         void bot(String identity,JSONObject row);
+        /** A batch of Bot rows from one frame (for example a snapshot); default dispatches each to bot(). */
+        default void bots(String identity,java.util.List<JSONObject> rows){for(JSONObject row:rows)bot(identity,row);}
         void entry(String identity,String botId,JSONObject entry);
         /** The stream opened; after a gap (again) events may have been missed, so read once the usual way. */
         default void connected(String identity,boolean again){}
@@ -99,7 +101,9 @@ final class EventStream {
                     if(event.kind.equals("tray")&&!UsageTrays.ALL.apply(account,event))return true;
                     MAIN.post(()->{if(!current(mine))return;
                         // Read on another device: the watch's notice for that Bot goes too.
-                        if(event.kind.equals("bot"))ReplyAlertService.viewed(app,event.value);
+                        if(event.kind.equals("bot")){ReplyAlertService.viewed(app,event.value);
+                            // A server Bot's waiting state comes from the server's stream (ServerEvents), not this copy.
+                            if(!GrokCore.SERVER_HARNESS.equals(event.value.optString("harness")))NeedsFace.live(app,account,java.util.Collections.singletonList(event.value));}
                         for(Listener l:LISTENERS){if(event.kind.equals("bot"))l.bot(account,event.value);
                             else if(event.kind.equals("tray"))l.usage(account,event.value.optJSONObject("tray"));
                             else if(event.kind.equals("nudge"))l.nudge(account,event.value);else l.entry(account,event.botId,event.value);}});

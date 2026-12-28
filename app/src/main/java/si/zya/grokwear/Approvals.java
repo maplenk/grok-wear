@@ -75,6 +75,7 @@ final class Approvals {
             case "phone_call_terms":case "mcp_elicitation":return null;
             case "phone_call":return new String[]{"Call","Cancel"};
             case "phone_call_context":return new String[]{"Send","Cancel"};
+            case "shell":case "mcp":return new String[]{"Allow once","Deny"};
             default:return new String[]{"Allow","Deny"};
         }
     }

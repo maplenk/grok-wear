@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * Grok's server-side chat state for Bots run on its server (harness "temporal"), as Grok Bot Android 1.25.0 reads
@@ -29,11 +30,19 @@ final class ServerTranscripts {
     static final int MAX_BODY=1024*1024;
     /** Like the official client: a running Bot with no update for this long counts as idle. */
     static final long DEFAULT_STALE_MS=90_000L;
+    private static final Pattern WHITESPACE_OR_CTRL=Pattern.compile("[\\s\\p{Cc}]+");
+    private static final Pattern ERROR_CODE=Pattern.compile("[a-z_]{1,40}");
 
     /** A seq or updatedSeq: an int64 sent as a number or a decimal string; -1 when unreadable. */
     static long seqOf(Object value){
         if(value instanceof Number){double n=((Number)value).doubleValue();return Double.isFinite(n)&&n>=0&&n==Math.floor(n)&&n<9.0e15?((Number)value).longValue():-1;}
-        if(value instanceof String&&((String)value).matches("\\d{1,18}"))return Long.parseLong((String)value);
+        if(value instanceof String){
+            String s=(String)value;int len=s.length();
+            if(len==0||len>18)return -1;
+            long acc=0;
+            for(int i=0;i<len;i++){char c=s.charAt(i);if(c<'0'||c>'9')return -1;acc=acc*10+(c-'0');}
+            return acc;
+        }
         return -1;
     }
     /** Milliseconds sent as a number or a numeric string; 0 when absent or unreadable. */
@@ -150,8 +159,8 @@ final class ServerTranscripts {
                 JSONObject trailer;try{trailer=text.isEmpty()?new JSONObject():new JSONObject(text);}catch(Exception unreadable){throw new IOException("unreadable end-of-stream");}
                 JSONObject error=trailer.optJSONObject("error");
                 if(error==null)return null;
-                String code=GrokCore.text(error,"code");
-                throw new GrokCore.Failure("Live updates from Grok stopped ("+(code.matches("[a-z_]{1,40}")?code:"error")+").",false,code.matches("[a-z_]{1,40}")?code:"");
+                String code=GrokCore.text(error,"code");boolean safe=ERROR_CODE.matcher(code).matches();
+                throw new GrokCore.Failure("Live updates from Grok stopped ("+(safe?code:"error")+").",false,safe?code:"");
             }
             try{return new JSONObject(text);}catch(Exception unreadable){throw new IOException("unreadable stream frame");}
         }
@@ -178,8 +187,8 @@ final class ServerTranscripts {
             JSONObject row=server.optJSONObject(i);String id=GrokCore.text(row,"agentId");if(id.isEmpty())id=GrokCore.text(row,"legacyAgentId");
             if(id.isEmpty()||!listed.add(id))continue;
             JSONObject b=byId.get(id);
-            if(!GrokCore.SERVER_HARNESS.equals(GrokCore.text(row,"harness"))){merged.put(b!=null?withVoice(b,row):new JSONObject(row.toString()).put("id",id));continue;}
-            JSONObject mine=new JSONObject(row.toString()).put("id",id);
+            if(!GrokCore.SERVER_HARNESS.equals(GrokCore.text(row,"harness"))){merged.put(b!=null?withVoice(b,row):SameJson.copy(row).put("id",id));continue;}
+            JSONObject mine=SameJson.copy(row).put("id",id);
             if(b!=null)for(String key:extras)if(b.has(key)&&!mine.has(key))mine.put(key,b.get(key));
             merged.put(states==null?mine:states.over(mine,now));
         }
@@ -198,8 +207,12 @@ final class ServerTranscripts {
         JSONObject out=box;
         for(String key:VOICE){Object value=server.opt(key);
             if(value==null||value==JSONObject.NULL||"".equals(value))continue;
-            if(out==box)out=new JSONObject(box.toString());
+            if(out==box)out=SameJson.copy(box);
             out.put(key,value);}
+        if(!box.has("isHiddenFromSidebar")&&!box.has("hiddenFromSidebar")&&server.opt("hiddenFromSidebar") instanceof Boolean){
+            if(out==box)out=SameJson.copy(box);
+            out.put("hiddenFromSidebar",server.getBoolean("hiddenFromSidebar"));
+        }
         return out;
     }
 
@@ -228,11 +241,19 @@ final class ServerTranscripts {
          * (true while the Bot waits for you) in place of the gateway's awaitingUserResponse. Unknown Bots come back unchanged.
          */
         synchronized JSONObject over(JSONObject base,long now)throws Exception {
-            JSONObject row=new JSONObject(base.toString());String id=GrokCore.text(row,"id");
+            JSONObject row=SameJson.copy(base);String id=GrokCore.text(row,"id");
             JSONObject c=client.get(id);
             if(c!=null){
                 long unread=Math.max(0,c.optLong("unreadCount",0)),threads=Math.max(0,c.optLong("unreadThreadCount",0));
                 row.put("unreadCount",unread).put("hasUnread",unread>0||threads>0);
+                row.put("hiddenFromSidebar",Boolean.TRUE.equals(c.opt("hiddenFromSidebar")));
+                long updatedAt=msOf(c.opt("updatedAtMs"));
+                Object notify=c.opt("notifyOnUpdatesEnabled");
+                if(notify instanceof Boolean)row.put("notifyOnUpdatesEnabled",notify);
+                else if(notify==null&&updatedAt>0)row.put("notifyOnUpdatesEnabled",false);
+                Object onlyMe=c.opt("notifyOnlyMe");
+                if(onlyMe instanceof Boolean)row.put("notifyOnlyMe",onlyMe);
+                else if(onlyMe==null&&updatedAt>0)row.put("notifyOnlyMe",false);
                 long viewed=msOf(c.opt("lastViewedAtMs")),activity=msOf(c.opt("lastActivityAtMs"));
                 if(viewed>0)row.put("lastViewedAt",viewed);else row.remove("lastViewedAt");
                 if(activity>0)row.put("lastActivityAt",activity);else row.remove("lastActivityAt");
@@ -259,7 +280,12 @@ final class ServerTranscripts {
         synchronized List<JSONObject> over(JSONArray saved,Iterable<String> ids,long now)throws Exception {
             Map<String,JSONObject> byId=new HashMap<>();
             for(int i=0;i<saved.length();i++){JSONObject row=saved.optJSONObject(i);if(row!=null)byId.putIfAbsent(row.optString("id"),row);}
+            return over(byId,ids,now);
+        }
+        /** Applies live state only to the named Bots using an already-built photo-free id -> row index: O(|ids|). */
+        synchronized List<JSONObject> over(Map<String,JSONObject> byId,Iterable<String> ids,long now)throws Exception {
             List<JSONObject> rows=new ArrayList<>();
+            if(byId==null||byId.isEmpty())return rows;
             for(String id:ids){JSONObject row=byId.get(id);if(row!=null)rows.add(over(row,now));}
             return rows;
         }
@@ -303,8 +329,8 @@ final class ServerTranscripts {
             else if(p.optJSONObject("widgetPrompt")!=null)text=question(p.optJSONObject("widgetPrompt"));
         }
         if(text.trim().isEmpty())text=GrokCore.text(c,"lastMessagePreview");
-        text=text.replaceAll("[\\s\\p{Cc}]+"," ").trim();
-        return text.length()>4096?text.substring(0,4096):text;
+        if(!text.isEmpty())text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();
+        return MessageText.cut(text,4096);
     }
     /** A Bot question's prompt in a preview; an empty one reads "Question", as the official preview words it. */
     private static String question(JSONObject widget){String prompt=GrokCore.text(widget,"prompt").trim();return prompt.isEmpty()?"Question":prompt;}

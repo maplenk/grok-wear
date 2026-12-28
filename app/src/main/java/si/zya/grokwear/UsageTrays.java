@@ -81,7 +81,7 @@ final class UsageTrays {
         if(account==null||!account.equals(identity)||botId==null||botId.isEmpty())return null;
         JSONObject newest=null;
         for(JSONObject tray:trays.values())if(botId.equals(tray.optString("agentId"))&&(newest==null||tray.optLong("createdAt")>=newest.optLong("createdAt")))newest=tray;
-        try{return newest==null?null:new JSONObject(newest.toString());}catch(Exception unreadable){return null;}
+        try{return newest==null?null:SameJson.copy(newest);}catch(Exception unreadable){return null;}
     }
     /** True once per notice: that caller asks Grok when usage resets. */
     synchronized boolean claimReset(String trayId){if(!trays.containsKey(trayId)||resets.containsKey(trayId))return false;resets.put(trayId,0L);return true;}

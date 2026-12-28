@@ -36,7 +36,7 @@ final class CallNudges {
             Object agent=payload.opt("agentId"),call=payload.opt("callId"),update=payload.opt("update");String kind=GrokCore.text(payload,"kind");
             if(!(agent instanceof String)||!(call instanceof String)||!(update instanceof String)||!KINDS.contains(kind)||((String)update).trim().isEmpty())return null;
             if(!BotEvents.key((String)agent)||!BotEvents.key((String)call))return null;
-            String text=(String)update;if(text.length()>MAX_UPDATE)text=text.substring(0,MAX_UPDATE);
+            String text=MessageText.cut((String)update,MAX_UPDATE);
             return new JSONObject().put("agentId",agent).put("callId",call).put("update",text).put("kind",kind);
         }catch(Exception unreadable){return null;}
     }

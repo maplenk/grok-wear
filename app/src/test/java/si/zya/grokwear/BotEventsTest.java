@@ -47,7 +47,9 @@ public class BotEventsTest {
         assertEquals(2,event.value.getLong("unreadCount"));assertTrue(event.value.getBoolean("isRunning"));
         assertEquals("Synthetic reply text",event.value.getString("lastMessagePreview"));
         assertFalse("live rows never carry a photo",event.value.has("avatarDataUrl"));assertFalse(event.value.has("avatarShape"));
-        assertFalse(event.value.has("notifyOnUpdatesEnabled"));
+        assertFalse(event.value.getBoolean("hiddenFromSidebar"));
+        assertTrue(BotEvents.parse(upserted(agent(0,false).put("isHiddenFromSidebar",true))).value.getBoolean("hiddenFromSidebar"));
+        assertTrue(BotEvents.parse(upserted(agent(0,false).put("hiddenFromSidebar",true))).value.getBoolean("hiddenFromSidebar"));
         assertNull("groups are not Bots",BotEvents.parse(upserted(agent(0,false).put("isGroup",true))));
     }
     @Test public void liveRowsCarryWaitingForYouAndUnreadThreads()throws Exception{
@@ -99,6 +101,30 @@ public class BotEventsTest {
         JSONObject ask=new JSONObject().put("id","perm-1").put("kind","send-message").put("message",new JSONObject().put("type","local-tool-permission")
             .put("ask",new JSONObject().put("status","pending").put("action","run-phone-tool")));
         assertTrue("an ask for the phone comes live",BotEvents.parse(updated("bot-1",ask)).value.getBoolean("phoneTool"));
+    }
+    @Test public void aSavedRosterTellsIdleButLeavesTheUnreadBaselineToLiveRows()throws Exception{
+        JSONArray saved=new JSONArray().put(new JSONObject().put("id","bot-1").put("unreadCount",1).put("isRunning",false).put("lastMessagePreview","From before the send")
+            .put("avatarDataUrl","data:image/webp;base64,AAAA")).put(new JSONObject().put("id","bot-2").put("isComposingMessage",true));
+        JSONArray rows=BotEvents.Waits.activityOnly(saved);
+        JSONObject first=rows.getJSONObject(0),second=rows.getJSONObject(1);
+        assertEquals(2,first.length());assertEquals("bot-1",first.getString("id"));assertFalse(first.getBoolean("isRunning"));
+        assertEquals(2,second.length());assertEquals("bot-2",second.getString("id"));assertTrue(second.getBoolean("isComposingMessage"));
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
+        assertNull(waits.bot(rows.getJSONObject(0),1000));
+        // The saved count was 1, but the first live row sets the baseline, so an older unread message doesn't buzz.
+        assertNull(waits.bot(new JSONObject().put("id","bot-1").put("unreadCount",2),2000));assertTrue(waits.waiting("bot-1"));
+        assertEquals("Hi",waits.bot(new JSONObject().put("id","bot-1").put("unreadCount",3).put("lastMessagePreview","Hi"),3000).getString("text"));
+        // Idle from the saved row on: quiet for two minutes, a wait lapses.
+        waits.start("bot-1","Ava","msg-2",0);waits.bot(rows.getJSONObject(0),1000);waits.expire(1000+BotEvents.Waits.QUIET_MS+1);assertFalse(waits.waiting("bot-1"));
+    }
+    @Test public void aSavedRosterNeverMarksABotIdleOnceItsLiveRowSaidOtherwise()throws Exception{
+        JSONObject saved=BotEvents.Waits.activityOnly(new JSONArray().put(new JSONObject().put("id","bot-1").put("isRunning",false))).getJSONObject(0);
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Ava","msg-1",0);
+        // The Bot starts on the message while the chat check is still loading; the roster saved before the send lands after.
+        waits.bot(new JSONObject().put("id","bot-1").put("isRunning",true),1000);waits.saved(saved,2000);
+        waits.expire(2000+BotEvents.Waits.QUIET_MS+1);assertTrue("still working, so still waiting",waits.waiting("bot-1"));
+        // With no live row yet, the saved one still says it's idle.
+        waits.start("bot-1","Ava","msg-2",0);waits.saved(saved,1000);waits.expire(1000+BotEvents.Waits.QUIET_MS+1);assertFalse(waits.waiting("bot-1"));
     }
     @Test public void aQuestionFromTheBotsPhoneCallEndsTheWaitOnceGrokRevealsIt()throws Exception{
         long wall=CallQuestionsTest.REVEAL-1000;JSONObject entry=BotEvents.entry(CallQuestionsTest.entry(CallQuestionsTest.phoneCallQuestion()));
@@ -286,5 +312,90 @@ public class BotEventsTest {
         JSONObject alert=waits.entry("agt_A",BotEvents.entry(ApprovalsTest.entry("pending",ApprovalsTest.phoneCall())));
         assertTrue(alert.getBoolean("approval"));assertEquals("Concierge",alert.getString("name"));assertEquals("Book a table for 2 at 7pm tonight",alert.getString("text"));
         assertTrue(waits.isEmpty());
+    }
+    @Test public void nextExpiryDelayTargetsExactLimitOrIdleDeadline()throws Exception{
+        BotEvents.Waits waits=new BotEvents.Waits();
+        assertEquals(-1,waits.nextExpiryDelayMs(1000));
+        waits.start("bot-1","Alpha","m1",1000);
+        assertEquals(BotEvents.Waits.LIMIT_MS+1,waits.nextExpiryDelayMs(1000));
+        // Marking the Bot idle shortens the next wakeup to QUIET_MS instead of polling every 15 s.
+        assertNull(waits.bot(new JSONObject().put("id","bot-1").put("isRunning",false),5000));
+        long idleDelay=waits.nextExpiryDelayMs(5000);
+        assertEquals(BotEvents.Waits.QUIET_MS+1,idleDelay);
+        waits.expire(5000+idleDelay);
+        assertTrue(waits.isEmpty());
+        assertEquals(-1,waits.nextExpiryDelayMs(5000+idleDelay));
+    }
+    @Test public void mutedBotsNeverAlertIncludingApprovalsQuestionsAndUsageAndMissingFieldsAlert()throws Exception{
+        // Missing or malformed fields default to alert ("all" for own Bot, "only_me" for shared Bot).
+        assertEquals("all",BotEvents.notifyMode(null));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject()));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled","false").put("notifyOnlyMe","true")));
+        assertEquals("mute",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",false)));
+        assertEquals("mute",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",false).put("notifyOnlyMe",true)));
+        assertEquals("only_me",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true)));
+        assertEquals("only_me",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("viewerIsOwner",false)));
+        assertEquals("all",BotEvents.notifyMode(new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",false).put("viewerIsOwner",false)));
+        assertTrue(BotEvents.shouldAlert(new JSONObject(),false));
+        assertTrue(BotEvents.shouldAlert(new JSONObject(),true));
+        assertFalse(BotEvents.shouldAlert(new JSONObject().put("notifyOnUpdatesEnabled",false),false));
+        assertFalse(BotEvents.shouldAlert(new JSONObject().put("notifyOnUpdatesEnabled",false),true));
+        // Official meaning of notifyOnlyMe: own replies/questions/approvals alert; ambiguous unread rise on shared Bot does not.
+        JSONObject ownOnlyMe=new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",true);
+        assertTrue(BotEvents.shouldAlert(ownOnlyMe,false));assertTrue(BotEvents.shouldAlert(ownOnlyMe,true));
+        JSONObject sharedOnlyMe=new JSONObject().put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false);
+        assertTrue("direct reply to own message still alerts",BotEvents.shouldAlert(sharedOnlyMe,false));
+        assertFalse("ambiguous unread rise on shared Bot does not alert",BotEvents.shouldAlert(sharedOnlyMe,true));
+        // Muted Bot suppresses reply, unread rise, approval, call question, widget question, found, and usage.
+        JSONObject muted=GrokCore.rosterRow(agent(1,false).put("notifyOnUpdatesEnabled",false),0);
+        assertFalse(muted.getBoolean("notifyOnUpdatesEnabled"));
+        BotEvents.Waits waits=new BotEvents.Waits();
+        waits.start("bot-1","Muted","m1",0);waits.prefs("bot-1",muted);
+        assertNull(waits.entry("bot-1",BotEvents.entry(reply("Hi"))));assertFalse(waits.waiting("bot-1"));
+        waits.start("bot-1","Muted","m2",0);waits.prefs("bot-1",muted);
+        assertNull("approval suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(ApprovalsTest.entry("pending",ApprovalsTest.phoneCall()))));
+        assertFalse(waits.waiting("bot-1"));
+        waits.start("bot-1","Muted","m3",0);waits.prefs("bot-1",muted);
+        assertNull("widget question suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(WidgetsTest.entry(WidgetsTest.widget())),0));
+        waits.start("bot-1","Muted","m4",0);waits.prefs("bot-1",muted);
+        assertNull("call question suppressed for muted Bot",waits.entry("bot-1",BotEvents.entry(CallQuestionsTest.entry(CallQuestionsTest.phoneCallQuestion())),CallQuestionsTest.REVEAL));
+        waits.start("bot-1","Muted","m5",0);waits.prefs("bot-1",muted);
+        assertNull("catch-up reply suppressed for muted Bot",waits.found("bot-1","m5",BotEvents.entry(reply("Late"))));
+        waits.start("bot-1","Muted","m6",0);waits.prefs("bot-1",muted);
+        assertNull("usage suppressed for muted Bot",waits.usage(BotEvents.parse(pushed(usageTray("t1").put("createdAt",1000))).value.getJSONObject("tray"),1000,1000));
+        // Unread count bump on a muted Bot suppresses and clears the wait.
+        waits.start("bot-1","Muted","m7",0);
+        assertNull(waits.bot(muted,100));
+        assertNull(waits.bot(GrokCore.rosterRow(agent(2,false).put("notifyOnUpdatesEnabled",false),0),200));
+        assertFalse(waits.waiting("bot-1"));
+        // Shared Bot with notifyOnlyMe ignores unread rise (keeps waiting for own reply) and alerts on direct entry.
+        waits.start("bot-1","Team","m8",0);
+        assertNull(waits.bot(GrokCore.rosterRow(agent(1,true).put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false),0),100));
+        assertNull(waits.bot(GrokCore.rosterRow(agent(2,true).put("notifyOnUpdatesEnabled",true).put("notifyOnlyMe",true).put("viewerIsOwner",false),0),200));
+        assertTrue("still waiting for own reply after teammate unread bump",waits.waiting("bot-1"));
+        assertEquals("Answer",waits.entry("bot-1",BotEvents.entry(reply("Answer"))).getString("text"));
+    }
+    @Test public void aFileOnlyBotReplyRaisesAReplyAlertAndIsFoundByChatCheck()throws Exception{
+        JSONObject fileEntry=new JSONObject().put("id","att-1").put("seq",13).put("kind","send-message").put("timestampMs",1100)
+            .put("message",new JSONObject().put("type","attachment").put("url","/workspace/bot/invoice.pdf").put("file_name","invoice.pdf"));
+        BotEvents.Event parsed=BotEvents.parse(appended("bot-1",fileEntry));
+        assertTrue(parsed.value.getBoolean("reply"));assertEquals("File: invoice.pdf",parsed.value.getString("text"));
+        BotEvents.Waits waits=new BotEvents.Waits();waits.start("bot-1","Billing","m1",0);
+        JSONObject alert=waits.entry("bot-1",parsed.value);
+        assertNotNull(alert);assertEquals("File: invoice.pdf",alert.getString("text"));assertTrue(waits.isEmpty());
+        // Photo-only reply also alerts.
+        JSONObject photoEntry=new JSONObject().put("id","att-2").put("seq",14).put("kind","send-message").put("timestampMs",1200)
+            .put("message",new JSONObject().put("type","attachment").put("url","https://cdn.example.invalid/pic.png"));
+        assertEquals("Photo",BotEvents.entry(photoEntry).getString("text"));
+        assertTrue(BotEvents.entry(photoEntry).getBoolean("reply"));
+        // Catch-up replyAfter finds a file-only reply after the user's message.
+        JSONObject job=new JSONObject().put("nonce","nonce").put("text","Send the invoice");
+        JSONObject tail=new JSONObject().put("entries",new JSONArray().put(mine()).put(fileEntry));
+        JSONObject found=GrokCore.replyAfter(tail,job);
+        assertNotNull(found);assertEquals("File: invoice.pdf",found.getString("text"));
+        // A user attachment is user, never a reply; broken/empty attachment is neither.
+        JSONObject userFile=new JSONObject().put("id","ua-1").put("kind","user-attachment").put("file_name","notes.txt");
+        assertTrue(BotEvents.entry(userFile).getBoolean("user"));assertFalse(BotEvents.entry(userFile).getBoolean("reply"));
+        assertFalse(BotEvents.entry(new JSONObject().put("id","bad").put("kind","send-message").put("message",new JSONObject().put("type","attachment"))).getBoolean("reply"));
     }
 }

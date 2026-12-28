@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tag_entry_id" type="id"/>
+    <item name="call_shown" type="id"/>
+    <item name="call_target" type="id"/>
+</resources>

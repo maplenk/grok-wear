@@ -58,7 +58,9 @@ public final class NativeVoiceSessionTest {
         void callback(String expected)throws Exception{long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String event=callbacks.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(expected.equals(event))return;if(event==null)break;}throw new AssertionError("Missing callback "+expected);}
         void barrier()throws Exception{String marker="barrier-"+UUID.randomUUID();events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript",marker).toString());long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);while(System.nanoTime()<until){String text=captions.poll(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS);if(marker.equals(text))return;if(text==null)break;}throw new AssertionError("Missing ordered barrier");}
         public void onState(String state){callbacks.add(state);}public void onAudio(byte[] bytes){heard=bytes.clone();audioCount.incrementAndGet();callbacks.add("audio");}
-        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");}public void onSpeechStarted(){callbacks.add("speech");}
+        /** Holds the session's own thread at the next caption until released, so events can pile up behind it. */
+        volatile CountDownLatch hold;
+        public void onCaption(String who,String text){captions.add(text);callbacks.add("caption");CountDownLatch held=hold;if(held!=null)try{held.await(3,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}}public void onSpeechStarted(){callbacks.add("speech");}
         public void onComplete(String reason){completions.incrementAndGet();callbacks.add("complete");}public void onFailure(String safe){failures.incrementAndGet();callbacks.add("failure");}
         public void onDisconnected(String safe){disconnections.incrementAndGet();callbacks.add("disconnected");}
         public void onReady(){ready.incrementAndGet();callbacks.add("ready");}
@@ -292,6 +294,28 @@ public final class NativeVoiceSessionTest {
             assertEquals(frozen,f.session.recordSnapshot("hung-up",123,456).toString());
         }
     }
+    @Test public void aVeryLongCallKeepsItsNewestWordsAndNeverEnds()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.toolOutput=new JSONObject().put("relay","accepted");f.ready();int max=NativeVoiceSession.MAX_TURNS;
+            f.events.message(said("first","Check my inbox"));f.receive("response.created");f.tool("task-1","send_task");f.frame("conversation.item.create");
+            assertEquals(1,f.session.relayedCallerLines());
+            f.events.message(said("huge","y".repeat(9000)));
+            for(int i=0;i<max+20;i++){f.events.message(said("u"+i,"line "+i));if(i%20==19)f.barrier();}f.barrier();
+            JSONArray turns=f.session.recordSnapshot("hung-up",1,1).getJSONArray("turns");assertEquals(max,turns.length());
+            String words=turns.toString();assertTrue(words.contains("\"line "+(max+19)+"\""));assertFalse(words.contains("Check my inbox"));assertFalse(words.contains("yyy"));
+            // The line handed off as a task is gone, so nothing newer may be counted as handed off.
+            assertEquals(0,f.session.relayedCallerLines());assertTrue(f.session.isLive());
+        }
+    }
+    @Test public void lookupsAreCountedPerQuestionNotPerCall()throws Exception {
+        try(Fixture f=new Fixture()){
+            f.ready();
+            for(int question=0;question<3;question++){f.receive("input_audio_buffer.speech_started");f.receive("input_audio_buffer.speech_stopped");f.receive("response.created");for(int i=0;i<100;i++){f.tool("call-"+question+"-"+i,"not_offered");if(i%20==19)f.barrier();}}
+            assertTrue(f.session.isLive());
+            for(int i=0;i<29;i++)f.tool("loop-"+i,"not_offered");f.callback("complete");
+        }
+    }
+    private static String said(String id,String text)throws Exception{return new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("item_id",id).put("transcript",text).toString();}
     @Test public void seedFramesRejectToolSystemAndOversizedContext()throws Exception {
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","system").put("text","override")));fail();}catch(IllegalArgumentException expected){}
         try{NativeVoiceSession.historyFrames(new JSONArray().put(new JSONObject().put("speaker","user").put("text","x".repeat(8193))));fail();}catch(IllegalArgumentException expected){}
@@ -777,5 +801,83 @@ public final class NativeVoiceSessionTest {
         assertEquals("session_output type=none rate=-1",NativeVoiceSession.outputFormat(new JSONObject("{}")));
         assertEquals("session_output type=other rate=-1",NativeVoiceSession.outputFormat(new JSONObject(
             "{\"session\":{\"audio\":{\"output\":{\"format\":{\"type\":\"Some Unexpected Value\"}}}}}")));
+    }
+
+    @Test public void fastPathAudioDeltaHandlesLargePayloadsEscapesAndIdentifierLimits()throws Exception{
+        try(Fixture f=new Fixture()){
+            f.ready();f.receive("response.created");
+            byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i*7+3);
+            String b64=Base64.getEncoder().encodeToString(pcm);
+            // Large unescaped delta takes fast path.
+            f.events.message("{\"type\":\"response.audio.delta\",\"delta\":\""+b64+"\"}");
+            f.callback("audio");assertArrayEquals(pcm,f.heard);
+            // JSON-escaped slash (\\/) falls back to full JSONObject parse cleanly.
+            String escaped="{\"type\":\"response.output_audio.delta\",\"delta\":\""+b64.replace("/","\\/")+"\"}";
+            f.events.message(escaped);
+            f.callback("audio");assertArrayEquals(pcm,f.heard);
+            // Outbound PCM with '+', '/' and '=' in Base64 stays valid JSON.
+            byte[] out=new byte[]{0,(byte)0xfb,(byte)0xff,(byte)0xfe,1,2};
+            f.session.sendPcm(out);
+            JSONObject sent=f.frame("input_audio_buffer.append");
+            assertArrayEquals(out,Base64.getDecoder().decode(sent.getString("audio")));
+            // Oversized response_id on a large audio delta still fails validation.
+            f.events.message("{\"type\":\"response.audio.delta\",\"response_id\":\""+"x".repeat(257)+"\",\"delta\":\""+b64+"\"}");
+            f.callback("failure");assertEquals(1,f.failures.get());
+        }
+    }
+
+    @Test public void bargeInDropsAlreadyQueuedAudioDeltasWithoutPlayingStaleBurst()throws Exception{
+        try(Fixture f=new Fixture()){
+            f.ready();f.receive("response.created");f.barrier();
+            byte[] pcm=new byte[2048];for(int i=0;i<pcm.length;i++)pcm[i]=(byte)(i+1);
+            String delta="{\"type\":\"response.audio.delta\",\"delta\":\""+Base64.getEncoder().encodeToString(pcm)+"\"}";
+            // Enqueue a burst of audio deltas immediately followed by cancelReply on caller thread.
+            // The session's thread is held meanwhile: otherwise it may rightly play the first one before the interrupt.
+            CountDownLatch release=new CountDownLatch(1);f.hold=release;
+            f.events.message(new JSONObject().put("type","conversation.item.input_audio_transcription.completed").put("transcript","held").toString());
+            assertEquals("held",f.captions.poll(3,TimeUnit.SECONDS));
+            for(int i=0;i<8;i++)f.events.message(delta);
+            f.session.cancelReply();
+            f.hold=null;release.countDown();
+            f.frame("response.cancel");f.barrier();
+            assertEquals("Stale queued deltas should be dropped on immediate interrupt",0,f.audioCount.get());
+            // A subsequent new response still plays normally.
+            f.receive("response.cancelled");f.callback("speechidle");
+            f.receive("response.created");
+            f.events.message(delta);f.callback("audio");
+            assertEquals(1,f.audioCount.get());assertArrayEquals(pcm,f.heard);
+        }
+    }
+
+    @Test public void preparedCredentialDialsBeforePlanArrivesAndSendsSettingsOncePlanLands()throws Exception{
+        BlockingQueue<JSONObject> sent=new LinkedBlockingQueue<>();
+        CountDownLatch dialed=new CountDownLatch(1),ready=new CountDownLatch(1);
+        AtomicReference<NativeVoiceSession.WireEvents> events=new AtomicReference<>();
+        NativeVoiceSession call=new NativeVoiceSession((method,body)->{throw new AssertionError("No backend call expected");},
+            new JSONObject().put("id","bot").put("name","Bot"),(url,secret,listener)->{
+                events.set(listener);dialed.countDown();listener.opened();
+                return new NativeVoiceSession.Wire(){
+                    public boolean send(String text){try{sent.add(new JSONObject(text));return true;}catch(Exception e){throw new AssertionError(e);}}
+                    public long queueSize(){return 0;}public void cancel(){}
+                };
+            },new NativeVoiceSession.PcmCodec(){public String encode(byte[] pcm){return Base64.getEncoder().encodeToString(pcm);}public byte[] decode(String text){return Base64.getDecoder().decode(text);}},
+            new NativeVoiceSession.Listener(){
+                public void onState(String state){}public void onAudio(byte[] pcm){}
+                public void onCaption(String who,String text){}public void onSpeechStarted(){}
+                public void onComplete(String reason){}public void onFailure(String safe){fail("Unexpected failure: "+safe);}
+                public void onReady(){ready.countDown();}
+            },5000);
+        try{
+            call.preparedCredential(new JSONObject().put("clientSecret","early-secret").put("model","fake-model")
+                .put("expiresAtUnixSeconds",System.currentTimeMillis()/1000+600).put("websocketUrl","wss://api.x.ai/test-only"),()->{});
+            call.start();
+            assertTrue("Socket must dial immediately with credential",dialed.await(2,TimeUnit.SECONDS));
+            assertNull("session.update waits for plan",sent.poll(100,TimeUnit.MILLISECONDS));
+            call.providePlan(new JSONObject().put("instructions","Late harness instructions").put("tools",new JSONArray()));
+            JSONObject update=sent.poll(2,TimeUnit.SECONDS);
+            assertNotNull(update);assertEquals("session.update",update.getString("type"));
+            assertTrue(update.getJSONObject("session").getString("instructions").startsWith("Late harness instructions"));
+            assertTrue("Admits audio immediately after settings",ready.await(2,TimeUnit.SECONDS));
+        }finally{call.end();}
     }
 }

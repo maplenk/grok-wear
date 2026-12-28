@@ -1,7 +1,9 @@
 package si.zya.grokwear;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.LinkedHashMap;
+import java.util.regex.Pattern;
 
 /**
  * The gateway's live events, as Grok Bot Android 1.17.0 reads them from {gatewayUrl}/events: a roster row
@@ -17,13 +19,18 @@ final class BotEvents {
 
     /** Server-sent events framing: data lines up to a blank line. Keep-alive comments and other fields are ignored. */
     static final class Frames {
-        private final StringBuilder data=new StringBuilder();private boolean any,oversized;
+        private static final int SHRINK_CAP=16384;
+        private StringBuilder data=new StringBuilder();private boolean any,oversized;
         /** Feeds one line; returns a finished frame's data, or null. */
         String line(String line){
-            if(line.isEmpty()){String out=any&&!oversized?data.toString():null;data.setLength(0);any=false;oversized=false;return out;}
+            if(line.isEmpty()){
+                String out=any&&!oversized?data.toString():null;
+                if(data.capacity()>SHRINK_CAP)data=new StringBuilder();else data.setLength(0);
+                any=false;oversized=false;return out;
+            }
             if(!line.startsWith("data:")||oversized)return null;
             String value=line.substring(5);if(value.startsWith(" "))value=value.substring(1);
-            if(data.length()+value.length()+1>MAX_FRAME){oversized=true;data.setLength(0);return null;}
+            if(data.length()+value.length()+1>MAX_FRAME){oversized=true;if(data.capacity()>SHRINK_CAP)data=new StringBuilder();else data.setLength(0);return null;}
             if(any)data.append('\n');data.append(value);any=true;return null;
         }
     }
@@ -35,7 +42,11 @@ final class BotEvents {
     }
     /** Reads one frame; anything else (other channels, malformed data) is null. */
     static Event parse(String data){
-        try{JSONObject frame=new JSONObject(data),payload=frame.optJSONObject("payload");if(payload==null)return null;
+        try{return parse(new JSONObject(data));}catch(Exception malformed){return null;}
+    }
+    /** Reads an already-parsed frame without serializing and re-parsing it. */
+    static Event parse(JSONObject frame){
+        try{if(frame==null)return null;JSONObject payload=frame.optJSONObject("payload");if(payload==null)return null;
             String channel=GrokCore.text(frame,"channel");
             if(channel.equals("agent-upserted")){
                 // The same reduction as listAgents rows. Live rows come without photos; callers keep the saved one.
@@ -80,10 +91,15 @@ final class BotEvents {
         title=prose(title);detail=prose(detail);if(!title.isEmpty())tray.put("title",title);if(!detail.isEmpty())tray.put("detail",detail);
         return new Event("tray",botId,new JSONObject().put("type","pushed").put("tray",tray));
     }
+    private static final Pattern WHITESPACE_OR_CTRL=Pattern.compile("[\\s\\p{Cc}]+");
     /** An id fit to keep and send back: 1 to 512 characters, no control characters. */
-    static boolean key(String id){return id!=null&&!id.isEmpty()&&id.length()<=512&&!id.matches("(?s).*\\p{Cc}.*");}
+    static boolean key(String id){
+        if(id==null||id.isEmpty()||id.length()>512)return false;
+        for(int i=0;i<id.length();i++)if(Character.isISOControl(id.charAt(i)))return false;
+        return true;
+    }
     /** Server text as one line of at most 300 characters. */
-    static String prose(String text){text=text==null?"":text.replaceAll("[\\s\\p{Cc}]+"," ").trim();return text.length()>300?text.substring(0,300):text;}
+    static String prose(String text){if(text==null||text.isEmpty())return "";text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();return MessageText.cut(text,300);}
     /**
      * A chat entry reduced to who wrote it and, for the Bot's own message, its text. Only what the chat shows
      * counts (the same rules as HistoryCoordinator): never suppressed, Bot-to-Bot, voice-channel or still
@@ -94,14 +110,27 @@ final class BotEvents {
     static JSONObject entry(JSONObject e)throws Exception {
         if(e==null)return null;
         String kind=GrokCore.text(e,"kind"),role=GrokCore.text(e,"role"),text="";
-        boolean hidden=present(e,"suppressed")||present(e,"fromAgent")||present(e,"toAgent")||!GrokCore.text(e,"channel").isEmpty()
+        boolean hidden=present(e,"suppressed")||e.optBoolean("deleted")||e.optBoolean("isDeleted")||present(e,"deletedAt")||present(e,"deletedAtMs")
+            ||present(e,"fromAgent")||present(e,"toAgent")||!GrokCore.text(e,"channel").isEmpty()
             ||e.optBoolean("isStreaming")||e.optBoolean("streaming");
         boolean reply=false,user=false;
-        if(!hidden&&kind.equals("message")){user=role.equals("user");if(role.equals("assistant")){reply=true;text=GrokCore.entryText(e);}}
+        if(!hidden&&kind.equals("message")){
+            user=role.equals("user");
+            if(role.equals("assistant")){
+                text=GrokCore.entryText(e);
+                if(text.isEmpty())text=HistoryCoordinator.attachmentText(e);
+                reply=!text.isEmpty()||!GrokCore.text(e,"content").isEmpty()||e.has("content");
+            }
+        }
+        else if(!hidden&&kind.equals("user-attachment")){user=true;}
         else if(!hidden&&kind.equals("send-message")){JSONObject message=e.optJSONObject("message");
-            if(message!=null&&"text".equals(message.optString("type"))&&message.optString("channel").isEmpty()){reply=true;text=GrokCore.text(message,"content");}}
+            if(message!=null&&message.optString("channel").isEmpty()){
+                String mType=message.optString("type");
+                if("text".equals(mType)){reply=true;text=GrokCore.text(message,"content");if(text.isEmpty())text=HistoryCoordinator.attachmentText(e);}
+                else if("attachment".equals(mType)){String att=HistoryCoordinator.attachmentText(e);if(!att.isEmpty()){reply=true;text=att;}}
+            }}
         // Shown as the chat shows it: **bold** and other markdown marks never reach a notification.
-        text=MessageText.plain(text).replaceAll("[\\s\\p{Cc}]+"," ").trim();if(text.length()>4096)text=text.substring(0,4096);
+        if(!text.isEmpty()){text=WHITESPACE_OR_CTRL.matcher(MessageText.plain(text)).replaceAll(" ").trim();text=MessageText.cut(text,4096);}
         JSONObject out=new JSONObject().put("reply",reply).put("user",user).put("text",reply?text:"");
         JSONObject approval=hidden||!kind.equals("send-message")?null:Approvals.of(e,"");
         if(approval!=null)out.put("approval",new JSONObject().put("status",approval.getString("status")).put("kind",approval.getString("kind")).put("line",approval.getString("line")));
@@ -129,6 +158,30 @@ final class BotEvents {
     }
     /** A notice posted at postedAt is read, by this row's view: posted no later than the chat was read. */
     static boolean readAfter(JSONObject row,long postedAt){long viewed=viewedAt(row);return viewed>0&&postedAt>0&&postedAt<=viewed;}
+    /**
+     * Official notification mode for a Bot row (Grok Bot desktop/Android): "mute" when notifyOnUpdatesEnabled is
+     * explicitly false; else "only_me" when notifyOnlyMe is true (or absent on a shared Bot, viewerIsOwner == false);
+     * else "all". Missing or malformed notifyOnUpdatesEnabled defaults to alert ("all" for own Bots, "only_me" for shared).
+     */
+    static String notifyMode(JSONObject row){
+        if(row==null)return "all";
+        if(Boolean.FALSE.equals(row.opt("notifyOnUpdatesEnabled")))return "mute";
+        Object onlyMe=row.opt("notifyOnlyMe");
+        if(onlyMe instanceof Boolean)return (Boolean)onlyMe?"only_me":"all";
+        return Boolean.FALSE.equals(row.opt("viewerIsOwner"))?"only_me":"all";
+    }
+    /**
+     * Whether a watch alert should fire for this Bot. Muted Bots never alert, including for explicit questions or
+     * approvals (matching official _uo suppression). With notifyOnlyMe ("@mentions and threads you're in"), direct
+     * replies/questions/approvals in the conversation you just messaged still alert, while an ambiguous roster
+     * unread-count rise on a shared Bot (viewerIsOwner == false) does not. Missing fields mean "alert".
+     */
+    static boolean shouldAlert(JSONObject row,boolean fromUnreadCount){
+        String mode=notifyMode(row);
+        if("mute".equals(mode))return false;
+        if("only_me".equals(mode)&&fromUnreadCount&&row!=null&&Boolean.FALSE.equals(row.opt("viewerIsOwner")))return false;
+        return true;
+    }
 
     /**
      * The Bots a reply alert is waiting on after you sent them a message. A wait ends at the Bot's next
@@ -140,19 +193,31 @@ final class BotEvents {
         static final long LIMIT_MS=10*60_000L,QUIET_MS=2*60_000L;
         private static final class Wait {
             final String name,message;final long since;long unread=-1,idleSince;
+            /** Grok has given this Bot's state since the send, so a roster saved before it has nothing to add. */
+            boolean live;
+            /** Notification preference fields from the saved or latest live row (notifyOnUpdatesEnabled, notifyOnlyMe, viewerIsOwner). */
+            final JSONObject prefs=new JSONObject();
             /** A question from the Bot's phone call that Grok hasn't revealed yet. */
             JSONObject question;
             Wait(String name,String message,long since){this.name=name;this.message=message;this.since=since;}
         }
         private final LinkedHashMap<String,Wait> waits=new LinkedHashMap<>();
         /** message is the watch message's id, for the chat check after a gap. */
-        void start(String botId,String name,String message,long now){Wait previous=waits.get(botId),next=new Wait(name,message,now);if(previous!=null)next.unread=previous.unread;waits.put(botId,next);}
+        void start(String botId,String name,String message,long now){Wait previous=waits.get(botId),next=new Wait(name,message,now);if(previous!=null){next.unread=previous.unread;copyPrefs(previous.prefs,next.prefs);}waits.put(botId,next);}
+        /** Records notification preferences (notifyOnUpdatesEnabled, notifyOnlyMe, viewerIsOwner) from a Bot row. */
+        void prefs(String botId,JSONObject row){Wait wait=waits.get(botId);if(wait!=null&&row!=null)copyPrefs(row,wait.prefs);}
+        private static void copyPrefs(JSONObject from,JSONObject to){
+            for(String key:new String[]{"notifyOnUpdatesEnabled","notifyOnlyMe","viewerIsOwner"}){
+                Object v=from.opt(key);
+                if(v instanceof Boolean)try{to.put(key,v);}catch(Exception ignored){}
+            }
+        }
         /** Bot id to watch message id, for the chat check. */
         java.util.Map<String,String> messages(){java.util.Map<String,String> out=new LinkedHashMap<>();for(java.util.Map.Entry<String,Wait> w:waits.entrySet())out.put(w.getKey(),w.getValue().message);return out;}
         /** The chat shows a reply after this watch message: ends that wait if it's still the latest one. */
         JSONObject found(String botId,String message,JSONObject entry)throws Exception {
             Wait wait=waits.get(botId);if(wait==null||!wait.message.equals(message)||!entry.optBoolean("reply"))return null;
-            waits.remove(botId);return alert(botId,wait,entry.optString("text"));
+            waits.remove(botId);return shouldAlert(wait.prefs,false)?alert(botId,wait,entry.optString("text")):null;
         }
         boolean isEmpty(){return waits.isEmpty();}
         boolean waiting(String botId){return waits.containsKey(botId);}
@@ -165,19 +230,20 @@ final class BotEvents {
          * So does a question from the Bot's phone call, which has a deadline ({…, question:true, title: who asks, its
          * prompt as text}); one Grok hasn't revealed yet at wall (the clock its times use) waits for reveal(). And so
          * does the Bot's own question with option buttons, still open (title "{Bot} is asking").
+         * Muted Bots suppress all of these (matching official app behaviour) and end the wait silently.
          */
         JSONObject entry(String botId,JSONObject entry,long wall)throws Exception {
             Wait wait=waits.get(botId);if(wait==null)return null;
             JSONObject approval=entry.optJSONObject("approval");
-            if(approval!=null&&"pending".equals(approval.optString("status"))){waits.remove(botId);return alert(botId,wait,approval.optString("line")).put("approval",true);}
+            if(approval!=null&&"pending".equals(approval.optString("status"))){waits.remove(botId);return shouldAlert(wait.prefs,false)?alert(botId,wait,approval.optString("line")).put("approval",true):null;}
             JSONObject question=entry.optJSONObject("question");
             if(question!=null&&"open".equals(CallQuestions.state(question,wall))){
                 if(CallQuestions.heldBack(question,wall)){wait.question=question;return null;}
-                waits.remove(botId);return asked(botId,wait,question);}
+                waits.remove(botId);return shouldAlert(wait.prefs,false)?asked(botId,wait,question):null;}
             JSONObject widget=entry.optJSONObject("widget");
-            if(widget!=null&&widget.optBoolean("open")){waits.remove(botId);return options(botId,wait,widget);}
+            if(widget!=null&&widget.optBoolean("open")){waits.remove(botId);return shouldAlert(wait.prefs,false)?options(botId,wait,widget):null;}
             if(!entry.optBoolean("reply"))return null;
-            waits.remove(botId);return alert(botId,wait,entry.optString("text"));
+            waits.remove(botId);return shouldAlert(wait.prefs,false)?alert(botId,wait,entry.optString("text")):null;
         }
         /** A Bot's own question with option buttons, still open: who asks ("{Bot} is asking") and the question, as a question alert. */
         private static JSONObject options(String botId,Wait wait,JSONObject widget)throws Exception {
@@ -186,7 +252,7 @@ final class BotEvents {
         /** A held-back question Grok has revealed by wall, still open, for a Bot still waited on: its alert, else null. */
         JSONObject reveal(long wall)throws Exception {
             for(java.util.Map.Entry<String,Wait> w:waits.entrySet()){JSONObject question=w.getValue().question;
-                if(question!=null&&!CallQuestions.heldBack(question,wall)&&"open".equals(CallQuestions.state(question,wall))){waits.remove(w.getKey());return asked(w.getKey(),w.getValue(),question);}}
+                if(question!=null&&!CallQuestions.heldBack(question,wall)&&"open".equals(CallQuestions.state(question,wall))){waits.remove(w.getKey());return shouldAlert(w.getValue().prefs,false)?asked(w.getKey(),w.getValue(),question):null;}}
             return null;
         }
         private static JSONObject asked(String botId,Wait wait,JSONObject question)throws Exception {
@@ -194,11 +260,17 @@ final class BotEvents {
         }
         /** Tracks the Bot's working state and unread count; returns the alert when the count went up. */
         JSONObject bot(JSONObject row,long now)throws Exception {
-            String id=row.optString("id");Wait wait=waits.get(id);if(wait==null)return null;
+            String id=row.optString("id");Wait wait=waits.get(id);if(wait==null)return null;wait.live=true;
+            copyPrefs(row,wait.prefs);
             if(row.optBoolean("isRunning")||row.optBoolean("isRunningTurn")||row.optBoolean("isComposingMessage"))wait.idleSince=0;
             else if(wait.idleSince==0)wait.idleSince=now;
             if(!row.has("unreadCount"))return null;long unread=row.optLong("unreadCount");
-            if(wait.unread>=0&&unread>wait.unread){waits.remove(id);return alert(id,wait,row.optString("lastMessagePreview"));}
+            if(wait.unread>=0&&unread>wait.unread){
+                wait.unread=unread;
+                if("mute".equals(notifyMode(wait.prefs))){waits.remove(id);return null;}
+                if(!shouldAlert(wait.prefs,true))return null;
+                waits.remove(id);return alert(id,wait,row.optString("lastMessagePreview"));
+            }
             wait.unread=unread;return null; // The first count seen is the baseline; reading elsewhere lowers it.
         }
         /** The words a usage-limit alert shows, as the official app words its notice. */
@@ -214,10 +286,41 @@ final class BotEvents {
             String id=tray==null?"":tray.optString("agentId");Wait wait=waits.get(id);if(wait==null)return null;
             long created=tray.optLong("createdAt"),sent=wall-(now-wait.since);
             if(created>0&&created<sent-CLOCK_GRACE_MS)return null;
-            waits.remove(id);return alert(id,wait,USAGE_TEXT).put("usage",true);
+            waits.remove(id);return shouldAlert(wait.prefs,false)?alert(id,wait,USAGE_TEXT).put("usage",true):null;
+        }
+        /**
+         * A row from a saved roster (activityOnly), which may predate the send. It counts only until a live row comes:
+         * a Bot that has started on the message since must not look idle, or its wait would lapse while it works.
+         */
+        JSONObject saved(JSONObject row,long now)throws Exception {
+            Wait wait=waits.get(row.optString("id"));if(wait==null||wait.live)return null;
+            JSONObject alert=bot(row,now);wait.live=false;return alert;
+        }
+        /**
+         * A saved roster's rows cut to their id, working state and notification preferences, for saved(): it can tell
+         * whether a Bot is idle or muted, while leaving the unread baseline to live rows.
+         */
+        static JSONArray activityOnly(JSONArray rows)throws Exception {
+            JSONArray activity=new JSONArray();
+            for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null)continue;
+                JSONObject kept=new JSONObject().put("id",row.optString("id"));
+                for(String key:new String[]{"isRunning","isRunningTurn","isComposingMessage","notifyOnUpdatesEnabled","notifyOnlyMe","viewerIsOwner"})if(row.has(key))kept.put(key,row.opt(key));
+                activity.put(kept);}
+            return activity;
         }
         void expire(long now){waits.values().removeIf(w->now-w.since>LIMIT_MS||(w.idleSince>0&&now-w.idleSince>QUIET_MS));}
+        /** Milliseconds until the earliest active wait expires (at least 1 when overdue), or -1 when none remain. */
+        long nextExpiryDelayMs(long now){
+            long soonest=Long.MAX_VALUE;
+            for(Wait w:waits.values()){
+                long deadline=w.since+LIMIT_MS;
+                if(w.idleSince>0)deadline=Math.min(deadline,w.idleSince+QUIET_MS);
+                if(deadline<soonest)soonest=deadline;
+            }
+            return soonest==Long.MAX_VALUE?-1:Math.max(1,soonest-now+1);
+        }
         void clear(){waits.clear();}
+        void forget(String botId){waits.remove(botId);}
         private static JSONObject alert(String botId,Wait wait,String text)throws Exception{return new JSONObject().put("bot",botId).put("name",wait.name).put("text",text);}
     }
 }
