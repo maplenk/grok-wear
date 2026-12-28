@@ -13,6 +13,7 @@
     <string name="core_allow_to_run_a_command_on">Allow %1$s to run a command on your computer?</string>
     <string name="core_allow_to_run_a_command">Allow %1$s to run a command?</string>
     <string name="core_allow_to_use_a_connected_app">Allow %1$s to use a connected app?</string>
+    <string name="core_allow_once">Allow once</string>
     <string name="core_allow">Allow</string>
     <string name="core_answer_on_your_computer">Answer on your computer</string>
     <string name="core_approved_to_send">Approved to send</string>
@@ -184,7 +185,6 @@
     <string name="core_tap_voice_chat_again_while_the">Tap Voice chat again while the watch is unlocked.</string>
     <string name="core_watch_could_not_start_a_foreground">Watch could not start a foreground voice call.</string>
     <string name="core_watch_could_not_keep_this_voice">Watch could not keep this voice call in the foreground.</string>
-    <string name="core_voice_call_reached_its_five_minute">Voice call reached its five-minute limit.</string>
     <string name="core_voice_audio_arrived_before_watch_playback">Voice audio arrived before watch playback was ready.</string>
     <string name="core_choose_a_grok_bot_before_starting">Choose a Grok Bot before starting voice.</string>
     <string name="core_grok_bot_changed_start_the_call">Grok Bot changed. Start the call again.</string>
@@ -249,6 +249,7 @@
         <item>@string/action_call</item>
         <item>@string/action_send</item>
         <item>@string/action_cancel</item>
+        <item>@string/core_allow_once</item>
         <item>@string/core_allow</item>
         <item>@string/approval_deny</item>
         <item>@string/core_answer_on_your_computer</item>
@@ -396,7 +397,6 @@
         <item>@string/core_tap_voice_chat_again_while_the</item>
         <item>@string/core_watch_could_not_start_a_foreground</item>
         <item>@string/core_watch_could_not_keep_this_voice</item>
-        <item>@string/core_voice_call_reached_its_five_minute</item>
         <item>@string/core_voice_audio_arrived_before_watch_playback</item>
         <item>@string/core_choose_a_grok_bot_before_starting</item>
         <item>@string/core_grok_bot_changed_start_the_call</item>

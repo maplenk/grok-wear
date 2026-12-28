@@ -13,7 +13,7 @@ public class AvatarDesignTest {
     @Test public void curatedSourceContainsActualPaletteAndEveryBaseOutline()throws Exception {
         JSONObject data=designs();assertEquals("0.72.0",data.getString("version"));
         assertEquals("b9ebccdfb06c077fd51a9b10f336c8c3a732531958e9f8f9f233bcbee2991bf3",data.getString("sourceSha256"));
-        assertEquals(11,data.getJSONArray("palette").length());assertEquals(26,data.getJSONObject("shapes").length());
+        assertEquals(11,data.getJSONArray("palette").length());assertEquals(28,data.getJSONObject("shapes").length());
         JSONArray colors=data.getJSONArray("palette");for(int i=0;i<colors.length();i++){JSONObject c=colors.getJSONObject(i);assertTrue(AvatarPolicy.validColor(c.getString("id")));if(c.getString("id").equals("blue"))assertEquals("#1084FE",c.getString("value"));if(c.getString("id").equals("orange"))assertEquals("#FF6700",c.getString("value"));}
         JSONObject shapes=data.getJSONObject("shapes");java.util.Iterator<String> shapeNames=shapes.keys();while(shapeNames.hasNext()){String shape=shapeNames.next();
             assertTrue(AvatarPolicy.validShape(shape));JSONObject vector=shapes.getJSONObject(shape);assertTrue(vector.getString("body").startsWith("M"));assertTrue(vector.getString("body").endsWith("Z"));
@@ -27,6 +27,11 @@ public class AvatarDesignTest {
         for(String path:new String[]{pumpkin.getString("body"),painted.getJSONObject(0).getString("d"),painted.getJSONObject(1).getString("d")}){
             java.util.regex.Matcher n=java.util.regex.Pattern.compile("-?\\d+(\\.\\d+)?").matcher(path);while(n.find()){double v=Double.parseDouble(n.group());assertTrue(path,v>=0&&v<=100);}
         }
+    }
+    @Test public void turkeyAndSnowflakeMatchAndroid1330()throws Exception {
+        JSONObject shapes=designs().getJSONObject("shapes"),turkey=shapes.getJSONObject("turkey"),snowflake=shapes.getJSONObject("snowflake");
+        assertEquals(5,turkey.getJSONArray("painted").length());assertFalse(turkey.has("fill"));
+        assertEquals("#8FA8C8",snowflake.getString("fill"));assertFalse(snowflake.has("painted"));
     }
     @Test public void sourceShortHexNormalizesForAndroidColorParser(){
         assertEquals("#000000",AvatarPolicy.colorHex("#000"));assertEquals("#aabbcc",AvatarPolicy.colorHex("#abc"));assertEquals("#1084FE",AvatarPolicy.colorHex("#1084FE"));

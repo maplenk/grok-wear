@@ -26,9 +26,10 @@ public class CallTranscriptTest {
         assertFalse(CallTranscript.hasWords(CallTranscript.from(BOT,new JSONObject())));
         assertFalse(CallTranscript.hasWords(null));
     }
-    @Test public void itStaysWithinTheRecordsLimit()throws Exception{
+    @Test public void aLongCallShowsItsEnd()throws Exception{
         JSONArray many=new JSONArray();for(int i=0;i<300;i++)many.put(turn(i%2==0?"user":"assistant","line "+i,i));
-        assertEquals(CallTranscript.MAX_TURNS,CallTranscript.from(BOT,record(many)).getJSONArray("turns").length());
+        JSONArray shown=CallTranscript.from(BOT,record(many)).getJSONArray("turns");
+        assertEquals(CallTranscript.MAX_TURNS,shown.length());assertEquals("line 299",shown.getJSONObject(shown.length()-1).getString("text"));
     }
     @Test public void onlyTheBotThatWasCalledShowsIt()throws Exception{
         JSONObject last=CallTranscript.from(BOT,record(new JSONArray().put(turn("user","Hi",1))));

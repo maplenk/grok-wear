@@ -6,7 +6,9 @@
 
 - **Sign in on your phone.** The watch shows a QR code; you approve the sign-in in your phone's browser. Nothing is typed on the watch. If Grok refuses the sign-in (the account, or your organisation's sign-in policy), the watch says so, with Sign in again and Try again.
 
-- **Pick any Bot.** Your Primary Bot sits at the top of Home, then your pinned Bots as big tiles, then the rest of your roster. If you've grouped your Bots into sections in the desktop app's sidebar, the rest follow those sections, in the same order. Tap a heading to fold its Bots away. Hold a Bot and choose Hide from list to move it into a folded Hidden group at the end. Folds and hidden Bots stay on the watch; the desktop sidebar doesn't change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
+- **Home.** Home shows one Bot at a time. Turn the crown or swipe up and down to browse: your Primary Bot first, then your pinned Bots, then the rest by latest activity. The buttons open the chat, the Bot list, a call and Settings; tapping the Bot's face opens the chat too. Browsing never starts a call, only a tap on the phone button does. An amber dot on the Bot list button means another Bot needs you. Prefer a list? Turn on **Settings → Home shows → Bot list**.
+
+- **Bot list.** Your Primary Bot is at the top, then your pinned Bots as big tiles, then the rest of your roster. If you've grouped your Bots into sections in the desktop app's sidebar, the rest follow those sections, in the same order. Tap a heading to fold its Bots away. Hold a Bot and choose Hide from list to move it into a folded Hidden group at the end. Folds and hidden Bots stay on the watch; the desktop sidebar doesn't change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
 
 - **Pinned Bots.** Hold a Bot to pin or unpin it, or use Pin on its page. Pins are your account's own list, shared with the official apps on your phone and desktop.
 
@@ -14,13 +16,17 @@
 
 ## Start a call
 
-- **Talk.** One tap starts a hands-free voice conversation. The Bot hears you through the watch microphone and answers through the watch speaker, with captions that follow along. Speak over it to interrupt. On a round watch the Bot's face fills the screen and plays its own animations for listening, thinking and talking, with mute and hang up on the lower curve. Calls with Silent replies keep the smaller face and live captions, and Big face in calls in Settings turns it off. The Bot's voice follows the watch's media volume (call volume with a headset). Turn on Silent replies in Settings for captions only, each sentence up long enough to read: the voice still plays, at zero volume, from the next call. Or turn on Match watch sound for captions only while the watch is on vibrate or mute; flipping the watch's sound during a call takes effect at once, and the call screen switches between the big face and captions to match. When a call ends, a summary shows how long it ran and whether its transcript reached the Bot's chat, with Call again and the call's transcript to read right away. The Bot's page keeps it, under Last call, until your next call.
+- **Talk.** One tap starts a hands-free voice conversation. The Bot hears you through the watch microphone and answers through the watch speaker, with captions that follow along. Speak over it to interrupt. The Bot's face shows it listening, thinking and talking. When it speaks, its words appear as captions and stay; scroll back to read the whole call. Turn captions off in Settings to keep the big face. Mute, hang up and the audio output (watch, headset) are at the bottom. The Bot's voice follows the watch's media volume (call volume with a headset). Turn on Silent replies in Settings for captions only, each sentence up long enough to read: the voice still plays, at zero volume, from the next call. Or turn on Match watch sound for captions only while the watch is on vibrate or mute; flipping the watch's sound during a call takes effect at once, and the call screen switches between the big face and captions to match. When a call ends, a summary shows how long it ran and whether its transcript reached the Bot's chat, with Call again and the call's transcript to read right away. The Bot's page keeps it, under Last call, until your next call.
 
 - **Crown volume.** During a call, turning the crown (or pressing the side keys) changes the Bot's voice volume (media volume on the watch speaker, call volume with a headset), with an arc on the edge of the screen. Outside a call it scrolls as before. Muting a call keeps its timer running and the Bot's face moving. *(Thanks, [@luinbytes](https://github.com/luinbytes).)*
 
 - **Microphone.** If the Bot doesn't hear you through the watch (some OnePlus and OPPO watches record calls very quietly), pick Voice recognition or Plain mic in Settings → Microphone. Grok Wear boosts them when you speak quietly. They can't cancel echo, so the microphone is off while the Bot speaks on the watch speaker: tap the Bot's face to interrupt. With a headset you can still speak over it. If the microphone you picked hears nothing at all, the call switches back to Call audio by itself. *(Thanks, [@PWBotes](https://github.com/PWBotes).)*
 
-- **The Bot's own voice.** Calls use the voice, speed and language you chose for each Bot in the official apps.
+- **Wrist down.** On watches that keep the screen on, a call stays visible, dimmed: the Bot's outline, its name and "In call" or "Muted". The tap that wakes the watch never hangs up.
+
+- **No time limit.** A call lasts as long as you like. One where nobody has spoken for ten minutes ends by itself, to spare the battery.
+
+- **The Bot's own voice.** Calls use the voice, speed and language chosen for each Bot. Change them in Settings on the watch or in the official apps; the choice is saved to your account, so it's the same everywhere.
 
 - **Shared conversation.** Each Bot's page shows its recent chat. During a call the Bot can look up your chats, as in the official apps, and the call's transcript is saved back to the Bot's history.
 
@@ -34,13 +40,13 @@
 
 - **Live updates.** While the app is open, new messages, unread counts and "Working…" appear as they happen, from the same live feed the official apps use. As in the official apps, a Bot with unread follow-up threads counts as unread.
 
-- **Reply alerts.** After sending a message you can leave the app: the watch buzzes when the Bot replies, and tapping the alert opens that chat. Reply on the alert opens the watch's keyboard and quick replies, then the review screen, so nothing is sent until you confirm; Talk calls that Bot once the watch is unlocked. If you read that chat on your phone first, the alert goes away on its own, as the phone's notifications do, whenever the watch is listening for updates (app open, or waiting for another reply). You choose whether to turn them on right after signing in, and can switch them on or off any time in Settings.
+- **Reply alerts.** After sending a message you can leave the app: the watch buzzes when the Bot replies, and tapping the alert opens that chat. Reply on the alert opens the watch's keyboard and quick replies, then the review screen, so nothing is sent until you confirm; Mark as read clears it on your other devices too; Call calls that Bot once the watch is unlocked. Bots you muted in Grok Bot don't alert the watch either. If you read that chat on your phone first, the alert goes away on its own, as the phone's notifications do, whenever the watch is listening for updates (app open, or waiting for another reply). You choose whether to turn them on right after signing in, and can switch them on or off any time in Settings.
 
 - **Bots that run on Grok's servers.** Since Grok Bot 1.25 some Bots run on Grok's own servers rather than a sandbox. The watch reads, messages and calls them the way the phone app does: messages go straight to Grok, their unread counts, previews and "Working…" come from Grok's own live feed, and calls are saved to their history. If your Grok Bot gateway can't be reached, those Bots still load from Grok's servers, as in the phone app.
 
 ## Questions and approvals
 
-- **Needs you.** When a Bot is waiting for your answer, such as a question or a request for your OK, Home shows an orange "Needs you" under its name, or an orange dot on its pinned tile.
+- **Needs you.** When a Bot is waiting for your answer, such as a question or a request for your OK, Home shows an amber dot beside its name, and an amber dot on the Bot list button when it's another Bot. The Bot list says "Needs you" under its name, or shows the dot on its pinned tile.
 
 - **Quick questions.** When a Bot asks you something with ready answers ("Allow" or "Don't allow"), its chat shows them as buttons: one tap answers, or pick several and tap Done when more than one applies, and ✕ dismisses the question. Your answer shows at once and, if Grok turns it down, the buttons come back. A waiting reply alert buzzes with the question. When the Bot then needs your phone itself (to read your phone's calendar, say), the chat says to answer on your phone.
 
@@ -51,12 +57,13 @@
 ## Watch shortcuts
 
 - **Tile and complication.** The Grok Wear complication on your watch face calls a Bot in one tap: your Primary Bot, the Bot you called last, or any Bot you choose when you add it. Add the Grok Wear Tile beside your watch face: Talk calls your Primary Bot (once the watch is unlocked, like the assistant button), up to two pinned Bots open with a tap, and All Bots opens the list. It shows what the app last loaded and redraws when your Bots or pins change. *(Thanks, [@hypernova256](https://github.com/hypernova256).)*
+- **Needs you on the watch face.** A second complication, Needs you, shows the face of a Bot waiting for your answer with an amber dot, or how many are waiting; a tap opens that chat and never starts a call. It knows what Grok Wear last saw: it updates while the app is open or waiting for a reply, not when the app is closed.
 
 - **Assistant button.** Hold the watch's assistant button (on a Galaxy Watch, the Home key; on a Pixel Watch, the crown) to call your main Bot, as the official app's assistant does on phones. It costs no battery and keeps no microphone open. You're offered it right after signing in, and it's in Settings; turning it on makes Grok Wear the watch's digital assistant in place of the current one.
 
 ## Updates and troubleshooting
 
-- **New versions.** Once a day, the watch checks GitHub for a newer Grok Wear. When one is out, the Bot list and Settings say so, with a QR code to its download page. You can turn this off in Settings.
+- **New versions.** Once a day, the watch checks GitHub for a newer Grok Wear. When one is out, Settings on Home gets a blue dot, and the Bot list and Settings say so, with a QR code to its download page. You can turn this off in Settings.
 
 - **Out of usage.** When Grok says you've run out of usage, the chat and reply alerts say so, with when it resets, instead of waiting for a reply that won't come. A notice Grok gave while the watch was offline shows up once it reconnects.
 

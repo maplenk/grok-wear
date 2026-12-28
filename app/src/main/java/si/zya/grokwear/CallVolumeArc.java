@@ -40,12 +40,13 @@ public final class CallVolumeArc extends View {
         animate().cancel();removeCallbacks(startFade);removeCallbacks(finishFade);
         super.onDetachedFromWindow();
     }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);place();}
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
-        super.onInitializeAccessibilityNodeInfo(info);place();getLocationOnScreen(window);
+        super.onInitializeAccessibilityNodeInfo(info);if(arcBounds.isEmpty())place();getLocationOnScreen(window);
         screenBounds.set(arcBounds.left+window[0],arcBounds.top+window[1],arcBounds.right+window[0],arcBounds.bottom+window[1]);
         info.setBoundsInScreen(screenBounds);
     }
-    @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);place();if(arcBounds.isEmpty())return;
+    @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);if(arcBounds.isEmpty())place();if(arcBounds.isEmpty())return;
         if(getResources().getConfiguration().isScreenRound()){
             canvas.drawArc(oval,CallVolume.trackStart(CallVolume.SWEEP),CallVolume.SWEEP,false,track);
             float drawn=CallVolume.fillSweep(CallVolume.SWEEP,fraction);

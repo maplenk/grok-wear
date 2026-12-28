@@ -55,7 +55,7 @@ final class UpdateCheck {
     static boolean enabled(Context context){try{return prefs(context).getBoolean("enabled",true);}catch(RuntimeException unavailable){return false;}}
     /** Turning it off also forgets any newer version it had found. */
     static void setEnabled(Context context,boolean on){
-        try{SharedPreferences.Editor edit=prefs(context).edit().putBoolean("enabled",on);if(!on)edit.remove("latest").remove("last_ms").remove("failed_ms");edit.apply();}
+        try{SharedPreferences.Editor edit=prefs(context).edit().putBoolean("enabled",on);if(!on)edit.remove("latest").remove("last_ms").remove("failed_ms").remove("etag");edit.apply();}
         catch(RuntimeException unavailable){}
     }
     /** The newer version found, still newer than this app, or "". */
@@ -75,10 +75,16 @@ final class UpdateCheck {
         if(!due(last,failed,System.currentTimeMillis())||!RUNNING.compareAndSet(false,true))return;
         Thread thread=new Thread(()->{
             try{
-                String before=available(app),latest=fetch();
-                if(latest==null){failed(app);return;}
-                prefs(app).edit().putString("latest",latest).putLong("last_ms",System.currentTimeMillis()).remove("failed_ms").apply();
-                if(BuildConfig.DEBUG)android.util.Log.i("GrokWearUpdate","latest="+latest+" newer="+(available(app).isEmpty()?"none":available(app)));
+                String before=available(app),savedEtag=prefs(app).getString("etag","");
+                FetchResult result=fetch(savedEtag);
+                if(result==null){failed(app);return;}
+                SharedPreferences.Editor edit=prefs(app).edit().putLong("last_ms",System.currentTimeMillis()).remove("failed_ms");
+                if(!result.notModified){
+                    edit.putString("latest",result.latest);
+                    if(result.etag!=null&&!result.etag.isEmpty())edit.putString("etag",result.etag);
+                }
+                edit.apply();
+                if(BuildConfig.DEBUG)android.util.Log.i("GrokWearUpdate","latest="+(result.notModified?"(304)":result.latest)+" newer="+(available(app).isEmpty()?"none":available(app)));
                 if(!available(app).equals(before)&&changed!=null)new android.os.Handler(android.os.Looper.getMainLooper()).post(changed);
             }catch(Exception unavailable){
                 failed(app);
@@ -88,19 +94,25 @@ final class UpdateCheck {
         thread.setDaemon(true);thread.start();
     }
     private static void failed(Context app){try{prefs(app).edit().putLong("failed_ms",System.currentTimeMillis()).apply();}catch(RuntimeException unavailable){}}
-    /** The latest release's version, "" when GitHub has none, or null when it couldn't be read. */
-    private static String fetch()throws Exception {
+    static final class FetchResult {
+        final String latest,etag;final boolean notModified;
+        FetchResult(String latest,String etag,boolean notModified){this.latest=latest;this.etag=etag;this.notModified=notModified;}
+    }
+    /** The latest release's version (or 304 Not Modified via If-None-Match), "" when GitHub has none, or null on error. */
+    private static FetchResult fetch(String etag)throws Exception {
         synchronized(UpdateCheck.class){
             if(client==null)client=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS)
                 .callTimeout(20,TimeUnit.SECONDS).build();
         }
-        Request request=new Request.Builder().url(API).get().header("Accept","application/vnd.github+json")
-            .header("X-GitHub-Api-Version","2022-11-28").header("User-Agent","GrokWear").build();
-        try(Response response=client.newCall(request).execute()){
-            if(response.code()==404)return "";
+        Request.Builder rb=new Request.Builder().url(API).get().header("Accept","application/vnd.github+json")
+            .header("X-GitHub-Api-Version","2022-11-28").header("User-Agent","GrokWear");
+        if(etag!=null&&!etag.isEmpty()&&etag.length()<=256&&!etag.contains("\n")&&!etag.contains("\r"))rb.header("If-None-Match",etag);
+        try(Response response=client.newCall(rb.build()).execute()){
+            if(response.code()==304)return new FetchResult("",etag,true);
+            if(response.code()==404)return new FetchResult("",null,false);
             if(response.code()!=200||response.body()==null)return null;
             byte[] body=GrokVault.readBounded(response.body().byteStream(),512*1024);
-            return versionOf(new JSONObject(new String(body,java.nio.charset.StandardCharsets.UTF_8)).optString("tag_name"));
+            return new FetchResult(versionOf(new JSONObject(new String(body,java.nio.charset.StandardCharsets.UTF_8)).optString("tag_name")),response.header("ETag"),false);
         }
     }
 
@@ -110,5 +122,5 @@ final class UpdateCheck {
         prefs(context).edit().putString("latest",version==null?"":version).putLong("last_ms",System.currentTimeMillis()).apply();
     }
     /** Debug builds: forget the last answer, so the app asks GitHub when it next opens. */
-    static void debugForget(Context context){if(BuildConfig.DEBUG)prefs(context).edit().remove("last_ms").remove("latest").apply();}
+    static void debugForget(Context context){if(BuildConfig.DEBUG)prefs(context).edit().remove("last_ms").remove("latest").remove("etag").apply();}
 }

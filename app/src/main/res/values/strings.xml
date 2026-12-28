@@ -4,7 +4,6 @@
     <!-- The main call button, beside the voice glyph -->
     <string name="action_talk">Talk</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_close">Close</string>
     <string name="action_try_again">Try again</string>
     <string name="action_report_problem">Report a problem</string>
     <!-- Read by TalkBack for a switch row -->
@@ -33,6 +32,15 @@
     <string name="settings_microphone">Microphone</string>
 
     <!-- Microphone: which microphone calls use -->
+    <string name="settings_app_icon">App icon</string>
+    <string name="icon_title">App icon</string>
+    <string name="icon_intro">The watch may take a moment to show a new icon. If you set a watch button to open Grok Wear, set it again after changing this.</string>
+    <string name="icon_face">Face</string>
+    <string name="icon_face_detail">Black and white</string>
+    <string name="icon_bubble_white">White bubble</string>
+    <string name="icon_bubble_white_detail">Black and white</string>
+    <string name="icon_bubble">Orange bubble</string>
+    <string name="icon_bubble_detail">The original icon</string>
     <string name="mic_title">Microphone</string>
     <string name="mic_intro">If Grok doesn’t hear you through the watch, try another microphone. It applies from the next call.</string>
     <string name="mic_call">Call audio</string>
@@ -45,10 +53,10 @@
     <string name="settings_update_check_on">Asks GitHub once a day. Nothing about you is sent.</string>
     <!-- %1$s: the newer version, such as 0.7.9 -->
     <string name="settings_update_available">Grok Wear %1$s is out</string>
-    <string name="settings_update_get">Get Grok Wear %1$s</string>
-    <string name="settings_big_face">Big face in calls</string>
-    <string name="settings_big_face_on">The Bot fills the screen, transcript below</string>
-    <string name="settings_big_face_off">Small face with live captions</string>
+    <string name="settings_update_get">Update to %1$s</string>
+    <string name="settings_captions">Captions in calls</string>
+<string name="settings_captions_on">Words appear as the Bot speaks</string>
+<string name="settings_captions_off">Face only. Silent replies still show captions</string>
     <string name="settings_assistant_button">Assistant button</string>
     <!-- %1$s: the Bot the button calls, such as a Bot's name or "your main Bot" -->
     <string name="settings_assistant_button_on">Hold the watch’s assistant button to call %1$s</string>
@@ -56,6 +64,9 @@
     <string name="settings_watch_colors">Watch colors</string>
     <string name="settings_watch_colors_on">Matches your watch face</string>
     <string name="settings_watch_colors_off">Black and white</string>
+    <string name="settings_home_shows">Home shows</string>
+    <string name="settings_home_shows_one">One Bot</string>
+    <string name="settings_home_shows_list">Bot list</string>
 
     <!-- Choosing the Bot a watch-face complication calls, in the watch face editor -->
     <string name="complication_setup_title">Call which Bot?</string>
@@ -66,11 +77,14 @@
     <string name="complication_any">Or always call</string>
     <string name="complication_signed_out">Sign in to Grok Wear to choose any of your Bots.</string>
     <string name="settings_help">Help</string>
-    <string name="settings_sign_out">Sign out…</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_signed_in">Signed in</string>
+    <string name="settings_demo_mode">Demo mode</string>
+    <string name="settings_sign_out">Sign out</string>
     <string name="settings_about">About</string>
     <!-- %1$s: this app’s version, e.g. 0.8.0 -->
     <string name="settings_version">Version %1$s</string>
-    <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\n5-minute calls · tasks go to your Bot · calls share this Bot’s main chat.</string>
+    <string name="settings_about_text">Unofficial Grok client. Not affiliated with or endorsed by xAI or Cursor.\nTasks go to your Bot · calls share this Bot’s main chat.</string>
     <!-- %1$s: GitHub usernames of everyone who has helped, as a list ("a, b and c"). -->
     <string name="settings_thanks">Thanks to %1$s for code, testing, bug reports and ideas.</string>
 
@@ -106,7 +120,7 @@
     <!-- %1$s: Bot name -->
     <string name="compose_send_description">Send to %1$s</string>
     <string name="compose_send_answer_description">Send your answer</string>
-    <string name="outgoing_resend">Not sent · Tap to send again</string>
+    <string name="outgoing_resend">Not sent · Tap to retry</string>
     <string name="outgoing_not_sent">Not sent</string>
     <string name="outgoing_unconfirmed">Not confirmed · Tap to try again</string>
     <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
@@ -181,7 +195,7 @@
 
     <!-- Call dropped -->
     <string name="dropped_title">Call dropped</string>
-    <string name="action_talk_again">Talk again</string>
+    <string name="action_talk_again">Call again</string>
 
     <!-- Account problems -->
     <string name="account_offline_title">Can’t reach Grok</string>
@@ -214,19 +228,20 @@
     <string name="action_start_voice_chat">Start voice chat</string>
     <string name="call_calling">Calling…</string>
     <string name="call_loading_chat">Loading chat…</string>
-    <string name="call_connecting">Connecting…</string>
-    <string name="call_reconnecting">Reconnecting…</string>
-    <string name="call_ending">Ending…</string>
-    <!-- %1$s: the rest of the status, such as 1:42 -->
-    <string name="call_muted">Muted · %1$s</string>
-    <string name="call_paused">Paused · %1$s</string>
-    <!-- Calls end at five minutes; %1$d: seconds left. Very little room -->
-    <string name="call_minute_left">1 min left</string>
-    <string name="call_seconds_left">%1$ds left</string>
+    <string name="call_paused_short">Paused</string>
+<string name="call_interrupt">Interrupt %1$s</string>
+<string name="captions_latest">Latest captions</string>
+<string name="call_reconnecting">Reconnecting…</string>
+<string name="call_ending">Ending…</string>
+    <!-- The dimmed call screen while the wrist is down -->
+    <string name="ambient_in_call">In call</string>
+    <string name="ambient_muted">Muted</string>
+    <string name="ambient_dropped">Call dropped</string>
     <string name="call_mute">Mute</string>
     <string name="call_unmute">Unmute</string>
     <string name="call_resume">Resume</string>
     <string name="call_hang_up">Hang up</string>
+    <string name="audio_output">Audio output</string>
     <string name="call_mic_muted">Microphone muted</string>
     <!-- TalkBack: the mute button's state -->
     <string name="call_paused_state">Call paused. Tap to resume</string>
@@ -236,23 +251,24 @@
     <string name="call_status_description">Voice chat status: %1$s</string>
     <!-- TalkBack; %1$d of %2$d steps -->
     <string name="call_volume_description">Voice volume %1$d of %2$d</string>
-    <string name="call_no_transcript">No speech transcribed yet</string>
     <!-- Title of the full-screen caption when the speaker isn't known -->
-    <string name="call_caption">Caption</string>
     <!-- Who said a line, before what they said -->
     <string name="speaker_you">You</string>
-    <string name="talk_unlock_first">Tap Talk while your watch is unlocked.</string>
-    <string name="talk_mic_needed">Microphone permission is needed. Enable it in watch settings, then tap Talk.</string>
+    <string name="talk_unlock_first">Tap Call while your watch is unlocked.</string>
+    <string name="talk_mic_needed">Microphone permission is needed. Enable it in watch settings, then tap Call.</string>
 
     <!-- Notifications, and their channels in the watch's settings -->
     <string name="channel_voice">Voice chat</string>
-    <string name="channel_replies">Bot replies</string>
+    <string name="channel_replies">Bot messages</string>
+    <string name="channel_attention">Needs your input</string>
+    <string name="channel_system_alerts">Account &amp; system alerts</string>
     <string name="channel_waiting">Waiting for replies</string>
     <string name="notice_voice_return">Voice chat · Tap to return</string>
     <string name="notice_voice_muted">Voice chat · muted</string>
     <string name="notice_voice_connecting">Connecting to your Bot</string>
     <string name="notice_waiting">Waiting for a reply</string>
     <string name="notice_reply">Reply</string>
+    <string name="notice_mark_read">Mark as read</string>
     <!-- %1$s: Bot name, or bot_your_bot_inline -->
     <string name="notice_reply_to">Reply to %1$s</string>
     <!-- What the lock screen shows in place of the text -->
@@ -260,7 +276,7 @@
     <string name="notice_new">New notice</string>
     <!-- A reply whose text the watch doesn't have -->
     <string name="notice_new_message">New message</string>
-    <string name="notice_needs_ok">Needs your OK</string>
+    <string name="notice_needs_ok">Waiting for you</string>
     <string name="notice_answer_in_chat">Answer in the chat</string>
 
     <!-- The Tile and the watch-face complication -->
@@ -269,6 +285,24 @@
     <string name="tile_all_bots">All Bots</string>
     <string name="tile_open">Open</string>
     <string name="complication_open">Open Grok Wear</string>
+    <!-- The "Needs you" complication. The short ones fit about seven characters. -->
+    <plurals name="needs_face_count">
+        <item quantity="one">%d needs you</item>
+        <item quantity="other">%d need you</item>
+    </plurals>
+    <plurals name="needs_face_short_count">
+        <item quantity="one">%d waits</item>
+        <item quantity="other">%d wait</item>
+    </plurals>
+    <string name="needs_face_short_one">Waiting</string>
+    <string name="needs_face_none">Nothing waiting</string>
+    <string name="needs_face_short_none">All set</string>
+    <string name="needs_face_one_description">%1$s needs you. Open chat</string>
+    <plurals name="needs_face_many_description">
+        <item quantity="one">%1$d Bot needs you. Open %2$s</item>
+        <item quantity="other">%1$d Bots need you. Open %2$s</item>
+    </plurals>
+    <string name="needs_face_none_description">No Bot needs you. Open Grok Wear</string>
 
     <!-- After a call -->
     <string name="after_call_ended">Call ended</string>
@@ -305,10 +339,45 @@
     <string name="sync_pending">Voice sync pending</string>
     <string name="sync_failed">History could not be saved</string>
     <!-- Below a call, for the transcript and the call's own settings -->
-    <string name="call_extras_transcript">Voice chat transcript</string>
     <string name="call_extras_settings">Voice call settings</string>
-    <string name="call_extras_settings_note">Voice settings are managed on your phone or Mac.</string>
-    <string name="call_extras_switch_note">Hang up to switch Bots.</string>
+    <string name="voice_setting_voice">Voice</string>
+    <string name="voice_setting_speed">Speed</string>
+    <string name="voice_setting_language">Language</string>
+    <string name="voice_default">Default</string>
+    <string name="voice_language_auto">Auto</string>
+    <string name="voice_saving">%1$s · Saving…</string>
+    <string name="voice_failed">Couldn’t save. Try again.</string>
+    <string name="voice_owner_only">Only the Bot’s owner can change its voice.</string>
+    <string-array name="voice_languages">
+        <item>English</item>
+        <item>Arabic (Egypt)</item>
+        <item>Arabic (Saudi Arabia)</item>
+        <item>Arabic (United Arab Emirates)</item>
+        <item>Bengali</item>
+        <item>Catalan</item>
+        <item>Chinese (Simplified)</item>
+        <item>Danish</item>
+        <item>Dutch</item>
+        <item>Finnish</item>
+        <item>French</item>
+        <item>German</item>
+        <item>Hindi</item>
+        <item>Hungarian</item>
+        <item>Indonesian</item>
+        <item>Italian</item>
+        <item>Japanese</item>
+        <item>Korean</item>
+        <item>Polish</item>
+        <item>Portuguese (Brazil)</item>
+        <item>Portuguese (Portugal)</item>
+        <item>Russian</item>
+        <item>Spanish (Mexico)</item>
+        <item>Spanish (Spain)</item>
+        <item>Swedish</item>
+        <item>Thai</item>
+        <item>Turkish</item>
+        <item>Vietnamese</item>
+    </string-array>
 
     <!-- The Bot page's chat while it loads -->
     <string name="history_loading">Loading history…</string>
@@ -363,6 +432,14 @@
     <string name="bot_your_main">your main Bot</string>
     <string name="bot_last_opened">the Bot you last opened, as you have no main Bot</string>
     <string name="bot_talk_description">Talk to %1$s</string>
+    <!-- %1$s: Bot name -->
+    <string name="bot_call_description">Call %1$s</string>
+    <string name="home_chat_description">Chat with %1$s</string>
+    <string name="home_open_chat">Open chat</string>
+    <string name="home_settings_update_description">%1$s, %2$s</string>
+    <string name="home_list_needs_you_description">Bots, another Bot needs you</string>
+    <!-- TalkBack: page position in vertical Home pager, e.g. "1 of 5" -->
+    <string name="home_page_position">%1$d of %2$d</string>
     <string name="bot_show">Show in list</string>
     <string name="bot_hide">Hide from list</string>
     <string name="bot_show_description">Show %1$s in the Bot list</string>
@@ -370,17 +447,9 @@
 
     <!-- Bot list (Home) -->
     <string name="bot_primary">Primary Bot</string>
-    <!-- %1$s: Bot name. Read by screen readers for the Primary Bot's face on Home -->
-    <string name="bot_primary_description">%1$s, Primary Bot. Open chat</string>
-    <string name="bot_primary_needs_you_description">%1$s, Primary Bot, needs you. Open chat</string>
     <string name="bot_ready_to_talk">Ready to talk</string>
-    <!-- Stands in for the Bot name in "Talk to %1$s" when it has none -->
-    <string name="bot_your_primary">your Primary Bot</string>
     <string name="bots_title">Bots</string>
     <string name="bots_pin_hint">Hold a Bot to pin it</string>
-    <!-- %1$s: version, e.g. 0.8.1 -->
-    <string name="bots_update_line">Grok Wear %1$s is out ›</string>
-    <string name="bots_update_description">Grok Wear %1$s is out. Open for the download</string>
     <string name="bots_choose_to_call">Choose a Bot to call</string>
     <string name="bots_no_main">No main Bot. Choose one in the Grok Bot app on your phone.</string>
     <string name="bots_switching">Switching Bot…</string>
@@ -409,7 +478,7 @@
     <string name="bot_spoken_pinned">pinned</string>
     <string name="bot_spoken_selected">selected</string>
     <string name="bot_spoken_not_selected">not selected</string>
-    <string name="bots_none">No Bots found</string>
+    <string name="bots_none">No Bots yet</string>
     <string name="bots_loading">Loading Bots…</string>
     <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
     <string name="bots_loading_time">Loading Bots… %1$d s · %2$s</string>
@@ -460,6 +529,11 @@
     <string name="action_message">Message</string>
     <!-- %1$s: Bot name -->
     <string name="message_description">Send a text message to %1$s</string>
+    <!-- %1$s: Bot name -->
+    <string name="chat_call_description">Call %1$s</string>
+    <string name="chat_time_today">Today</string>
+    <string name="chat_time_yesterday">Yesterday</string>
+    <string name="chat_new_messages">New messages</string>
     <string name="recent_title">Chats</string>
     <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
 </resources>
