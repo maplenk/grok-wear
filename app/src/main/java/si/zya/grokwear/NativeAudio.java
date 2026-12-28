@@ -42,8 +42,10 @@ final class NativeAudio implements AutoCloseable,AudioRoute.Hardware {
     /** A read belongs to one unmuted interval; never accept a result spanning stop/start. */
     static final class CaptureGate {
         private boolean muted=true;private long generation;
-        synchronized void mute(boolean value){if(muted!=value){muted=value;generation++;}}
+        synchronized void mute(boolean value){if(muted!=value){muted=value;generation++;notifyAll();}}
         synchronized long begin(){return muted?-1:generation;}
+        /** begin(), once capture is on. Until then the thread sleeps; close() interrupts it. */
+        synchronized long await()throws InterruptedException{while(muted)wait();return generation;}
         synchronized boolean accepts(long ticket){return !muted&&ticket>=0&&ticket==generation;}
         synchronized boolean muted(){return muted;}
     }
@@ -284,7 +286,7 @@ final class NativeAudio implements AutoCloseable,AudioRoute.Hardware {
         applySilence();
     }
     private void capture(){byte[] buffer=new byte[FRAME];int failedReads=0;try{while(!closed.get()){
-        long ticket=captureGate.begin();if(ticket<0){Thread.sleep(20);continue;}
+        long ticket=captureGate.await();if(closed.get())return;
         AudioRecord r=record;if(r==null){if(!closed.get())listener.failure("Microphone capture stopped. Start a new call.");return;}
         int n=r.read(buffer,0,buffer.length,AudioRecord.READ_BLOCKING);
         if(closed.get())return;if(!captureGate.accepts(ticket))continue;
@@ -411,7 +413,12 @@ final class NativeAudio implements AutoCloseable,AudioRoute.Hardware {
         if(focusPaused==paused)return;focusPaused=paused;applyCapture();
         AudioTrack t=track;try{if(t!=null){if(paused)t.pause();else t.play();}}catch(Exception ignored){if(!closed.get())listener.failure("Watch audio could not resume.");}
     }
-    private void applyCapture(){boolean off=userMuted||focusPaused;if(captureGate.muted()==off)return;captureGate.mute(off);try{AudioRecord r=record;if(r!=null){if(off)r.stop();else r.startRecording();}}catch(Exception ignored){if(!closed.get())listener.failure("Microphone could not change mute state.");}}
+    /** Muting closes the gate before the recorder stops; unmuting opens it once the recorder runs, so no read meets a stopped one. */
+    private void applyCapture(){
+        boolean off=userMuted||focusPaused;if(captureGate.muted()==off)return;if(off)captureGate.mute(true);
+        try{AudioRecord r=record;if(r!=null){if(off)r.stop();else r.startRecording();}if(!off&&!closed.get())captureGate.mute(false);}
+        catch(Exception ignored){if(!closed.get())listener.failure("Microphone could not change mute state.");}
+    }
     void output(byte[] pcm){if(closed.get()||pcm==null||pcm.length==0)return;
         PcmPlaybackBuffer.Admission admission;int queued;
         synchronized(lock){if(closed.get())return;admission=queue.offer(pcm);queued=queue.size();
