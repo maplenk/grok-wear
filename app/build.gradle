@@ -72,6 +72,9 @@ android {
     androidResources {
         ignoreAssetsPattern = '!bot-avatar.json:!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
+    // A string with no translation yet shows in English. As an error, every new string would fail the build until
+    // each language had it. Translations with wrong placeholders still fail.
+    lint { informational.add('MissingTranslation') }
 }
 
 abstract class CompileAvatarAssetTask extends DefaultTask {
