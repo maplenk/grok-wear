@@ -250,7 +250,7 @@ final class HistoryCoordinator {
         return binding.optBoolean("viewerIsOwner",true)&&entry.opt("fromUser")==null&&entry.opt("channelSender")==null;
     }
     private static JSONObject row(String id,JSONObject original,String role,String text,long at,String source,String call)throws Exception {
-        String bounded=text.length()>MAX_TEXT?text.substring(0,MAX_TEXT):text;
+        String bounded=MessageText.cut(text,MAX_TEXT);
         JSONObject row=new JSONObject().put("id",id).put("role",role).put("text",bounded).put("atMs",Math.max(0,at)).put("source",source);
         Long seq=cursor(original.opt("seq"));if(seq!=null)row.put("seq",seq);if(!call.isEmpty())row.put("callId",call);
         if(("assistant".equals(role)||"user".equals(role))&&!"attachment".equals(source)){

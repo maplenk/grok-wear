@@ -250,7 +250,7 @@ public final class NativeVoiceSession {
             if(who.equals("assistant")){if(suppressReplyTranscript)return;currentReplyItems.add(id);}
             JSONObject old=spokenTurns.get(id);if(delta&&old!=null)text=old.optString("text")+text;
             if(text.isBlank())return;int before=old==null?0:old.optString("text").length();
-            if(text.length()>MAX_TURN_CHARS)text=text.substring(0,MAX_TURN_CHARS);
+            text=MessageText.cut(text,MAX_TURN_CHARS);
             transcriptChars+=text.length()-before;
             if(event.optString("type").endsWith(".done")||event.optString("type").endsWith(".completed"))finalizedTurns.add(id);
             spokenTurns.put(id,new JSONObject().put("id",id).put("speaker",who).put("text",text)
@@ -793,7 +793,7 @@ public final class NativeVoiceSession {
         JSONObject greeting=plan.optJSONObject("greeting");String direction=greeting==null?"":greeting.optString("direction","");
         if(!direction.isBlank())requestReply(direction);
     }
-    private void caption(String who,String text){if(!text.isBlank())emit(()->listener.onCaption(who,text.substring(0,Math.min(text.length(),8000))));}
+    private void caption(String who,String text){if(!text.isBlank())emit(()->listener.onCaption(who,MessageText.cut(text,8000)));}
     private void requestReply(String instructions)throws Exception {
         JSONObject response=new JSONObject();
         if(instructions!=null&&!instructions.isBlank())response.put("instructions",instructions);

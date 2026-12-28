@@ -99,7 +99,7 @@ final class BotEvents {
         return true;
     }
     /** Server text as one line of at most 300 characters. */
-    static String prose(String text){if(text==null||text.isEmpty())return "";text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();return text.length()>300?text.substring(0,300):text;}
+    static String prose(String text){if(text==null||text.isEmpty())return "";text=WHITESPACE_OR_CTRL.matcher(text).replaceAll(" ").trim();return MessageText.cut(text,300);}
     /**
      * A chat entry reduced to who wrote it and, for the Bot's own message, its text. Only what the chat shows
      * counts (the same rules as HistoryCoordinator): never suppressed, Bot-to-Bot, voice-channel or still
@@ -130,7 +130,7 @@ final class BotEvents {
                 else if("attachment".equals(mType)){String att=HistoryCoordinator.attachmentText(e);if(!att.isEmpty()){reply=true;text=att;}}
             }}
         // Shown as the chat shows it: **bold** and other markdown marks never reach a notification.
-        if(!text.isEmpty()){text=WHITESPACE_OR_CTRL.matcher(MessageText.plain(text)).replaceAll(" ").trim();if(text.length()>4096)text=text.substring(0,4096);}
+        if(!text.isEmpty()){text=WHITESPACE_OR_CTRL.matcher(MessageText.plain(text)).replaceAll(" ").trim();text=MessageText.cut(text,4096);}
         JSONObject out=new JSONObject().put("reply",reply).put("user",user).put("text",reply?text:"");
         JSONObject approval=hidden||!kind.equals("send-message")?null:Approvals.of(e,"");
         if(approval!=null)out.put("approval",new JSONObject().put("status",approval.getString("status")).put("kind",approval.getString("kind")).put("line",approval.getString("line")));
