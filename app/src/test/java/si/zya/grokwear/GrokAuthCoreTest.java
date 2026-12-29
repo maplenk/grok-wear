@@ -634,7 +634,10 @@ public class GrokAuthCoreTest {
         assertFalse(f.core.backendContext().has("selectedTeamId"));
         f.refresh=new GrokAuthCore.Reply(200,new JSONObject().put("access_token",token("owner",NOW+7_200_000)).put("refresh_token","rotated-secret"));
         JSONObject current=f.core.backendContext();
+        JSONObject signIn=f.core.state();
         assertEquals(GrokAuthCore.RENEWED,f.core.recoverRejected(current,new ServiceRefusal(401,"unauthenticated","","")));
+        // Still the same sign-in: what was asked before the renewal may be asked again after it (BotAccount.recovering).
+        for(String key:new String[]{"account_key","auth_generation"}){assertFalse(signIn.getString(key).isEmpty());assertEquals(signIn.getString(key),f.core.state().getString(key));}
         assertEquals(token("owner",NOW+7_200_000),f.core.backendContext().getString("accessToken"));
         // The renewed token refused again: renewing won't help.
         assertEquals(GrokAuthCore.NOT_RECOVERED,f.core.recoverRejected(f.core.backendContext(),new ServiceRefusal(401,"unauthenticated","","")));

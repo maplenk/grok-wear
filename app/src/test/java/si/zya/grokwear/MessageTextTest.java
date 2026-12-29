@@ -145,4 +145,37 @@ public class MessageTextTest {
         String prose = BotEvents.prose("a".repeat(299) + "\uD83D\uDE00 more");
         assertEquals("a".repeat(299), prose);
     }
+
+    @Test public void termsLoseNothing() {
+        MessageText.Styled s = MessageText.faithful("## Fees\n\nSee the [Policy](https://example.com/a/b?c=1) and **pay on time**.\n~~Free~~\n| Plan | EUR a month |\n| --- | --- |\n| Team | 5 |\n* one_two_three `x` **open");
+        assertEquals("Fees\n\nSee the Policy (https://example.com/a/b?c=1) and pay on time.\n~~Free~~\n| Plan | EUR a month |\n| --- | --- |\n| Team | 5 |\n* one_two_three `x` **open", s.text);
+        assertEquals("Fees", s.text.substring(s.bold[0], s.bold[1]));
+        assertEquals("pay on time", s.text.substring(s.bold[2], s.bold[3]));
+        assertEquals(4, s.bold.length);
+        assertEquals("https://example.com/long/path?x=1", MessageText.faithful("https://example.com/long/path?x=1").text);
+        assertEquals("![logo](https://e.com/a.png) and [a](b c)", MessageText.faithful("![logo](https://e.com/a.png) and [a](b c)").text);
+        assertEquals("a (https://e.com/a**b**c) now", MessageText.faithful("[a](https://e.com/a**b**c) **now**").text);
+        assertEquals("https://e.com/x", MessageText.faithful("**https://e.com/x**").text);
+        assertEquals("", MessageText.faithful(null).text);
+    }
+
+    @Test public void termsKeepEveryCharacterThatIsntFormatting() {
+        String[][] cases = {
+            {"[Policy](https://example.org/a**) and **Fees**", "Policy (https://example.org/a**) and Fees"},
+            {"a \uE000 b", "a \uE000 b"}, {"`/a/**/b` and `/c/**/d`", "`/a/**/b` and `/c/**/d`"},
+            {"```\n# not a heading **x**\n```\n# Real", "```\n# not a heading **x**\n```\nReal"},
+            {"**[Policy](https://e.com/a)** now", "Policy (https://e.com/a) now"}, {"2 ** 3 ** 4", "2 ** 3 ** 4"},
+            {"\\**not bold\\**", "\\**not bold\\**"}, {"see https://e.com/x**y**z", "see https://e.com/x**y**z"},
+            {"## 1. **Fees** and [law](https://e.com)", "1. **Fees** and law (https://e.com)"}, {"**a `x**y`", "**a `x**y`"}, {"# # x", "# x"},
+            {"~~~sh\n# example\necho **tmp**\n~~~\n**x**", "~~~sh\n# example\necho **tmp**\n~~~\nx"}};
+        for (String[] c : cases) assertEquals(c[1], MessageText.faithful(c[0]).text);
+        // Whatever Grok writes, only the signs of formatting it understood may go, and never a word, number or address.
+        java.util.Random any = new java.util.Random(7); String[] parts = {"**", "*", "`", "```", "[", "](", ")", "https://e.com/a", "# ", "\n", " ", "fee", "9", "\\", "~~", "~~~", "|", "!"};
+        for (int n = 0; n < 20000; n++) {
+            StringBuilder raw = new StringBuilder(); for (int i = any.nextInt(14); i >= 0; i--) raw.append(parts[any.nextInt(parts.length)]);
+            MessageText.Styled s = MessageText.faithful(raw.toString());
+            assertEquals(raw.toString(), raw.toString().replaceAll("[*#\\[\\]()\\s]", ""), s.text.replaceAll("[*#\\[\\]()\\s]", ""));
+            for (int i = 0; i < s.bold.length; i += 2) assertTrue(s.bold[i] <= s.bold[i + 1] && s.bold[i + 1] <= s.text.length());
+        }
+    }
 }

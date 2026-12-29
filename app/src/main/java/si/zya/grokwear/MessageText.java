@@ -117,6 +117,32 @@ final class MessageText {
         return new Styled(trimmed, bold, dedupeLinks(found));
     }
 
+    /** In order: code, an escaped sign and an address stay as written; a link; a heading; bold. The first that fits at a place wins. */
+    private static final Pattern FAITHFUL = Pattern.compile("```[\\s\\S]*?(?:```|\\z)|~~~[\\s\\S]*?(?:~~~|\\z)|`[^`\n]+`|\\\\.|(?<!!)\\[([^\\[\\]\n]+)\\]\\(([^()\\s]+)\\)|https?://\\S+|^#{1,6}[ \\t]+(\\S[^\n]*)$"
+            + "|\\*\\*(?=\\S)((?:[^*`\n\\[\\]]++|`[^`*\n]+`|\\[[^\\[\\]*\n]+\\]\\([^()*\\s]+\\))+)(?<=\\S)\\*\\*(?![\\w*/])", Pattern.MULTILINE);
+    /**
+     * Terms you agree to, with nothing lost: headings and **bold** are drawn, a link keeps its whole address, and
+     * everything else (tables, struck-out words, code) stays exactly as written.
+     */
+    static Styled faithful(String value) {
+        StringBuilder out = new StringBuilder(); ArrayList<Integer> ranges = new ArrayList<>();
+        faithful(value == null ? "" : value.trim(), out, ranges, false);
+        int[] bold = new int[ranges.size()]; for (int i = 0; i < bold.length; i++) bold[i] = ranges.get(i);
+        return new Styled(out.toString(), bold);
+    }
+    /** within: part of a heading, bold or link, where a new line's heading can't begin and bold isn't marked twice. */
+    private static void faithful(String text, StringBuilder out, ArrayList<Integer> ranges, boolean within) {
+        java.util.regex.Matcher found = FAITHFUL.matcher(text); int at = 0;
+        while (found.find()) {
+            out.append(text, at, found.start()); at = found.end();
+            String heading = found.group(3), strong = found.group(4);
+            if (found.group(1) != null) { faithful(found.group(1), out, ranges, true); out.append(" (").append(found.group(2)).append(')'); }
+            else if (!within && (heading != null || strong != null)) { int start = out.length(); faithful(heading != null ? heading : strong, out, ranges, true); ranges.add(start); ranges.add(out.length()); }
+            else out.append(found.group());
+        }
+        out.append(text, at, text.length());
+    }
+
     /** Safe http(s) links in order (markdown links first, then bare URLs), deduplicated by full URL. */
     static List<Link> links(String value) {
         if (value == null || value.isEmpty()) return Collections.emptyList();

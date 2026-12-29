@@ -2,7 +2,8 @@
     <!-- What the app's core says: refusals, failed calls, and the words on request, call and question cards. The core
          writes these in English, because problem reports and saved state keep them that way; CoreText finds each one
          here by its default (English) text and shows the translation. So the English must match the Java exactly,
-         which CoreTextTest checks. Translate the strings only; never the array at the end. -->
+         which CoreTextTest checks. Translate the strings only, and leave
+         the array at the end out of the translation: the app pairs it with this one by position. -->
     <!-- Requests for your OK, on a card in the chat. %1$s is a Bot's name unless noted. -->
     <!-- %1$s: who the call is to -->
     <string name="core_place_a_phone_call">Place a phone call?</string>
@@ -235,6 +236,53 @@
     <string name="core_sentry_didnt_take_the_logs_http">Sentry didn’t take the logs (HTTP %1$s).</string>
     <string name="core_couldnt_reach_sentry_check_the_connection">Couldn’t reach Sentry. Check the connection.</string>
 
+    <!-- An app a Bot built and wants to publish. %1$s is the app's name. -->
+    <string name="core_publish_update_to">Publish the update to %1$s?</string>
+    <string name="core_publish_question">Publish %1$s?</string>
+    <string name="core_publish_privately">Publish privately</string>
+    <string name="core_publish_to_team">Publish to team</string>
+    <string name="core_publish_publicly">Publish publicly</string>
+    <string name="core_publish_agree_privately">Agree and publish privately</string>
+    <string name="core_publish_agree_to_team">Agree and publish to team</string>
+    <string name="core_publish_agree_to_organization">Agree and publish to organization</string>
+    <string name="core_publish_agree_publicly">Agree and publish publicly</string>
+    <!-- %1$s is a team's name -->
+    <string name="core_publish_terms_team">You\'re agreeing on behalf of %1$s, so your teammates won\'t need to</string>
+    <string name="core_publish_terms_your_team">You\'re agreeing on behalf of your team, so your teammates won\'t need to</string>
+    <string name="core_publish_read_terms_first">Read and agree to the terms first.</string>
+    <string name="core_publish_only_you">Only you can open it</string>
+    <string name="core_publish_you_and_added">Only you and people you added can open it</string>
+    <string name="core_publish_everyone_at">Everyone at %1$s can open it</string>
+    <string name="core_publish_whole_organization">Your whole organization can open it</string>
+    <string name="core_publish_to_organization">Publish to organization</string>
+    <string name="core_publish_changed">This changed. Check it, then answer again.</string>
+    <string name="core_publish_again">Your answer didn\'t get through. Try again.</string>
+    <string name="core_publish_your_team">Your team can open it</string>
+    <string name="core_publish_anyone">Anyone can open it</string>
+    <string name="core_publish_checking">Checking…</string>
+    <string name="core_publish_publishing">Publishing…</string>
+    <string name="core_publish_is_live">%1$s is live</string>
+    <!-- You or someone else said yes to publishing it; whether it's up isn't known yet -->
+    <string name="core_publish_approved">Approved</string>
+    <!-- %1$s is a team's name -->
+    <string name="core_publish_network">Opens only from %1$s\'s approved networks</string>
+    <string name="core_publish_database">This app gets a Postgres database, which may cost extra</string>
+    <string name="core_publish_review_unfinished">The security review couldn\'t finish. Answer on your phone</string>
+    <string name="core_publish_off">This app was turned off</string>
+    <string name="core_publish_turned_off">This app was turned off. Answer on your phone</string>
+    <string name="core_publish_failed">The publish failed. Ask your Bot to fix it.</string>
+    <string name="core_publish_not_published">Not published</string>
+    <string name="core_publish_this_app">this app</string>
+    <string name="core_publish_terms">Agree to the terms on your phone to publish</string>
+    <string name="core_publish_review">The security review blocked this publish</string>
+    <string name="core_publish_couldnt">Couldn\'t publish. Open on phone.</string>
+    <string name="core_publish_unsure">Couldn\'t confirm. Check the chat before trying again.</string>
+    <string name="core_publish_answered">Already answered.</string>
+    <string name="core_publish_newer">There\'s a newer version to publish. Check the chat.</string>
+    <string name="core_publish_name">That name can\'t be used. Pick another on your phone.</string>
+    <string name="core_publish_credentials">Its files hold credentials, so it can\'t be published.</string>
+    <string name="core_publish_not_ready">Not ready yet. Try again in a minute.</string>
+    <string name="core_publish_unavailable">Publishing isn\'t available for this account.</string>
     <!-- Every message above, plus the shared strings the core also uses. More specific wording comes first. -->
     <string-array name="core_messages">
         <item>@string/core_place_a_phone_call</item>
@@ -442,5 +490,48 @@
         <item>@string/core_sentry_is_busy_try_again_later</item>
         <item>@string/core_sentry_didnt_take_the_logs_http</item>
         <item>@string/core_couldnt_reach_sentry_check_the_connection</item>
+        <item>@string/core_publish_update_to</item>
+        <item>@string/core_publish_question</item>
+        <item>@string/core_publish_privately</item>
+        <item>@string/core_publish_to_team</item>
+        <item>@string/core_publish_publicly</item>
+        <item>@string/core_publish_agree_privately</item>
+        <item>@string/core_publish_agree_to_team</item>
+        <item>@string/core_publish_agree_to_organization</item>
+        <item>@string/core_publish_agree_publicly</item>
+        <item>@string/core_publish_terms_team</item>
+        <item>@string/core_publish_terms_your_team</item>
+        <item>@string/core_publish_read_terms_first</item>
+        <item>@string/core_publish_only_you</item>
+        <item>@string/core_publish_you_and_added</item>
+        <item>@string/core_publish_everyone_at</item>
+        <item>@string/core_publish_whole_organization</item>
+        <item>@string/core_publish_to_organization</item>
+        <item>@string/core_publish_changed</item>
+        <item>@string/core_publish_again</item>
+        <item>@string/core_publish_your_team</item>
+        <item>@string/core_publish_anyone</item>
+        <item>@string/core_publish_checking</item>
+        <item>@string/core_publish_publishing</item>
+        <item>@string/core_publish_is_live</item>
+        <item>@string/core_publish_approved</item>
+        <item>@string/core_publish_network</item>
+        <item>@string/core_publish_database</item>
+        <item>@string/core_publish_review_unfinished</item>
+        <item>@string/core_publish_off</item>
+        <item>@string/core_publish_turned_off</item>
+        <item>@string/core_publish_failed</item>
+        <item>@string/core_publish_not_published</item>
+        <item>@string/core_publish_this_app</item>
+        <item>@string/core_publish_terms</item>
+        <item>@string/core_publish_review</item>
+        <item>@string/core_publish_couldnt</item>
+        <item>@string/core_publish_unsure</item>
+        <item>@string/core_publish_answered</item>
+        <item>@string/core_publish_newer</item>
+        <item>@string/core_publish_name</item>
+        <item>@string/core_publish_credentials</item>
+        <item>@string/core_publish_not_ready</item>
+        <item>@string/core_publish_unavailable</item>
     </string-array>
 </resources>

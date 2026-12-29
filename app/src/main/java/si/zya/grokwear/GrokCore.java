@@ -46,6 +46,26 @@ final class GrokCore {
     // Activities and the voice service own separate core instances over the same vault.
     // Serialize their local roster/account transactions, never renewal or transport calls.
     private static final Object ACCOUNT_STATE_LOCK=new Object();
+    /** Messages on their way right now, by any core: "submitting" without this was cut off by the app's end. */
+    private static final java.util.Set<String> ON_ITS_WAY=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Still the sign-in and connection that root was read for. */
+    private static boolean sameLink(JSONObject now,JSONObject root){if(!now.has("config"))return false;for(String key:new String[]{"profile","auth_account","auth_generation"})if(!now.optString(key).equals(root.optString(key)))return false;return true;}
+    /**
+     * Saves what became of one message after asking Grok, which can take a while: into the state as it is now, since
+     * another core may have saved a message, a Bot or a new sign-in meanwhile. Returns the message as it is kept: one
+     * that was settled meanwhile stays so, and of one tried again since, only that it was sent still counts. Nothing
+     * is saved for another sign-in.
+     */
+    private JSONObject record(JSONObject root,JSONObject job)throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){JSONObject now=store.read();if(!sameLink(now,root))return copy(job);
+            JSONArray jobs=now.getJSONArray("jobs");
+            for(int i=0;i<jobs.length();i++){JSONObject kept=jobs.getJSONObject(i);if(!job.getString("id").equals(kept.optString("id")))continue;
+                boolean sent=job.getString("state").equals("sent");
+                if(kept.optString("state").equals("sent")||!sent&&(kept.optInt("attempts")!=job.optInt("attempts")||!pending(kept.optString("state"))&&pending(job.getString("state"))))return copy(kept);
+                if(sent)job.put("attempts",Math.max(kept.optInt("attempts"),job.optInt("attempts")));
+                jobs.put(i,copy(job));store.write(now);break;}
+            return copy(job);}
+    }
     /** Latest in-process roster fetch timestamps per link binding so unchanged refreshes can skip rewriting the 1 MB vault. */
     private static final java.util.concurrent.ConcurrentHashMap<String,Long> ROSTER_FETCHED_AT=new java.util.concurrent.ConcurrentHashMap<>();
     private static String bindingKey(JSONObject root){return root.optString("profile")+"\n"+root.optString("auth_account")+"\n"+root.optString("auth_generation");}
@@ -326,10 +346,12 @@ final class GrokCore {
     }
     synchronized void saveDraft(String text, boolean gateway) throws Exception {
         if (text == null || text.length() > 4096) throw new Failure("Keep the draft within 4,096 characters.", true);
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root = store.read();
         if (text.isEmpty()) root.remove("draft");
         else root.put("draft", new JSONObject().put("text", text).put("gateway", gateway));
         store.write(root);
+        }
     }
     private JSONObject post(JSONObject root, String method, JSONObject body) throws Exception {
         JSONObject config = currentConfig(root);
@@ -383,6 +405,13 @@ final class GrokCore {
             }
         }}
         return safe;
+    }
+    /** One Bot as its gateway lists it now, or null when it doesn't. Saves nothing: it can run while the app sends and saves. */
+    JSONObject rowNow(String botId) throws Exception {
+        JSONObject root;synchronized(this){root=linked();}
+        JSONArray bots=post(root,"listAgents",new JSONObject()).optJSONArray("agents");
+        for(int i=0;bots!=null&&i<bots.length();i++){JSONObject row=rosterRow(bots.optJSONObject(i),0);if(row!=null&&botId.equals(row.optString("id")))return row;}
+        return null;
     }
     /**
      * One listAgents row (or a live agent-upserted event's agent) reduced to the fields the watch uses, or
@@ -650,14 +679,17 @@ final class GrokCore {
     }
     /** A message reviewed for this account and Bot: refused if either changed since the review. */
     synchronized String prepare(String prompt, String profile, String botId) throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=linked(),bot=root.optJSONObject("bot");
         if(!profile.equals(root.optString("profile"))||bot==null||!botId.equals(bot.optString("id")))
             throw new Failure("Grok connection or Bot changed. Review the message again. Nothing was sent.",true);
         return prepare(prompt);
+        }
     }
     synchronized String prepare(String prompt) throws Exception {
         if (prompt == null || prompt.trim().isEmpty() || prompt.length()>4096)
             throw new Failure("Use a message between 1 and 4,096 characters.",true);
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=linked(); JSONObject bot=root.optJSONObject("bot");
         if (bot==null) throw new Failure("Choose your Grok Bot first.",true);
         JSONArray jobs=pruned(root.getJSONArray("jobs"));root.put("jobs",jobs);giveUp(jobs,System.currentTimeMillis());
@@ -676,6 +708,7 @@ final class GrokCore {
         JSONObject draft=root.optJSONObject("draft");
         if(draft!=null&&draft.optBoolean("gateway")&&prompt.trim().equals(draft.optString("text").trim()))root.remove("draft");
         store.write(root);return id;
+        }
     }
     /** A message being sent or not yet confirmed blocks the next one to its Bot, so nothing is sent twice by mistake. */
     static boolean pending(String s) { return s.equals("prepared")||s.equals("submitting")||s.equals("unknown"); }
@@ -730,27 +763,38 @@ final class GrokCore {
      * Settles an unconfirmed message from Grok's own answer about it (GetGrokBotSendStatus): sent when notSent is
      * null, else not sent, in its words. Never sends.
      */
-    synchronized JSONObject settle(String id,Failure notSent) throws Exception {
+    synchronized JSONObject settle(String id,Failure notSent) throws Exception {return settle(id,-1,notSent);}
+    /** attempts is how often it had been sent when Grok was asked: not getting it then says nothing about a later try. */
+    synchronized JSONObject settle(String id,int attempts,Failure notSent) throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=linked(),job=find(root,id);
-        if(!job.getString("state").equals("unknown"))return copy(job);
+        if(!job.getString("state").equals("unknown")||notSent!=null&&attempts>=0&&attempts!=job.optInt("attempts"))return copy(job);
         if(notSent==null)job.put("state","sent").put("notice","Sent");
         else{job.put("state","failed").put("notice",safe(notSent));if(NOT_RECEIVED.equals(notSent.code))job.put("resend",true);}
         store.write(root);return copy(job);
+        }
     }
     private JSONObject send(JSONObject root,JSONObject job,BooleanSupplier admitted)throws Exception {
-        job.put("state","submitting").put("attempts",job.optInt("attempts",0)+1).put("attempted",System.currentTimeMillis());store.write(root); // Durable uncertainty before touching the network.
+        String was=job.getString("state"),id=job.getString("id");int tries=job.optInt("attempts",0);job.put("state","submitting").put("attempts",job.optInt("attempts",0)+1).put("attempted",System.currentTimeMillis());
+        // Durable uncertainty before touching the network; not for another sign-in, or a message another core has taken up.
+        synchronized(ACCOUNT_STATE_LOCK){JSONObject now=store.read();if(!sameLink(now,root))throw new Failure("Grok connection or Bot changed. Review the message again. Nothing was sent.",true);
+            JSONObject kept=find(now,id);if(!was.equals(kept.getString("state"))||tries!=kept.optInt("attempts",0))return copy(kept);
+            JSONArray jobs=now.getJSONArray("jobs");for(int i=0;i<jobs.length();i++)if(jobs.getJSONObject(i)==kept)jobs.put(i,copy(job));store.write(now);ON_ITS_WAY.add(id);}
+        try{return transmit(root,job,admitted);}finally{ON_ITS_WAY.remove(id);}
+    }
+    private JSONObject transmit(JSONObject root,JSONObject job,BooleanSupplier admitted)throws Exception {
         // Final admission boundary: cancellation during disk I/O must not reach transport.
         // Once admitted, a transmitted request cannot be recalled by closing the screen.
         if(!admitted.getAsBoolean()) {
             job.put("state","failed").put("notice","Cancelled before sending. Nothing was sent to Grok.");
-            store.write(root);return copy(job);
+            return record(root,job);
         }
         try {
             JSONObject config=currentConfig(root);
             // Renewal/bootstrap may take time. A cancelled screen must not send once it finishes.
             if(!admitted.getAsBoolean()) {
                 job.put("state","failed").put("notice","Cancelled before sending. Nothing was sent to Grok.");
-                store.write(root);return copy(job);
+                return record(root,job);
             }
             // The official Android client's body; sessionId addresses a teammate's Bot.
             JSONObject body=new JSONObject().put("agentId",job.getString("botId")).put("prompt",job.getString("text"))
@@ -767,12 +811,13 @@ final class GrokCore {
             boolean rejected=e instanceof Failure && ((Failure)e).rejected;
             job.put("state",rejected?"failed":"unknown").put("notice",rejected?safe(e):"Not confirmed yet. It won't be sent again on its own.");
         }
-        store.write(root);return copy(job);
+        return record(root,job);
     }
     /** Confirms an unknown message from the chat: its own nonce and text there means it arrived. Never sends. */
     synchronized JSONObject poll(String id) throws Exception {
         JSONObject root=linked(),job=find(root,id);String state=job.getString("state");
-        if(state.equals("submitting")){job.put("state","unknown");state="unknown";store.write(root);} // Interrupted mid-send.
+        if(state.equals("submitting")){if(ON_ITS_WAY.contains(id))return copy(job); // Its own send tells.
+            job.put("state","unknown");job=record(root,job);state=job.getString("state");} // Interrupted mid-send.
         if(!state.equals("unknown")) return copy(job);
         job.remove("polling_finished");job.remove("poll_error");
         try {
@@ -781,8 +826,8 @@ final class GrokCore {
             if(echoed(post(root,"getAgentTranscriptTail",body),job))job.put("state","sent").put("notice","Sent");
             else job.put("notice","Not confirmed yet. It won't be sent again on its own.");
         } catch(Exception e) {job.put("notice",safe(e));if(e instanceof Failure&&((Failure)e).rejected)job.put("polling_finished",true).put("poll_error",true);}
-        giveUp(root.getJSONArray("jobs"),System.currentTimeMillis());
-        store.write(root);return copy(job);
+        giveUp(new JSONArray().put(job),System.currentTimeMillis());
+        return record(root,job);
     }
     /** Exactly one chat row from the caller carries this message's nonce and text. */
     static boolean echoed(JSONObject tail,JSONObject job) throws Exception {
@@ -818,12 +863,28 @@ final class GrokCore {
         return null;
     }
     synchronized JSONObject job(String id) throws Exception { return copy(find(linked(),id)); }
+    /** Where this watch message is, to find it in its chat later, when the watch no longer keeps it: {bot, nonce, sessionId?}. */
+    JSONObject place(String id) throws Exception {
+        JSONObject job=job(id),place=new JSONObject().put("bot",job.getString("botId")).put("nonce",job.getString("nonce"));
+        return job.has("sessionId")?place.put("sessionId",job.getString("sessionId")):place;
+    }
+    /** The newest entries of that chat as Grok keeps them, oldest first. Never sends. */
+    JSONArray chatEnd(JSONObject place) throws Exception {
+        JSONObject root;synchronized(this){root=linked();}
+        JSONObject body=new JSONObject().put("id",place.getString("bot")).put("limit",50);
+        if(place.has("sessionId"))body.put("sessionId",place.getString("sessionId"));
+        JSONArray entries=post(root,"getAgentTranscriptTail",body).optJSONArray("entries");
+        if(entries==null||entries.length()>200)throw new Failure("Grok returned an unsupported history page.",false);
+        return entries;
+    }
     /** This Bot's messages from the watch, oldest first. */
     synchronized JSONArray messages(String botId) throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=linked();JSONArray jobs=root.getJSONArray("jobs"),mine=new JSONArray();
         if(giveUp(jobs,System.currentTimeMillis()))store.write(root);
         for(int i=0;i<jobs.length();i++)if(botId.equals(jobs.getJSONObject(i).optString("botId")))mine.put(copy(jobs.getJSONObject(i)));
         return mine;
+        }
     }
     /**
      * Marks the Bot's chat read, as the official apps do when it is opened (setAgentUnread), and clears
@@ -831,7 +892,7 @@ final class GrokCore {
      */
     synchronized void markRead(String botId) throws Exception {
         JSONObject root=linked();post(root,"setAgentUnread",new JSONObject().put("id",botId).put("isUnread",false));
-        clearUnread(botId);
+        if(sameLink(store.read(),root))clearUnread(botId);
     }
     /**
      * The harness Grok runs this Bot on, as the Bot list gave it ("temporal" for Bots run on Grok's server),
@@ -861,9 +922,11 @@ final class GrokCore {
     }
     private static boolean badged(JSONObject row){return row.optBoolean("hasUnread")||row.optInt("unreadCount")!=0;}
     synchronized void delete(String id) throws Exception {
+        synchronized(ACCOUNT_STATE_LOCK){
         JSONObject root=linked();JSONArray rows=root.getJSONArray("jobs"), keep=new JSONArray();
         for(int i=0;i<rows.length();i++)if(!id.equals(rows.getJSONObject(i).getString("id")))keep.put(rows.getJSONObject(i));
         root.put("jobs",keep);store.write(root);
+        }
     }
     private JSONObject linked() throws Exception {
         JSONObject r=store.read();if(!r.has("config"))throw new Failure("Sign in to Grok on the watch first.",true);return r;

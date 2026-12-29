@@ -625,7 +625,7 @@ final class GrokAuthCore {
         try{return expiry(new JSONObject(new String(Base64.getUrlDecoder().decode(token.substring(dot1+1,dot2)),StandardCharsets.UTF_8)));}
         catch(Exception ignored){return -1;}
     }
-    private static String hexDigest(String value) throws Exception {
+    static String hexDigest(String value) throws Exception {
         byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
         char[] out=new char[digest.length*2];
         for(int i=0;i<digest.length;i++){int b=digest[i]&255;out[i*2]=HEX[b>>>4];out[i*2+1]=HEX[b&15];}

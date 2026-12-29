@@ -38,12 +38,14 @@ public class MainActivity extends Activity {
     // Debug preview only: a demo reply alert outlives the activity, as ReplyAlertService does for real sends.
     private static final Handler PREVIEW_ALERT=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=activityWorker();
-    private final ExecutorService preferencesWorker=activityWorker();
+    private final ExecutorService preferencesWorker=activityWorker(),readWorker=activityWorker(); // Read marks: what you have read is told even if you quit at once.
     private final ExecutorService rosterWorker=activityWorker();
+    // Publish cards: their reads can be slow, and must not hold up messages or switching Bots.
+    private final ExecutorService publishWorker=activityWorker();private volatile int publishRound;
     // A result that lands after onDestroy can still queue work: a retried send's answer refreshes the chat, say. The
     // workers are shut down by then, and the default policy throws RejectedExecutionException on the main thread, a crash.
     private static ExecutorService activityWorker(){return new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());}
-    private boolean preview,previewMedia,visible,polling,simulated,scrollToEnd;
+    private boolean preview,previewMedia,visible,polling,simulated,scrollToEnd,fingerDown;
     private int epoch,previewEpoch,botRequest,navigation,activeRosterRequest;
     private boolean botsLoading,botSelectionPending,botsCached,rosterFetchActive;
     /** Debug builds: this launch ignores the saved Bot list, as a fresh install would. */
@@ -81,6 +83,13 @@ public class MainActivity extends Activity {
     // or ones only the phone can answer. Keyed by entry id; a new chat starts empty.
     private final java.util.Set<String> approvalsSending=new java.util.HashSet<>(),approvalsSent=new java.util.HashSet<>(),approvalsElsewhere=new java.util.HashSet<>();
     private final java.util.Map<String,String> approvalErrors=new java.util.HashMap<>();
+    // Apps waiting to be published in this chat (Publishing): what Grok last said of each, reads and answers under way,
+    // refusals in words, ones only the phone can answer, and how often a publish was looked at. Keyed by entry id.
+    private final java.util.Map<String,JSONObject> publishStates=new java.util.HashMap<>();private final java.util.Map<String,String> publishErrors=new java.util.HashMap<>();
+    private final java.util.Set<String> publishReading=new java.util.HashSet<>(),publishSending=new java.util.HashSet<>(),publishElsewhere=new java.util.HashSet<>(),publishFollowing=new java.util.HashSet<>(),publishFramed=new java.util.HashSet<>(),publishedHere=new java.util.HashSet<>(),publishUnsure=new java.util.HashSet<>();
+    private final java.util.Map<String,Integer> publishReads=new java.util.HashMap<>();
+    private String appLink="",appLinkName="",appLinkNote="";private int appLinkReturnY;private boolean chatMissed;
+    private JSONObject termsCard,termsProposal;private String termsBot="",termsBinding="";private int termsReturnY;
     // Phone calls changed from this chat: in flight, asked for (with how Grok's copy looked then, until it moves on),
     // refused in words, and the one whose End call waits for a second tap. Keyed by call id; a new chat starts empty.
     private final java.util.Set<String> callsSending=new java.util.HashSet<>();private final java.util.Map<String,String[]> callsAsked=new java.util.HashMap<>();
@@ -123,7 +132,7 @@ public class MainActivity extends Activity {
     float[] homeFaceBounds(){return hasHomeFaceBounds?homeFaceBounds.clone():null;}
     private float[] takePendingHomeFaceFrom(){float[] out=pendingHomeFaceFrom;pendingHomeFaceFrom=null;return out;}
     // Text messages: the draft under review, this Bot's messages from the watch, and the reply watch after sending.
-    private String draftMessage="",editDraft="",markedReadId="";private JSONArray botMessages=new JSONArray();private boolean messageSending;private int replyChecks;private long replyWatchSince;private String replyWatchText="";private Runnable replyWatch;
+    private String draftMessage="",editDraft="";private final java.util.Set<String> readDue=new java.util.HashSet<>(),unseen=java.util.concurrent.ConcurrentHashMap.newKeySet();private JSONArray botMessages=new JSONArray();private boolean messageSending;private int replyChecks,readFrom;private long replyWatchSince;private String replyWatchText="";private Runnable replyWatch;
     private static final int MESSAGE_INPUT=31;
     // Live updates: the gateway's event stream while the app is open. openChat is the Bot whose chat is on
     // screen, so a reply alert stays quiet for it; a reply notification brings its Bot's chat back.
@@ -180,7 +189,7 @@ public class MainActivity extends Activity {
         previewMedia=preview&&getIntent().getBooleanExtra("preview_media",false);
         if(BuildConfig.DEBUG&&getIntent().hasExtra("assist_dry_run"))getSharedPreferences("grokwear_ui",MODE_PRIVATE).edit().putBoolean("assist_dry_run",getIntent().getBooleanExtra("assist_dry_run",false)).apply();
         // Real launches show a blank frame until the saved sign-in is read, never a flash of "Sign in".
-        if(!preview){botName=getString(R.string.bot_your_bot);screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
+        if(!preview){LongWork.tidy(this);botName=getString(R.string.bot_your_bot);screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
             // A notification tap opens its Bot once; reopening from recents or after a restart doesn't replay it.
             if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteReply(getIntent());noteAssist(getIntent());}
             // Debug builds: emulator tests open Settings without touching Home, whose Talk button starts a real call.
@@ -200,32 +209,43 @@ public class MainActivity extends Activity {
             if(BuildConfig.DEBUG&&getIntent().hasExtra("gateway_probe")){final BotAccount probing=account;final String body=getIntent().getStringExtra("gateway_probe");
                 worker.execute(()->{try{android.util.Log.i("GrokWearProbe","gateway "+probing.gatewayProbe(new JSONObject(body)));}catch(Exception failure){android.util.Log.i("GrokWearProbe","gateway failed: "+failure.getMessage());}});}
             if(BuildConfig.DEBUG&&getIntent().hasExtra("replay_rows"))ServerEvents.debugReplay=Math.max(0,Math.min(20,getIntent().getIntExtra("replay_rows",0)));
-            // Debug builds: open the selected Bot's chat once the account has loaded, with no taps.
+            // Debug builds: open the selected Bot's chat once the account has loaded, with no taps. debug_bot names the
+            // Bot exactly, for this and debug_send: no such Bot, and nothing is opened or sent.
             if(BuildConfig.DEBUG&&"chat".equals(getIntent().getStringExtra("debug_screen")))main.postDelayed(()->{
-                if(!visible)return;if(!selectedMetadata.optString("id").isEmpty()){screen="ready";render();loadBotChat();}
+                if(!visible)return;if(getIntent().hasExtra("debug_bot")){JSONObject named=debugBot();android.util.Log.i("GrokWearProbe","debug_bot "+(named==null?"not found":"opened"));if(named!=null)primaryAction(named,false);return;}
+                if(!selectedMetadata.optString("id").isEmpty()){screen="ready";render();loadBotChat();}
                 else if(primaryBot()!=null)primaryAction(primaryBot(),false);},8000);
             // Debug builds: once that chat has loaded, show its newest entries, as a fresh reply does.
             if(BuildConfig.DEBUG&&getIntent().getBooleanExtra("debug_newest",false))main.postDelayed(()->{if(visible&&screen.equals("ready")){scrollToEnd=true;render();}},18000);
             // Debug builds: send one message to the selected Bot through the normal path, then wait for its reply.
             if(BuildConfig.DEBUG&&getIntent().hasExtra("debug_send")){final String text=getIntent().getStringExtra("debug_send");final BotAccount sending=account;
                 main.postDelayed(()->{String bot=selectedMetadata.optString("id");if(bot.isEmpty()&&primaryBot()!=null)bot=primaryBot().optString("id");
+                    if(getIntent().hasExtra("debug_bot")){JSONObject named=debugBot();bot=named==null?"":named.optString("id");}
                     android.util.Log.i("GrokWearProbe","debug_send bot="+(bot.isEmpty()?"none":"chosen"));if(bot.isEmpty()||text==null||text.isEmpty())return;final String target=bot;
                     worker.execute(()->{long started=android.os.SystemClock.elapsedRealtime();
                         try{sending.chooseBot(target);String id=sending.prepareMessage(text,target);JSONObject sent=sending.sendMessage(id,()->true);
                             android.util.Log.i("GrokWearProbe","send state="+sent.optString("state")+" notice="+sent.optString("notice")+" after_ms="+(android.os.SystemClock.elapsedRealtime()-started));
+                            // As a normal send does: the reply alert waits for the answer.
+                            if(getIntent().getBooleanExtra("debug_alert",false))main.post(()->ReplyAlertService.watch(this,botsAccountBinding,target,getIntent().getStringExtra("debug_bot"),id));
                             if("unknown".equals(sent.optString("state"))){JSONObject polled=sending.confirmMessage(id);android.util.Log.i("GrokWearProbe","confirm state="+polled.optString("state"));}
                             for(int i=0;i<40;i++){Thread.sleep(3000);JSONObject reply=sending.replyAfter(id);
                                 if(reply!=null){String said=reply.optString("text");android.util.Log.i("GrokWearProbe","reply after_ms="+(android.os.SystemClock.elapsedRealtime()-started)+" text="+said.substring(0,Math.min(80,said.length())));break;}}
                         }catch(Exception failure){android.util.Log.i("GrokWearProbe","send failed: "+failure.getMessage());}});},9000);}
             String probeMethod=BuildConfig.DEBUG?getIntent().getStringExtra("backend_probe"):null;
             if(probeMethod!=null&&probeMethod.matches("(List|Get)[A-Za-z]{3,60}")){final BotAccount probing=account;final String body=getIntent().getStringExtra("probe_body");
-                worker.execute(()->{try{String shape=probing.serverRosterProbe(probeMethod,new JSONObject(body==null?"{}":body));
+                worker.execute(()->{try{String shape=probing.serverRosterProbe(getIntent().getStringExtra("probe_service"),probeMethod,new JSONObject(body==null?"{}":body));
                     for(int i=0;i<shape.length();i+=3000)android.util.Log.i("GrokWearProbe",probeMethod+" "+shape.substring(i,Math.min(shape.length(),i+3000)));}
                 catch(Exception failure){android.util.Log.i("GrokWearProbe",probeMethod+" failed: "+failure.getMessage()+(failure instanceof GrokCore.Failure&&((GrokCore.Failure)failure).refusal!=null?" "+((GrokCore.Failure)failure).refusal.summary():""));}});}}
         side=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
         if(android.os.Build.VERSION.SDK_INT>=33){modernBack=this::handleBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,modernBack);}
         if(preview&&!openBotExtra(getIntent()).isEmpty())openPreviewReply(getIntent().getStringExtra("preview_bot"));
         else if(preview)setPreviewScreen(getIntent().getStringExtra("preview_screen"));else render();
+    }
+    /** Debug builds: the Bot whose name is exactly debug_bot, or null (also when two share it). */
+    private JSONObject debugBot(){
+        String name=getIntent().getStringExtra("debug_bot");JSONObject found=null;if(name==null||name.isEmpty())return null;
+        for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b==null||!name.equals(b.optString("name")))continue;if(found!=null)return null;found=b;}
+        return found;
     }
     /** A demo reply alert was tapped: that Bot's chat with the message and the reply, as a real alert opens it. */
     private void openPreviewReply(String name){
@@ -235,7 +255,8 @@ public class MainActivity extends Activity {
             historyEntries.put(new JSONObject().put("id","demo-reply").put("role","assistant").put("text",previewReply(name)).put("atMs",now-4000));}catch(Exception ignored){}
         scrollToEnd=true;render();
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);
+        setIntent(intent);
         // An existing real-account activity cannot be switched into screenshot mode.
         if(preview&&!openBotExtra(intent).isEmpty())openPreviewReply(intent.getStringExtra("preview_bot"));
         else if(preview){previewMedia=intent.getBooleanExtra("preview_media",false);setPreviewScreen(intent.getStringExtra("preview_screen"));}
@@ -311,7 +332,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus&&assistUntil!=0)continueAssist();}
     private static String openBotExtra(Intent intent){String id=intent==null?null:intent.getStringExtra(ReplyAlertService.OPEN_BOT);return id==null||id.length()>512?"":id;}
-    @Override protected void onResume(){super.onResume();visible=true;ambient.resume();if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(isBotsScreen()||screen.equals("settings")))render();});for(BotAvatarView face:avatars){face.greet();face.running(true);}if(homePager!=null)homePager.greetAndResume();if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
+    @Override protected void onResume(){super.onResume();visible=true;publishFramed.clear();rereadPublishes();ambient.resume();if(!preview)UpdateCheck.maybeCheck(this,()->{if(visible&&(isBotsScreen()||screen.equals("settings")))render();});for(BotAvatarView face:avatars){face.greet();face.running(true);}if(homePager!=null)homePager.greetAndResume();if(isCall()){main.removeCallbacks(callClock);main.post(callClock);}
         if(!preview&&NativeAudio.matchWatchSound(this)){soundLayout=new android.content.BroadcastReceiver(){@Override public void onReceive(android.content.Context c,Intent i){main.post(()->matchCallLayout());}};
             android.content.IntentFilter ringer=new android.content.IntentFilter(android.media.AudioManager.RINGER_MODE_CHANGED_ACTION);
             if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(soundLayout,ringer,android.content.Context.RECEIVER_NOT_EXPORTED);else registerReceiver(soundLayout,ringer);}
@@ -327,10 +348,10 @@ public class MainActivity extends Activity {
             if(assistUntil!=0)continueAssist();}
     }
     @Override protected void onPause(){ambient.pause();cancelRosterRetry();main.removeCallbacks(loadingTick);if(pendingTalkGranted)clearPendingTalk();visible=false;epoch++;historyRequest++;historyLoading=false;polling=false;main.removeCallbacks(pollTick);for(BotAvatarView face:avatars)face.running(false);if(homePager!=null)homePager.setHostVisible(false);main.removeCallbacks(callClock);if(soundLayout!=null){try{unregisterReceiver(soundLayout);}catch(RuntimeException ignored){}soundLayout=null;}
-        if(!preview){VoiceService.removeListener(voiceListener);EventStream.remove(live);}openChat="";main.removeCallbacks(liveChat);main.removeCallbacks(liveRender);super.onPause();}
+        if(!preview){VoiceService.removeListener(voiceListener);EventStream.remove(live);}String left=openChat;openChat="";ReplyAlertService.left(getApplicationContext(),left);main.removeCallbacks(liveChat);main.removeCallbacks(liveRender);super.onPause();}
     @Override protected void onStop(){ambient.stop();if(!awaitingMicrophonePermission)clearPendingTalk();super.onStop();}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=TRIM_MEMORY_UI_HIDDEN||level==TRIM_MEMORY_RUNNING_LOW||level==TRIM_MEMORY_RUNNING_CRITICAL)BotAvatarView.trimPhotos();}
-    @Override protected void onDestroy(){ambient.detach();cancelAssist();if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();rosterWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onDestroy(){ambient.detach();cancelAssist();if(android.os.Build.VERSION.SDK_INT>=33&&modernBack!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(modernBack);previewEpoch++;worker.shutdownNow();preferencesWorker.shutdownNow();readWorker.shutdown();rosterWorker.shutdownNow();publishWorker.shutdownNow();main.removeCallbacksAndMessages(null);super.onDestroy();}
     // API30–32 fallback; API33+ uses the platform gesture dispatcher above.
     @SuppressWarnings("deprecation")
     @android.annotation.SuppressLint("GestureBackNavigation")
@@ -352,6 +373,8 @@ public class MainActivity extends Activity {
         if(screen.equals("bot_actions")){closeBotActions();return;}
         if(screen.equals("call_transcript")){leaveTranscript();return;}
         if(screen.equals("reader")){closeReader();return;}
+        if(screen.equals("app_link")){closeAppLink();return;}
+        if(screen.equals("publish_terms")){closePublishTerms();return;}
         if(screen.equals("compose_edit")){if(draftMessage.isEmpty())answering=null;screen=draftMessage.isEmpty()?"ready":"compose_review";render();return;}
         if(screen.equals("compose_review")){if(!messageSending){draftMessage="";answering=null;screen="ready";render();}return;}
         if(isCall()){if(AudioRouteSheet.isOpen()){AudioRouteSheet.close();return;}if(callView!=null&&callView.scrolledUp()){callView.newest();return;}}
@@ -379,6 +402,30 @@ public class MainActivity extends Activity {
                 .put(new JSONObject().put("id","w-3").put("role","user").put("atMs",now-25*60_000L).put("text","Summarize the release notes for 0.9"))
                 .put(new JSONObject().put("id","w-4").put("role","assistant").put("atMs",now-2*60_000L).put("text","Drafting the summary now — **3 sections** ready to review."));}catch(Exception ignored){}
             previewWorking=true;previewHasUnread=true;scrollToEnd=true;screen="ready";}
+        // An app ready to publish (for yourself, or for anyone), one with terms, one being published, one that's live, and its link.
+        if(screen.startsWith("publish_")||screen.equals("app_link")){String which=screen;clearHistory();botName="Research Bot";long now=System.currentTimeMillis();
+            try{JSONObject card=new JSONObject().put("entryId","p-3").put("bcId","demo").put("slug","orbit-clock").put("status","pending").put("atMs",now);
+                historyEntries.put(new JSONObject().put("id","p-1").put("role","user").put("atMs",now-240_000L).put("text","Build an orbit clock"))
+                    .put(new JSONObject().put("id","p-2").put("role","assistant").put("atMs",now-60_000L).put("text","Your **Orbit Clock** is built. Publish it when you're ready."))
+                    .put(new JSONObject().put("id","p-3").put("role","publish").put("atMs",now).put("publish",card));
+                JSONObject proposal=new JSONObject().put("proposalId","demo").put("slug","orbit-clock").put("status",which.equals("publish_ask")||which.equals("publish_public")?"pending":"published").put("visibility",which.equals("publish_public")?"public":"private");
+                JSONObject state=new JSONObject().put("proposal",proposal);
+                if(which.equals("publish_phone"))proposal.put("status","pending").put("database",true).put("phone","Agree to the terms on your phone to publish");
+                if(which.equals("publish_terms_card")||which.equals("publish_terms")){
+                    proposal.put("status","pending").put("visibility","team").put("team","Example").put("database",true).put("terms",new JSONObject().put("type","sample").put("version","1").put("sha256","sample").put("coversTeam",true).put("team","Example").put("markdown",
+                        "## Sample publishing terms\n\n**Sample text for UI preview only — not real legal terms.**\n\n"
+                        +"Before you publish an app from Grok Bot, you agree to the terms below for apps hosted on your behalf.\n\n"
+                        +"### 1. Your app and content\nYou are responsible for the code, data and behavior of every app you publish, including any updates you approve later.\n\n"
+                        +"- Do not publish apps that break the law, abuse other services or mislead people who open them.\n"
+                        +"- Keep secrets and personal data out of files that people outside your chosen audience can reach.\n\n"
+                        +"### 2. Hosting and databases\nPublished apps run on hosted infrastructure. Apps that request a database receive isolated storage subject to your plan's limits and retention rules.\n\n"
+                        +"### 3. Team coverage\nWhen you agree for your team, your agreement covers apps published under that team workspace so teammates do not have to review the same version again.\n\n"
+                        +"### 4. Suspension and removal\nA published app may be taken down if it violates policy or poses a security risk. See [example.com/terms](https://example.com/terms) for sample details."));
+                    if(which.equals("publish_terms")){termsCard=card;termsProposal=proposal;}
+                }
+                if(which.equals("publish_going"))state.put("progress",new JSONObject().put("step","building"));if(which.equals("publish_live"))state.put("progress",new JSONObject().put("step","ready").put("url","https://orbit-clock.example.com"));
+                publishStates.put("p-3",state);}catch(Exception ignored){}
+            appLink="https://orbit-clock.example.com";appLinkName="Orbit clock";appLinkNote="";scrollToEnd=true;if(!which.equals("app_link")&&!which.equals("publish_terms"))screen="ready";}
         // A question from the Bot's phone call, open with its countdown, and one already answered.
         if(screen.equals("ready_question")){clearHistory();long now=System.currentTimeMillis();
             try{historyEntries.put(new JSONObject().put("id","q-done").put("role","question").put("text","Party of two?").put("atMs",now-60000).put("question",new JSONObject().put("entryId","q-done")
@@ -483,7 +530,8 @@ public class MainActivity extends Activity {
         renderedScreen=screen;bottomAction=false;
         if(!isBotsScreen())pickToCall=false;loadingLine=null;
         String chat=visible&&!preview&&screen.equals("ready")?selectedMetadata.optString("id",""):"";
-        if(!chat.equals(openChat)){openChat=chat;if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
+        if(!chat.isEmpty()&&chat.equals(historyAgent)){long newest=0;for(int i=0;i<historyEntries.length();i++){JSONObject e=historyEntries.optJSONObject(i);if(e!=null&&!"user".equals(e.optString("role"))&&!(e.optJSONObject("question")!=null&&CallQuestions.heldBack(e.optJSONObject("question"),System.currentTimeMillis())))newest=Math.max(newest,e.optLong("atMs"));}ReplyAlertService.shown(chat,newest);}
+        if(!chat.equals(openChat)){String left=openChat;openChat=chat;ReplyAlertService.left(getApplicationContext(),left);if(!chat.isEmpty())ReplyAlertService.dismiss(this,chat);}
         // Where the face is now, so the call screen can move it from there.
         final float[] faceFrom=isCall()&&callView==null?(homePager!=null?homePager.faceFromDp():pendingHomeFaceFrom!=null?takePendingHomeFaceFrom():CallStageView.faceOn(avatars)):null;
         if(!isCall())pendingHomeFaceFrom=null;
@@ -506,7 +554,16 @@ public class MainActivity extends Activity {
                 public boolean onPreDraw(){end.getViewTreeObserver().removeOnPreDrawListener(this);View chat=end.findViewWithTag("chat");
                     int max=Math.max(0,end.getChildAt(0).getHeight()-end.getHeight()),chatTop=chat==null?0:chat.getTop();
                     Integer newTop=chatAnchor==null?null:ChatScrollAnchor.findAnchorTop(end,chatAnchor.anchorId);
-                    end.scrollTo(0,ChatScrollAnchor.restore(chatAnchor,toEnd,newestFirst(),chatTop,max,newTop,hasMsgs,prependedOlder));return true;}});}
+                    int y=ChatScrollAnchor.restore(chatAnchor,toEnd,newestFirst(),chatTop,max,newTop,hasMsgs,prependedOlder);
+                    // A card that has just asked is read from its top: which app and for whom, then the buttons. Once each time you come to the chat, so nothing moves under a finger.
+                    boolean newest=newestFirst();LinearLayout rows=y==(newest?Math.min(chatTop,max):max)&&!fingerDown?(LinearLayout)chat:null;
+                    for(int n=rows==null?0:rows.getChildCount(),i=0;i<n;i++){View asks=rows.getChildAt(newest?i:n-1-i);if(!"publish_ask".equals(asks.getTag()))continue;
+                        // Below the round edge, which would cut the first words.
+                        int top=Math.max(0,chatTop+asks.getTop()-dp(26));
+                        // Any of it in view; and where it was put it stays when the chat is drawn again.
+                        if(top<y&&chatTop+asks.getBottom()>y&&(publishFramed.add(String.valueOf(asks.getTag(R.id.tag_entry_id)))||!toEnd&&chatAnchor!=null&&chatAnchor.scrollY==top))y=top;
+                        break;}
+                    end.scrollTo(0,y);return true;}});}
         }else{
             prevChatHadMessages=false;
             if(keepY>0){final ScrollView restored=scroll;restored.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
@@ -518,6 +575,8 @@ public class MainActivity extends Activity {
             case "bots":case "bot_list":botList();break;
             case "bot_actions":if(actionsBot==null){screen=botActionsReturnScreen;botList();}else botActions();break;
             case "reader":reader();break;
+            case "app_link":if(appLink.isEmpty())main.post(()->{if(screen.equals("app_link")){screen="ready";render();}});else appLink();break;
+            case "publish_terms":if(!termsReady())main.post(()->{if(screen.equals("publish_terms")){clearPublishTerms();screen="ready";render();}});else publishTerms();break;
             case "compose_review":composeReview();break;
             case "compose_edit":composeEdit();break;
             case "ready":ready();break;
@@ -752,8 +811,7 @@ public class MainActivity extends Activity {
                 navigation++;
                 String id=bot.optString("id","");
                 if(!id.isEmpty())homeBotId=id;
-                selectedMetadata=bot;
-                botName=bot.optString("name",getString(R.string.bot_your_bot));
+                acceptAccountBot(bot);
                 if(preview){clearHistory();talk();}
                 else chooseBot(id,true);
             }
@@ -761,7 +819,7 @@ public class MainActivity extends Activity {
             @Override public void onOpenSettings(JSONObject bot){
                 navigation++;
                 String id=bot.optString("id","");if(!id.isEmpty())homeBotId=id;
-                selectedMetadata=bot;botName=bot.optString("name",getString(R.string.bot_your_bot));
+                acceptAccountBot(bot);
                 openSettings();
             }
         });
@@ -1184,7 +1242,7 @@ public class MainActivity extends Activity {
             if(timeBreaks[idx])ChatChrome.addTimeLine(this,chat,ChatTimeline.format(e.optLong("atMs",0),nowMs,zone,locale,is24,todayWord,yesterdayWord));
             int before=chat.getChildCount();
             if(e.has("approval"))approvalCard(e.optJSONObject("approval"));else if(e.has("call"))phoneCallCard(e.optJSONObject("call"));else if(e.has("question"))questionCard(e.optJSONObject("question"));
-            else if(e.has("widget"))widgetCard(e,Widgets.movedOn(historyEntries,idx));else if(e.has("phoneTool"))phoneToolCard();else chatBubble(e);
+            else if(e.has("widget"))widgetCard(e,Widgets.movedOn(historyEntries,idx));else if(e.has("publish"))publishCard(e.optJSONObject("publish"));else if(e.has("phoneTool"))phoneToolCard();else chatBubble(e);
             String eid=e.optString("id","");if(!eid.isEmpty()&&chat.getChildCount()>before)chat.getChildAt(before).setTag(R.id.tag_entry_id,eid);
             if(newest&&idx==unreadAt)ChatChrome.addNewMessagesDivider(this,chat,botColor);
         }
@@ -1319,7 +1377,7 @@ public class MainActivity extends Activity {
                 PREVIEW_ALERT.postDelayed(()->{if(!visible)ReplyAlertService.notifyReply(app,id,bot,previewReply(bot),
                     new Intent(app,HomeActivity.class).putExtra("ui_preview",true).putExtra("preview_media",true).putExtra("preview_bot",bot));},4200);}
             return;}
-        final String botId=selectedMetadata.optString("id","");if(botId.isEmpty())return;
+        final String botId=selectedMetadata.optString("id",""),name=botName;if(botId.isEmpty())return;
         messageSending=true;safeError="";render();final int mine=epoch;
         worker.execute(()->{JSONObject result=null;String error="";
             try{String id=account.prepareMessage(text,botId);
@@ -1331,11 +1389,16 @@ public class MainActivity extends Activity {
             }catch(Exception failed){error=failed instanceof GrokCore.Failure&&failed.getMessage()!=null?failed.getMessage():"Couldn’t send. Check your connection.";}
             JSONObject sent=result;String problem=error;
             main.post(()->{messageSending=false;
+                // Another Bot was opened meanwhile (from an alert, say): its chat and draft stay as they are.
+                if(!botId.equals(selectedMetadata.optString("id"))){
+                    if(screen.equals("compose_review")&&text.equals(draftMessage)){draftMessage="";screen="ready";}
+                    if(screen.equals("ready")||screen.equals("compose_review"))render();
+                    if(sent!=null&&("sent".equals(sent.optString("state"))||"unknown".equals(sent.optString("state"))))alertReply(botId,name,sent.optString("id"));return;}
                 if(!problem.isEmpty()){safeError=problem;if(screen.equals("compose_review"))render();return;}
                 draftMessage="";safeError="";if(sent!=null&&"sent".equals(sent.optString("state")))root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
                 screen="ready";scrollToEnd=true;refreshMessages(botId);watchForReply(text,sent==null?System.currentTimeMillis():sent.optLong("created",System.currentTimeMillis()));render();
                 // Only a message that went out (or may have) can be answered.
-                if(sent!=null&&("sent".equals(sent.optString("state"))||"unknown".equals(sent.optString("state"))))alertReply(botId,sent.optString("id"));});
+                if(sent!=null&&("sent".equals(sent.optString("state"))||"unknown".equals(sent.optString("state"))))alertReply(botId,name,sent.optString("id"));});
         });
     }
     /**
@@ -1412,10 +1475,12 @@ public class MainActivity extends Activity {
         return false;
     }
     private void retryMessage(String id){
-        if(preview||messageSending)return;messageSending=true;render();final String botId=selectedMetadata.optString("id","");
+        if(preview||messageSending)return;final String botId=selectedMetadata.optString("id",""),name=botName;
         JSONObject job=new JSONObject();for(int i=0;i<botMessages.length();i++){JSONObject j=botMessages.optJSONObject(i);if(j!=null&&id.equals(j.optString("id")))job=j;}final JSONObject retried=job;
-        worker.execute(()->{JSONObject[] after={null};try{after[0]=account.retryMessage(id);}catch(Exception ignored){}main.post(()->{messageSending=false;refreshMessages(botId);watchForReply(retried.optString("text"),retried.optLong("created",System.currentTimeMillis()));
-            if(after[0]!=null&&("sent".equals(after[0].optString("state"))||"unknown".equals(after[0].optString("state"))))alertReply(botId,id);});});
+        // Only a message shown here, to this Bot.
+        if(!botId.equals(job.optString("botId")))return;messageSending=true;render();
+        worker.execute(()->{JSONObject[] after={null};try{after[0]=account.retryMessage(id);}catch(Exception ignored){}main.post(()->{messageSending=false;if(!botId.equals(selectedMetadata.optString("id"))){if(screen.equals("ready"))render();}else{refreshMessages(botId);watchForReply(retried.optString("text"),retried.optLong("created",System.currentTimeMillis()));}
+            if(after[0]!=null&&("sent".equals(after[0].optString("state"))||"unknown".equals(after[0].optString("state"))))alertReply(botId,name,id);});});
     }
     private void refreshMessages(String botId){
         if(preview||botId.isEmpty())return;
@@ -1434,7 +1499,7 @@ public class MainActivity extends Activity {
         if(replyWatch!=null)main.removeCallbacks(replyWatch);replyChecks=0;replyWatchText=text;replyWatchSince=created;final String botId=selectedMetadata.optString("id","");
         replyWatch=new Runnable(){public void run(){
             if(!visible||!screen.equals("ready")||!botId.equals(selectedMetadata.optString("id"))||replyChecks>=12||replyWatchText.isEmpty())return;
-            if(replyArrived()){replyWatchText="";markRead(botId,true);scrollToEnd=true;render();return;}
+            if(replyArrived()){replyWatchText="";markRead(botId,true);scrollToEnd=true;render();liveEntry(botId);return;}
             replyChecks++;loadBotChat();refreshMessages(botId);
             // With live updates the chat refreshes as the reply lands; polling is only a slow safety net.
             long[] steps={3000,4000,5000,8000,10000,15000,15000,20000,25000,30000,30000,30000};main.postDelayed(this,EventStream.isOpen()?30000:steps[Math.min(replyChecks,steps.length-1)]);
@@ -1453,22 +1518,22 @@ public class MainActivity extends Activity {
         main.removeCallbacks(replyWatch);replyWatchText="";markRead(selectedMetadata.optString("id",""),true);scrollToEnd=true;render();
     }
     /** After a send: the watch buzzes when the reply lands if you've left its chat by then. Asks once for notifications. */
-    private void alertReply(String botId,String messageId){
+    private void alertReply(String botId,String name,String messageId){
         if(preview||botId.isEmpty()||messageId.isEmpty()||!ReplyAlertService.enabled(this))return;
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
-            if(notificationsAsked)return;notificationsAsked=true;alertBot=botId;alertName=botName;alertMessage=messageId;
+            if(notificationsAsked)return;notificationsAsked=true;alertBot=botId;alertName=name;alertMessage=messageId;
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);return;}
-        ReplyAlertService.watch(this,botsAccountBinding,botId,botName,messageId);
+        ReplyAlertService.watch(this,botsAccountBinding,botId,name,messageId);
     }
     /** Live roster and chat events while the app is open. They only update what's shown; reads stay the source. */
     private final EventStream.Listener live=new EventStream.Listener(){
         public void bot(String identity,JSONObject row){if(liveCurrent(identity))liveBot(row);}
         public void bots(String identity,java.util.List<JSONObject> rows){if(liveCurrent(identity))liveBots(rows);}
         // Your message or the Bot's reply; tool steps and other entries don't change the chat.
-        public void entry(String identity,String botId,JSONObject entry){if(liveCurrent(identity)&&(entry.optBoolean("reply")||entry.optBoolean("user")||entry.has("approval")||entry.has("call")||entry.has("question")||entry.has("widget")||entry.has("phoneTool")))liveEntry(botId);}
+        public void entry(String identity,String botId,JSONObject entry){if(liveCurrent(identity)&&(entry.optBoolean("reply")||entry.optBoolean("user")||entry.has("approval")||entry.has("call")||entry.has("question")||entry.has("publish")||entry.has("widget")||entry.has("phoneTool")))liveEntry(botId);}
         public void connected(String identity,boolean again){
             // Events from the gap are gone: read once the usual way.
-            if(!again||!liveCurrent(identity))return;if(screen.equals("ready"))liveEntry(selectedMetadata.optString("id",""));else if(isBotsScreen())refreshBotsAfterGap();}
+            if(!again||!liveCurrent(identity))return;if(screen.equals("ready")||screen.equals("app_link")||screen.equals("publish_terms"))liveEntry(selectedMetadata.optString("id",""));else if(isBotsScreen())refreshBotsAfterGap();}
         // Grok's usage-limit notice came or went: the open chat shows or drops it.
         public void usage(String identity,JSONObject pushed){
             if(liveCurrent(identity)&&screen.equals("ready")&&(pushed==null||pushed.optString("agentId").equals(selectedMetadata.optString("id"))))render();}
@@ -1498,7 +1563,7 @@ public class MainActivity extends Activity {
         // Its chat is on screen, so what it just wrote has been seen. Unread follow-up threads alone aren't in that chat:
         // with a count, only the chat's own unread messages count.
         long now=android.os.SystemClock.elapsedRealtime(),count=row.optLong("unreadCount",-1);
-        if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+        if(count>0||count<0&&row.optBoolean("hasUnread")){unseen.add(id);if(id.equals(openChat))unreadLanded(id,now);}
         if(changed&&isBotsScreen()){
             if(screen.equals("bots")&&homePager!=null){refreshHomePagerInPlace();return;}
             // Update the row in place without rebuilding unless its sort/visibility position changed.
@@ -1511,6 +1576,11 @@ public class MainActivity extends Activity {
             main.removeCallbacks(liveRender);main.postDelayed(liveRender,300);
         }
         if(changed&&screen.equals("ready")&&id.equals(selectedMetadata.optString("id")))render();
+    }
+    /** Unread words in the open chat: read once a fresh look at it has shown them, at most every 2 s for these alone. */
+    private void unreadLanded(String botId,long now){
+        markRead(botId,true);readFrom=historyRequest+1;
+        if(now-liveReadAt>2000){liveReadAt=now;liveEntry(botId);}else if(!main.hasCallbacks(liveChat))main.postDelayed(liveChat,2000);
     }
     /** Applies a whole frame of live Bot rows in O(N) using a single id -> row index and at most one render. */
     private void liveBots(java.util.List<JSONObject> rows){
@@ -1527,7 +1597,7 @@ public class MainActivity extends Activity {
             boolean orderChanged=prevAt!=b.optLong("lastActivityAt",0)||prevHidden!=b.optBoolean("hiddenFromSidebar");
             if(id.equals(selectedId)){merge(selectedMetadata,row);selectedChanged|=rowChanged;}
             long count=row.optLong("unreadCount",-1);
-            if(id.equals(openChat)&&(count>0||count<0&&row.optBoolean("hasUnread"))&&now-liveReadAt>2000){liveReadAt=now;markRead(id,true);}
+            if(count>0||count<0&&row.optBoolean("hasUnread")){unseen.add(id);if(id.equals(openChat))unreadLanded(id,now);}
             if(rowChanged&&isBotsScreen()&&homePager==null){
                 BotRowView existing=listRows.get(id);
                 if(!orderChanged&&existing!=null)existing.bind(b.optString("name",getString(R.string.bot_unnamed)),b,isPrimaryId(id),!selectedId.isEmpty()&&id.equals(selectedId),!botSelectionPending);
@@ -1559,7 +1629,8 @@ public class MainActivity extends Activity {
     }
     /** A new entry in the open chat: refresh it once the current read (if any) finishes. */
     private void liveEntry(String botId){
-        if(!screen.equals("ready")||botId.isEmpty()||!botId.equals(selectedMetadata.optString("id")))return;
+        if(botId.isEmpty()||!botId.equals(selectedMetadata.optString("id")))return;
+        if(screen.equals("app_link")||screen.equals("publish_terms"))chatMissed=true;if(!screen.equals("ready"))return;
         main.removeCallbacks(liveChat);main.postDelayed(liveChat,250);
     }
     private final Runnable liveChat=new Runnable(){public void run(){
@@ -1607,6 +1678,207 @@ public class MainActivity extends Activity {
                 else{approvalErrors.put(entryId,said);if(phone)approvalsElsewhere.add(entryId);}
                 if(screen.equals("ready")){render();liveEntry(botId);}});
         });
+    }
+    /**
+     * An app the Bot built, as a compact card (Publishing): its name, who could open it, Publish and Not now; then how
+     * the publish is going and, once it's live, Open. The buttons wait for Grok's own record of the proposal, so what
+     * is published is what the card shows.
+     */
+    private void publishCard(JSONObject card){
+        if(card==null)return;String entryId=card.optString("entryId");JSONObject known=publishStates.get(entryId);
+        // Answered or changed elsewhere since it was read: read again.
+        if(!preview&&known!=null&&!known.optString("cardStatus").equals(card.optString("status"))&&!publishSending.contains(entryId)){publishStates.remove(entryId);publishErrors.remove(entryId);known=null;}
+        JSONObject proposal=known==null?null:known.optJSONObject("proposal"),progress=known==null?null:known.optJSONObject("progress");
+        boolean teammate=selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true),sending=publishSending.contains(entryId)||proposal!=null&&publishSending.contains(proposal.optString("proposalId")),reading=publishReading.contains(entryId);
+        String error=publishErrors.containsKey(entryId)?publishErrors.get(entryId):"",state=Publishing.state(card,proposal,progress);
+        // One published a while ago, unless just from here, is only looked up when it's opened.
+        boolean settled=state.equals("dismissed")||state.equals("closed")||state.equals("published")&&!publishedHere.contains(entryId)&&System.currentTimeMillis()-card.optLong("atMs")>600_000L;
+        if(!preview&&!teammate&&!reading&&!sending){
+            final String botId=selectedMetadata.optString("id","");
+            if(known==null&&error.isEmpty()&&!settled)main.post(()->{if(botId.equals(selectedMetadata.optString("id","")))readPublish(card,false);});
+            else if(state.equals("publishing")||state.equals("checking"))followPublish(card);
+        }
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setBackground(PagesLook.bordered(PagesLook.botBubbleFill(),PagesLook.botBubbleRim(),dp(16),Math.max(1,dp(1))));box.setTag("publish");
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(box,cp);
+        LinearLayout outer=body;body=box;
+        try{
+            boolean open=java.util.Set.of("checking","ask","phone").contains(state),ask=state.equals("ask")&&!teammate&&!publishElsewhere.contains(entryId);
+            String question=say(open?Publishing.headline(card,proposal):Publishing.name(card,proposal));
+            TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
+            if(open&&proposal!=null&&!Publishing.audience(proposal).isEmpty()){gap(3);TextView who=label(say(Publishing.audience(proposal)),12,SECONDARY);who.setGravity(Gravity.START);}
+            if(open&&proposal!=null)for(String also:Publishing.conditions(proposal)){gap(3);label(say(also),12,SECONDARY).setGravity(Gravity.START);}
+            String status=say(Publishing.line(state,card,proposal));
+            // Above the buttons, which fill the rest of the screen: why you're asked again.
+            if(!error.isEmpty()){gap(4);TextView problem=label(say(error),11,0xffff7a72);problem.setGravity(Gravity.START);}
+            // Waiting for you, here or on the phone.
+            if(ask||state.equals("phone")){box.setTag("publish_ask");box.setTag(R.id.tag_entry_id,entryId);}
+            if(ask){status="";
+                boolean terms=Publishing.hasTerms(proposal);
+                String first=terms?getString(R.string.publish_read_terms):say(Publishing.publishLabel(proposal)),later=getString(R.string.action_not_now);
+                Button yes=action(sending?getString(R.string.state_sending):first,terms?()->openPublishTerms(card,proposal):()->answerPublish(card,proposal,true,false));yes.setTextColor(Look.onPrimary);yes.setBackground(shape(Look.primary,26));yes.setEnabled(!sending&&(terms||!preview));yes.setTag(terms?"publish_terms":"publish_yes");
+                yes.setContentDescription(first+": "+question);
+                Button no=action(later,()->answerPublish(card,proposal,false,false));no.setEnabled(!sending&&!preview);no.setContentDescription(later+": "+question);no.setTag("publish_no");wraps(yes);wraps(no);}
+            // Grok may list a proposal a moment after its card: say the phone can answer only once a few looks haven't found it.
+            else if(open&&(teammate||state.equals("ask")||state.equals("checking")&&(!error.isEmpty()||publishReads.containsKey(entryId)&&publishReads.get(entryId)>3)))status=getString(R.string.question_answer_on_phone);
+            else if(!teammate&&(state.equals("live")||state.equals("published"))){
+                Button show=action(getString(reading?R.string.publish_opening:R.string.tile_open),()->openPublished(card));show.setEnabled(!reading);show.setContentDescription(getString(R.string.tile_open)+": "+Publishing.name(card,proposal));show.setTag("publish_open");wraps(show);}
+            // Looked at for ten minutes: it's read again when the chat is next opened.
+            if(state.equals("publishing")&&!reading&&!publishFollowing.contains(entryId)&&publishReads.containsKey(entryId)&&publishReads.get(entryId)>=Publishing.MOST_READS)status=getString(R.string.publish_still);
+            if(!status.isEmpty()){gap(4);TextView done=label(status,11,SECONDARY);done.setGravity(Gravity.START);}
+        }finally{body=outer;}
+    }
+    /** A button that grows with its words: larger text or a longer language takes a second line. */
+    private void wraps(Button b){b.setSingleLine(false);b.setEllipsize(null);android.view.ViewGroup.LayoutParams p=b.getLayoutParams();p.height=-2;b.setMinHeight(dp(52));b.setLayoutParams(p);}
+    /** The messages on screen are this Bot's, so an app is never published from another Bot's card. */
+    private boolean chatOf(String botId){return historyBinding==null||botId.equals(historyBinding.optString("agentId"));}
+    /** Asks Grok where this app stands, off the main thread, then draws its card again. open: then show its link. */
+    private void readPublish(JSONObject card,boolean open){
+        final String entryId=card.optString("entryId"),botId=selectedMetadata.optString("id","");
+        if(preview||botId.isEmpty()||!chatOf(botId)||!visible||!screen.equals("ready")||publishSending.contains(entryId)||!publishReading.add(entryId))return;
+        if(open){publishErrors.remove(entryId);render();}final BotAccount asking=account;final int round=publishRound,route=navigation,mine=epoch;
+        publishWorker.execute(()->{if(round!=publishRound)return;JSONObject found=null;String problem="";
+            try{found=asking.publishState(botId,card,open);}
+            catch(Exception failed){problem=failed instanceof GrokCore.Failure&&failed.getMessage()!=null?failed.getMessage():Publishing.FAILED;}
+            final JSONObject state=found;final String said=problem;
+            main.post(()->{if(round!=publishRound||asking!=account||!publishReading.remove(entryId)||!botId.equals(selectedMetadata.optString("id")))return;
+                // A look at a publish under way that didn't get through is simply taken again.
+                if(state!=null){keepPublish(card,state);
+                    // Still waiting for an answer, so what became of yours stands; anything else has answered it.
+                    if(!publishUnsure.contains(entryId)||!Publishing.state(card,state.optJSONObject("proposal"),state.optJSONObject("progress")).equals("ask"))publishErrors.remove(entryId);}else if(open||!publishStates.containsKey(entryId))publishErrors.put(entryId,said);
+                if(!screen.equals("ready"))return;
+                // Gone on to something else meanwhile: the card says it's live, and no more.
+                if(open&&(!visible||route!=navigation||mine!=epoch)){render();return;}
+                if(open&&state!=null&&showAppLink(card,state))return;
+                // One that failed or was taken down says so itself.
+                if(open&&state!=null&&java.util.Set.of("live","published","publishing").contains(Publishing.state(card,state.optJSONObject("proposal"),state.optJSONObject("progress"))))publishErrors.put(entryId,getString(R.string.publish_no_link));
+                render();});
+        });
+    }
+    private void keepPublish(JSONObject card,JSONObject state){try{publishStates.put(card.optString("entryId"),state.put("cardStatus",card.optString("status")));}catch(org.json.JSONException impossible){}}
+    /** Back on screen: whatever was read before may have been answered, published or taken down on the phone. What went wrong with your own answer stays until it's known to be settled. */
+    private void rereadPublishes(){if(preview)return;publishStates.clear();publishErrors.keySet().retainAll(publishUnsure);publishElsewhere.clear();publishReads.clear();}
+    /** Looks again at a publish under way, less often as it goes on, while its chat is on screen. */
+    private void followPublish(JSONObject card){
+        final String entryId=card.optString("entryId"),botId=selectedMetadata.optString("id","");int reads=publishReads.containsKey(entryId)?publishReads.get(entryId):0;
+        if(reads>=Publishing.MOST_READS||!publishFollowing.add(entryId))return;
+        publishReads.put(entryId,reads+1);
+        main.postDelayed(()->{if(botId.equals(selectedMetadata.optString("id",""))&&publishFollowing.remove(entryId))readPublish(card,false);},Publishing.pause(reads));
+    }
+    /** Sends one answer, off the main thread. Never sent again on its own: a lost or late one has the card read again. */
+    private void answerPublish(JSONObject card,JSONObject proposal,boolean publish,boolean agreedToTerms){
+        final String entryId=card.optString("entryId"),botId=selectedMetadata.optString("id",""),proposalId=proposal.optString("proposalId");
+        // Two cards can stand for one proposal (its fix): one answer at a time for it too.
+        if(preview||botId.isEmpty()||!chatOf(botId)||publishSending.contains(proposalId)||!publishSending.add(entryId))return;publishSending.add(proposalId);
+        // A look under way no longer matters: it's read once more before anything is sent.
+        publishReading.remove(entryId);
+        publishErrors.remove(entryId);publishUnsure.remove(entryId);render();final BotAccount answering=account;final int round=publishRound;final String identity=botsAccountBinding;
+        publishWorker.execute(()->{if(round!=publishRound)return;JSONObject decided=null;String problem="",code="";
+            try{decided=answering.answerPublish(identity,botId,card,proposal,publish,agreedToTerms);}
+            catch(Exception failed){problem=failed instanceof GrokCore.Failure&&failed.getMessage()!=null?failed.getMessage():Publishing.UNSURE;code=failed instanceof GrokCore.Failure?((GrokCore.Failure)failed).code:Publishing.STALE;}
+            final JSONObject state=decided;final String said=problem,why=code;
+            main.post(()->{if(round!=publishRound||answering!=account||!publishSending.remove(entryId)|!publishSending.remove(proposalId)||!botId.equals(selectedMetadata.optString("id")))return;
+                if(state!=null){for(java.util.Iterator<JSONObject> others=publishStates.values().iterator();others.hasNext();){JSONObject p=others.next().optJSONObject("proposal");if(p!=null&&proposalId.equals(p.optString("proposalId")))others.remove();}
+                    if(publish)publishedHere.add(entryId);keepPublish(card,state);root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);}
+                else{publishErrors.put(entryId,said);publishUnsure.add(entryId);if(why.equals(Publishing.ELSEWHERE))publishElsewhere.add(entryId);
+                    // It may have gone through: no buttons until Grok has said where it stands.
+                    if(why.equals(Publishing.STALE))publishStates.remove(entryId);}
+                if(!screen.equals("ready"))return;
+                render();if(why.equals(Publishing.STALE))readPublish(card,false);});
+        });
+    }
+    /** First-time publishing terms belong to one Bot, sign-in, card and proposal; cleared on close or chat reset. */
+    private boolean termsReady(){
+        if(termsCard==null||!Publishing.hasTerms(termsProposal))return false;
+        if(preview)return true;
+        return !termsBot.isEmpty()&&termsBot.equals(selectedMetadata.optString("id",""))&&!termsBinding.isEmpty()&&termsBinding.equals(botsAccountBinding);
+    }
+    private void clearPublishTerms(){termsCard=null;termsProposal=null;termsBot="";termsBinding="";}
+    private void openPublishTerms(JSONObject card,JSONObject proposal){
+        if(card==null||!Publishing.hasTerms(proposal)||!preview&&!chatOf(selectedMetadata.optString("id","")))return;
+        String entryId=card.optString("entryId"),proposalId=proposal.optString("proposalId");
+        if(publishSending.contains(entryId)||publishSending.contains(proposalId))return;
+        navigation++;termsCard=card;termsProposal=proposal;termsBot=selectedMetadata.optString("id","");termsBinding=botsAccountBinding;
+        termsReturnY=currentScroll==null?0:currentScroll.getScrollY();screen="publish_terms";render();
+    }
+    private void closePublishTerms(){
+        // Waking the watch meanwhile asks for the newest message; you go back to the card.
+        clearPublishTerms();screen="ready";scrollToEnd=false;render();final ScrollView restored=currentScroll;final int y=termsReturnY;
+        restored.post(()->{if(currentScroll==restored&&screen.equals("ready"))restored.scrollTo(0,y);});
+        if(!preview&&chatMissed){chatMissed=false;liveEntry(selectedMetadata.optString("id",""));}
+    }
+    private void agreePublishTerms(){
+        if(preview||!termsReady()){closePublishTerms();return;}
+        final JSONObject card=termsCard,proposal=termsProposal;final String botId=termsBot;final int y=termsReturnY;
+        // Clear before sending so a double tap cannot fire a second request.
+        clearPublishTerms();screen="ready";scrollToEnd=false;
+        if(!publishStates.containsKey(card.optString("entryId")))try{keepPublish(card,new JSONObject().put("proposal",proposal));}catch(org.json.JSONException ignored){}
+        answerPublish(card,proposal,true,true);
+        if(!renderedScreen.equals("ready"))render();
+        final ScrollView restored=currentScroll;
+        restored.post(()->{if(currentScroll==restored&&screen.equals("ready"))restored.scrollTo(0,y);});
+        if(chatMissed){chatMissed=false;liveEntry(botId);}
+    }
+    /** Full publishing terms, followed by what will be published and the explicit Agree button at the end. */
+    private void publishTerms(){
+        body.setPadding(dp(side*.11f),dp(3),dp(side*.11f),body.getPaddingBottom());
+        title(getString(R.string.publish_terms_title));
+        JSONObject terms=termsProposal.optJSONObject("terms");
+        MessageText.Styled styled=MessageText.faithful(terms==null?"":terms.optString("markdown"));
+        TextView prose=label("",14,WHITE);prose.setText(rich(styled));prose.setGravity(Gravity.START);prose.setLineSpacing(0,1.16f);
+        // Long prose must not scale around its midpoint near the bezel.
+        prose.setTag("hero");
+        gap(12);
+        String behalf=Publishing.termsForTeam(termsProposal);
+        if(!behalf.isEmpty()){TextView team=label(say(behalf),12,WHITE);team.setGravity(Gravity.START);gap(6);}
+        String question=say(Publishing.headline(termsCard,termsProposal));
+        TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
+        String who=Publishing.audience(termsProposal);
+        if(!who.isEmpty()){gap(3);label(say(who),12,SECONDARY).setGravity(Gravity.START);}
+        for(String also:Publishing.conditions(termsProposal)){gap(3);label(say(also),12,SECONDARY).setGravity(Gravity.START);}
+        gap(8);
+        String entryId=termsCard.optString("entryId"),proposalId=termsProposal.optString("proposalId");
+        boolean sending=publishSending.contains(entryId)||publishSending.contains(proposalId);
+        String agreeLabel=say(Publishing.agreePublishLabel(termsProposal));
+        Button agree=action(sending?getString(R.string.state_sending):agreeLabel,()->agreePublishTerms());
+        agree.setTextColor(Look.onPrimary);agree.setBackground(shape(Look.primary,26));agree.setEnabled(!sending&&!preview);
+        agree.setContentDescription(agreeLabel+": "+question);agree.setTag("publish_agree");wraps(agree);
+        Button back=action(getString(R.string.action_back),R.drawable.ic_m_back,()->closePublishTerms());wraps(back);
+    }
+    /** Asks again first: it may have been taken down since. */
+    private void openPublished(JSONObject card){
+        JSONObject known=publishStates.get(card.optString("entryId"));if(!preview)readPublish(card,true);else if(known!=null)showAppLink(card,known);}
+    private boolean showAppLink(JSONObject card,JSONObject state){
+        JSONObject progress=state.optJSONObject("progress");String url=progress==null||!"ready".equals(progress.optString("step"))?"":progress.optString("url");
+        if(url.isEmpty())return false;
+        navigation++;appLink=url;appLinkName=Publishing.name(card,state.optJSONObject("proposal"));appLinkNote="";appLinkReturnY=currentScroll==null?0:currentScroll.getScrollY();screen="app_link";render();return true;
+    }
+    /** Back to the chat where it was, with whatever was said meanwhile. */
+    private void closeAppLink(){
+        screen="ready";scrollToEnd=false;render();final ScrollView restored=currentScroll;final int y=appLinkReturnY;
+        restored.post(()->{if(currentScroll==restored&&screen.equals("ready"))restored.scrollTo(0,y);});
+        // Only then: reading the chat again leaves out older messages you had loaded.
+        if(!preview&&chatMissed){chatMissed=false;liveEntry(selectedMetadata.optString("id",""));}
+    }
+    /** A published app's address: a code any phone can scan, and a button that opens it on the watch's own phone. */
+    private void appLink(){
+        TextView head=label(appLinkName,13,WHITE);head.setTypeface(font(600));oneLine(head,true);gap(4);
+        ImageView code=new ImageView(this);code.setContentDescription(getString(R.string.publish_qr_description,appLinkName));
+        int size=drawDenseQr(code,appLink,dp(Math.min(112,side*.5f)));body.addView(code,new LinearLayout.LayoutParams(size,size));gap(3);
+        label(appLinkNote.isEmpty()?getString(R.string.qr_scan):appLinkNote,12,SECONDARY);
+        action(getString(R.string.publish_on_my_phone),()->openOnPhone()).setTag("publish_phone");
+        String site=MessageText.safeSite(appLink);if(site!=null){gap(4);label(site,11,SECONDARY);}
+        action(getString(R.string.action_back),R.drawable.ic_m_back,()->closeAppLink());
+    }
+    private void openOnPhone(){
+        if(preview)return;final String link=appLink;
+        try{com.google.common.util.concurrent.ListenableFuture<Void> sent=new androidx.wear.remote.interactions.RemoteActivityHelper(this,worker).startRemoteActivity(
+                new Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setData(android.net.Uri.parse(link)),null);
+            sent.addListener(()->{boolean opened;try{sent.get();opened=true;}catch(Exception noPhone){opened=false;}phoneAnswered(link,opened);},main::post);
+        }catch(RuntimeException unavailable){phoneAnswered(link,false);}
+    }
+    private void phoneAnswered(String link,boolean opened){
+        if(!screen.equals("app_link")||!link.equals(appLink))return;
+        appLinkNote=getString(opened?R.string.publish_sent_to_phone:R.string.publish_no_phone);render();
     }
     /**
      * A phone call the Bot places, as a compact card: who it calls (name, else the number as Grok formats it), the
@@ -1816,14 +2088,26 @@ public class MainActivity extends Activity {
             gap(3);TextView where=label(getString(R.string.question_answer_on_phone),11,SECONDARY);where.setGravity(Gravity.START);}
         finally{body=outer;}
     }
-    /** Marks the Bot's chat read on open (and when a reply arrives), as the official apps do. */
+    /**
+     * Marks the Bot's chat read on open (and when a reply arrives), as the official apps do. Grok is told once the chat
+     * as it is now has been on screen (chatShown): a saved copy may lack what's new, and leaving then isn't reading it, so its badge stays too.
+     */
     private void markRead(String botId,boolean force){
         if(preview||botId.isEmpty())return;
+        // Opened from the list: what landed since the Bot was saved shows there first.
+        for(int i=0;i<bots.length();i++){JSONObject row=bots.optJSONObject(i);if(row==null||!botId.equals(row.optString("id"))||!row.optBoolean("hasUnread")&&row.optInt("unreadCount",0)<=0)continue;
+            try{for(String key:new String[]{"hasUnread","unreadCount","lastViewedAt"})selectedMetadata.put(key,row.opt(key));}catch(org.json.JSONException ignored){}}
         if(!botId.equals(chatUnreadBotId)){chatUnreadBotId=botId;chatUnreadLastViewedMs=selectedMetadata.optLong("lastViewedAt",0);chatUnreadCount=Math.max(0,selectedMetadata.optInt("unreadCount",0));chatUnreadFlag=selectedMetadata.optBoolean("hasUnread");}
         boolean unread=selectedMetadata.optBoolean("hasUnread")||selectedMetadata.optInt("unreadCount",0)>0;
-        if(!force&&(!unread||botId.equals(markedReadId)))return;markedReadId=botId;
+        if(!force&&!unread&&!readDue.contains(botId))return;readDue.add(botId);readFrom=Math.max(readFrom,historyRequest);
+    }
+    /** The chat as Grok had it at this read is on screen. What came after that read began needs the next one (readFrom). */
+    private void chatShown(String botId,int request){
+        if(request<readFrom||!readDue.remove(botId))return;unseen.remove(botId);
         try{selectedMetadata.put("hasUnread",false).put("unreadCount",0);for(int i=0;i<bots.length();i++){JSONObject b=bots.optJSONObject(i);if(b!=null&&botId.equals(b.optString("id")))b.put("hasUnread",false).put("unreadCount",0);}}catch(Exception ignored){}
-        preferencesWorker.execute(()->{try{account.markRead(botId);}catch(Exception optional){}});
+        final String identity=botsAccountBinding;
+        // Held up until something new landed: that hasn't been on screen, so its own look at the chat tells.
+        readWorker.execute(()->{if(unseen.contains(botId))return;try{account.markRead(identity,botId);}catch(Exception failed){main.post(()->{if(identity.equals(botsAccountBinding))readDue.add(botId);});}}); // Then with its next read.
     }
     /** Full-screen reading view for one chat message. */
     private void reader(){
@@ -1913,6 +2197,7 @@ public class MainActivity extends Activity {
     // A finger takes over from a crown glide still under way, and keeps Bot list rows stable until lifted.
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
         int masked=event.getActionMasked();
+        fingerDown=masked!=android.view.MotionEvent.ACTION_UP&&masked!=android.view.MotionEvent.ACTION_CANCEL;
         if(masked==android.view.MotionEvent.ACTION_DOWN&&crownGlide!=null)crownGlide.cancel();
         if(isBotsScreen()&&homePager==null){
             if(masked==android.view.MotionEvent.ACTION_DOWN)listTouchDown=true;
@@ -2049,7 +2334,10 @@ public class MainActivity extends Activity {
         }
     }
     private boolean historyStaging(){return preview?previewSaving:VoiceService.historyStaging();}
-    private void clearHistory(){widgetsSending.clear();widgetsDismissed.clear();widgetsAnswered.clear();widgetErrors.clear();widgetPicks.clear();questionsSending.clear();questionsAnswered.clear();questionErrors.clear();approvalsSending.clear();approvalsSent.clear();approvalsElsewhere.clear();approvalErrors.clear();callsSending.clear();callsAsked.clear();callErrors.clear();callArmed="";historyRequest++;historyLoading=false;historyStale=false;historyHasMore=false;historyBefore=null;historyBinding=null;
+    private void clearHistory(){appLink=appLinkName=appLinkNote="";clearPublishTerms();publishStates.clear();publishErrors.clear();publishReading.clear();publishSending.clear();publishElsewhere.clear();publishFollowing.clear();publishFramed.clear();publishedHere.clear();publishUnsure.clear();publishRound++;chatMissed=false;
+        // This Bot's messages and the wait for its answer go with its chat; the next chat reads its own.
+        botMessages=new JSONArray();if(replyWatch!=null)main.removeCallbacks(replyWatch);replyWatch=null;replyWatchText="";replyChecks=0;main.removeCallbacks(sendCheck);
+        publishReads.clear();widgetsSending.clear();widgetsDismissed.clear();widgetsAnswered.clear();widgetErrors.clear();widgetPicks.clear();questionsSending.clear();questionsAnswered.clear();questionErrors.clear();approvalsSending.clear();approvalsSent.clear();approvalsElsewhere.clear();approvalErrors.clear();callsSending.clear();callsAsked.clear();callErrors.clear();callArmed="";historyRequest++;historyLoading=false;historyStale=false;historyHasMore=false;historyBefore=null;historyBinding=null;
         historyEntries=new JSONArray();historyError="";historyAgent="";historyAccount="";historyPages=0;chatUnreadBotId="";chatUnreadLastViewedMs=0;chatUnreadCount=0;chatUnreadFlag=false;chatPrependedOlder=false;prevChatHadMessages=false;}
     private String historyTime(JSONObject entry){long at=entry.optLong("atMs",0);return at>0?" · "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(at)):"";}
     private boolean historyCurrent(int request,int mine,int route,String id,String binding){
@@ -2064,7 +2352,7 @@ public class MainActivity extends Activity {
         final String id=selectedMetadata.optString("id","");if(id.isEmpty()){openBotPicker();return;}
         final String binding=botsAccountBinding;final JSONObject prior=historyBinding;final Long before=older?historyBefore:null;
         if(older&&(before==null||historyPages>=5))return;
-        final int request=++historyRequest,mine=epoch,route=navigation;historyLoading=true;historyError="";render();
+        final int request=++historyRequest,mine=epoch,route=navigation;final long began=android.os.SystemClock.elapsedRealtime();historyLoading=true;historyError="";render();
         worker.execute(()->{try{
             JSONObject pinned=older&&prior!=null?prior:account.historyBinding();
             if(!id.equals(pinned.optString("agentId"))||!binding.equals(pinned.optString("accountKey")+"/"+pinned.optString("authGeneration")))throw new IllegalStateException();
@@ -2083,7 +2371,7 @@ public class MainActivity extends Activity {
                     else merged=fetched;
                     historyEntries=merged;historyBinding=accepted;historyHasMore=page.optBoolean("hasMore");historyBefore=page.isNull("nextBeforeSeq")?null:page.getLong("nextBeforeSeq");
                     historyPages=older?historyPages+1:1;historyLoading=false;historyStale=page.optBoolean("stale");if(older)chatPrependedOlder=true;
-                    historyError="offline".equals(page.optString("syncStatus"))?getString(R.string.history_refresh_failed):"partial".equals(page.optString("syncStatus"))?getString(R.string.history_partial):"";render();if(!older)checkReply();
+                    historyError="offline".equals(page.optString("syncStatus"))?getString(R.string.history_refresh_failed):"partial".equals(page.optString("syncStatus"))?getString(R.string.history_partial):"";render();if(!older){checkReply();if(!historyStale){ReplyAlertService.current(id,began);chatShown(id,request);}}
                     if(historyError.isEmpty()&&takeOwnHistoryRefresh(VoiceService.snapshot().active,historyStaging()))loadBotChat();
                 }catch(Exception ignored){historyFailure();}});
         }catch(Exception ignored){main.post(()->{if(historyCurrent(request,mine,route,id,binding))historyFailure();else if(request==historyRequest)historyLoading=false;});}});
@@ -2535,8 +2823,10 @@ public class MainActivity extends Activity {
         if(VoiceService.snapshot().active){renderVoice();return false;}
         return true;
     }
-    private void clearBotCache(){cancelRosterRetry();preferencesKnown=false;pickToCall=false;rosterRetries=0;clearPendingTalk();receiptIdentity="";receiptSync="";receiptElapsed=0;receiptRefreshPending=false;clearHistory();botRequest++;botsLoading=false;rosterFetchActive=false;activeRosterRequest=0;bots=new JSONArray();botPreferences=new JSONObject();botsCached=false;botsFetchedAtMs=0;lastBotRefreshAttemptElapsed=0;botsAccountBinding="";selectedMetadata=new JSONObject();botName=getString(R.string.bot_your_bot);GrokTileService.refresh(this);}
+    private void clearBotCache(){readDue.clear();cancelRosterRetry();preferencesKnown=false;pickToCall=false;rosterRetries=0;clearPendingTalk();receiptIdentity="";receiptSync="";receiptElapsed=0;receiptRefreshPending=false;clearHistory();botRequest++;botsLoading=false;rosterFetchActive=false;activeRosterRequest=0;bots=new JSONArray();botPreferences=new JSONObject();botsCached=false;botsFetchedAtMs=0;lastBotRefreshAttemptElapsed=0;botsAccountBinding="";selectedMetadata=new JSONObject();botName=getString(R.string.bot_your_bot);GrokTileService.refresh(this);}
     private void acceptAccountBot(JSONObject bot){
+        // Another Bot was chosen meanwhile (from a call or an alert): this one's chat isn't its own.
+        String before=selectedMetadata.optString("id","");if(!before.isEmpty()&&!before.equals(bot.optString("id","")))clearHistory();
         selectedMetadata=bot;botName=bot.optString("name",getString(R.string.bot_your_bot));
     }
     private void loadAccount(){int route=navigation;task(()->{
@@ -2574,7 +2864,7 @@ public class MainActivity extends Activity {
                 if(call){talkTo(bot,open);return;}
                 if(open.equals(bot.optString("id"))){if(open.equals(pendingDraftBot))reviewPendingDraft();else{screen="ready";render();loadBotChat();}}else{screen="bots";render();chooseBot(open);}return;}
             if(bot.optString("id","").isEmpty()||screen.equals("bots"))openBotPicker();
-            else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon")||screen.equals("reader")||screen.equals("call_transcript")||screen.equals("voice_settings")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
+            else if(screen.equals("settings")||screen.equals("signout_confirm")||screen.equals("microphone")||screen.equals("app_icon")||screen.equals("reader")||screen.equals("app_link")||screen.equals("publish_terms")&&termsReady()||screen.equals("call_transcript")||screen.equals("voice_settings")||screen.startsWith("compose_"))render();else if(screen.equals("ready")){render();loadBotChat();}else openBotPicker();
         }else if(status.equals("connecting")){task(()->account.pollLogin(),v->{if(accountResultCurrent(route))loadAccount();});}
         else if(status.equals("waiting")){screen="qr";render();schedulePoll();}
         else if(status.equals("unlinked")){clearBotCache();screen="welcome";render();}

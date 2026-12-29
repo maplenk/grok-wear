@@ -23,6 +23,8 @@ final class ServiceRefusal {
     final String hint;
     /** ErrorDetails additionalInfo.sandUsageScopeError such as "stale_team", or "". */
     final String scope;
+    /** Why an app couldn't be published (AppPublishRefusalDetail's reason) such as "terms_not_accepted", or "". */
+    String publish="";
 
     ServiceRefusal(int status,String code,String hint,String scope){
         this.status=status;this.code=clean(code,"[a-z_]{1,40}");this.hint=clean(hint,"[A-Z0-9_]{1,40}");this.scope=clean(scope,"[A-Za-z0-9_]{1,40}");
@@ -30,15 +32,15 @@ final class ServiceRefusal {
 
     /** body: the reply's first bytes, or null. Unreadable or unexpected bodies give a refusal with the status only. */
     static ServiceRefusal parse(int status,String hintHeader,byte[] body){
-        String code="",scope="";
+        String code="",scope="",publish="";
         try{
             if(body!=null&&body.length>0){
                 JSONObject error=new JSONObject(new String(body,StandardCharsets.UTF_8));
                 code=error.optString("code","");
-                scope=scopeFrom(error.optJSONArray("details"));
+                scope=scopeFrom(error.optJSONArray("details"));publish=publishFrom(error.optJSONArray("details"));
             }
         }catch(Exception unreadable){/* Status and hint still count. */}
-        return new ServiceRefusal(status,code,hintHeader==null?"":hintHeader.trim(),scope);
+        ServiceRefusal refusal=new ServiceRefusal(status,code,hintHeader==null?"":hintHeader.trim(),scope);refusal.publish=publish;return refusal;
     }
 
     /** A team that was chosen at sign-in and no longer applies: Android drops it and asks again without it. */
@@ -96,6 +98,20 @@ final class ServiceRefusal {
             if(info!=null&&!info.optString("sandUsageScopeError","").isEmpty())return info.optString("sandUsageScopeError");
             String value=detail.optString("value","");
             if(!value.isEmpty()){byte[] raw=base64(value);if(raw!=null){String found=mapValue(raw,0,raw.length,"sandUsageScopeError",0);if(found!=null)return found;}}
+        }
+        return "";
+    }
+    /** AppPublishRefusalDetail.Reason by number (Grok Bot desktop 1.15.1); its message is that one number, as field 1. */
+    private static final String[] PUBLISH={"","proposal_not_found","proposal_decided","proposal_superseded","agent_deleted","agent_restarting","folder_changed","folder_missing","folder_taken","draft_repository",
+        "not_on_default_branch","credentials_in_files","review_blocked","app_gone","app_taken_down","app_on_other_team","name_invalid","name_not_allowed","name_taken","public_not_allowed","team_sharing_needs_team",
+        "terms_not_accepted","terms_need_signed_in_person","terms_need_team_admin","terms_pending","organization_agreement_excludes_apps","publishing_off","team_turned_apps_off","plan_required","personal_apps_off_on_team",
+        "database_needs_confirmation","owner_must_confirm","owner_must_republish","try_again","not_available","publishing_paused","build_failed","owner_required","publish_in_progress","usage_limit","agent_archived"};
+    private static String publishFrom(JSONArray details){
+        if(details==null)return "";
+        for(int i=0;i<Math.min(details.length(),8);i++){
+            JSONObject detail=details.optJSONObject(i);if(detail==null||!detail.optString("type","").endsWith("aiserver.v1.AppPublishRefusalDetail"))continue;
+            byte[] raw=base64(detail.optString("value",""));if(raw==null||raw.length<2||raw[0]!=8)continue;
+            long[] reason=varint(raw,1,raw.length);if(reason!=null&&reason[0]>0&&reason[0]<PUBLISH.length)return PUBLISH[(int)reason[0]];
         }
         return "";
     }
