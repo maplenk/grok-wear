@@ -117,6 +117,9 @@ Grok Wear is better for everyone who wrote code, tested it on their watch, repor
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/hyung73-cloud"><img src="https://avatars.githubusercontent.com/u/272755926?v=4?s=64" width="64px;" alt="hyung73-cloud"/><br /><sub><b>hyung73-cloud</b></sub></a><br /><a href="#ideas-hyung73-cloud" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/BBollhalder"><img src="https://avatars.githubusercontent.com/u/368594513?v=4?s=64" width="64px;" alt="BBollhalder"/><br /><sub><b>BBollhalder</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/issues?q=author%3ABBollhalder" title="Bug reports">🐛</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/NanQing233"><img src="https://avatars.githubusercontent.com/u/259215807?v=4?s=64" width="64px;" alt="南清"/><br /><sub><b>南清</b></sub></a><br /><a href="#translation-NanQing233" title="Translation">🌍</a></td>
+    </tr>
   </tbody>
 </table>
 

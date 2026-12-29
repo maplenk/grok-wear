@@ -2,7 +2,8 @@
     <!-- What the app's core says: refusals, failed calls, and the words on request, call and question cards. The core
          writes these in English, because problem reports and saved state keep them that way; CoreText finds each one
          here by its default (English) text and shows the translation. So the English must match the Java exactly,
-         which CoreTextTest checks. Translate the strings only; never the array at the end. -->
+         which CoreTextTest checks. Translate the strings only, and leave
+         the array at the end out of the translation: the app pairs it with this one by position. -->
     <!-- Requests for your OK, on a card in the chat. %1$s is a Bot's name unless noted. -->
     <!-- %1$s: who the call is to -->
     <string name="core_place_a_phone_call">Place a phone call?</string>
