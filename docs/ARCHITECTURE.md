@@ -85,4 +85,4 @@ Talk:    sign-in check ─┬─ Bot voice setup (instructions + tools) ─┐
 
 ## Storage and sign-out
 
-Account data and chat cache use separate Keystore keys and no-backup files; cloud backup and device transfer are excluded. Account screens set `FLAG_SECURE`. Signing out deletes local credentials, cache and pending transcripts. It does not delete anything from the Grok account.
+Account data and chat cache use separate Keystore keys and no-backup files; cloud backup and device transfer are excluded. Account screens set `FLAG_SECURE` unless Settings → Screenshots is on (`Screenshots`); screens with a sign-in or account link always set it. Signing out deletes local credentials, cache and pending transcripts. It does not delete anything from the Grok account.
