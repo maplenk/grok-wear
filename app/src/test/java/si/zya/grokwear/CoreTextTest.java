@@ -84,6 +84,15 @@ public class CoreTextTest {
             new org.json.JSONObject().put("status","ended").put("outcome","failed"),new org.json.JSONObject().put("status","ended").put("durationMs",61_000),
             new org.json.JSONObject().put("status","ended").put("endReason","handed_off"),new org.json.JSONObject().put("status","dialing").put("label","Luigi")}){
             said.add(PhoneCalls.headline(call,"Main Bot"));for(String pending:new String[]{"","hangup","transfer"})said.add(PhoneCalls.status(call,pending));}
+        org.json.JSONObject app=new org.json.JSONObject().put("slug","orbit-clock"),shown=new org.json.JSONObject().put("phone","Agree to the terms on your phone to publish");
+        said.add(Publishing.headline(app,null));said.add(Publishing.headline(app,new org.json.JSONObject().put("update",true)));said.add(Publishing.name(new org.json.JSONObject()));said.add(Publishing.FAILED);said.add(Publishing.UNSURE);
+        for(String state:new String[]{"checking","phone","publishing","live","published","failed","off","dismissed","closed"})said.add(Publishing.line(state,app,shown));
+        for(String who:new String[]{"private","team","organization","public"})for(boolean update:new boolean[]{false,true}){org.json.JSONObject to=new org.json.JSONObject().put("visibility",who).put("update",update).put("team",update?"Acme":"");said.add(Publishing.audience(to));said.add(Publishing.publishLabel(to));said.add(Publishing.agreePublishLabel(to));}
+        said.add(Publishing.termsForTeam(new org.json.JSONObject().put("terms",new org.json.JSONObject().put("coversTeam",true).put("team","Acme"))));
+        said.add(Publishing.termsForTeam(new org.json.JSONObject().put("terms",new org.json.JSONObject().put("coversTeam",true))));
+        said.add(Publishing.CHANGED);said.add(Publishing.AGAIN);
+        said.addAll(Publishing.conditions(new org.json.JSONObject().put("network","Acme").put("database",true)));
+        {Matcher found=Pattern.compile("(?:because\\(failure,|phone=)\"([^\"]+)\"").matcher(Files.readString(main("java/si/zya/grokwear/Publishing.java").toPath()));int before=said.size();while(found.find())said.add(found.group(1));assertTrue(said.size()>before+8);}
         for(String hint:new String[]{"SAND_CLIENT_UPDATE_REQUIRED","USER_BLOCKED"})assertTrue(hint,Files.readString(main("java/si/zya/grokwear/ServiceRefusal.java").toPath()).contains(hint));
         // The refusal and access classes only return sentences from their switches.
         for(String file:new String[]{"ServiceRefusal.java","SandAccess.java"}){

@@ -61,4 +61,6 @@ final class SendStatus {
     }
     synchronized Check get(String nonce){return nonce==null?null:checks.get(nonce);}
     synchronized void end(String nonce){if(nonce!=null)checks.remove(nonce);}
+    /** Ends this check only: the message may have been sent again since, with a check of its own. */
+    synchronized void end(String nonce,Check check){if(nonce!=null&&checks.get(nonce)==check)checks.remove(nonce);}
 }

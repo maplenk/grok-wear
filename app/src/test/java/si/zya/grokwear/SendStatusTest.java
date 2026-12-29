@@ -53,6 +53,7 @@ public class SendStatusTest {
         SendStatus all=new SendStatus();JSONObject ask=new JSONObject().put("agentId","A").put("messageId","n1");
         all.start("n1",ask,T);assertSame(ask,all.get("n1").request);assertNull(all.get("n2"));assertNull(all.get(null));
         all.start("n1",ask,T+5000);assertEquals("a retry starts the clock again",T+5000,all.get("n1").failedAt);
+        SendStatus.Check first=all.get("n1");all.start("n1",ask,T);all.end("n1",first);assertNotNull("sent again since: its own check goes on",all.get("n1"));all.end("n1",all.get("n1"));assertNull(all.get("n1"));all.start("n1",ask,T);
         all.end("n1");assertNull(all.get("n1"));all.start("",ask,T);assertNull(all.get(""));
         for(int i=0;i<=SendStatus.MAX;i++)all.start("m"+i,ask,T);
         assertNull("the oldest went first",all.get("m0"));assertNotNull(all.get("m"+SendStatus.MAX));

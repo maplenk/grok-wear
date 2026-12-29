@@ -109,18 +109,18 @@ final class BotAccount {
      * Debug builds: asks backend ListGrokBotAgents (read-only) and describes its reply's shape: field names,
      * types, array sizes and the values of a few enum-like fields. Never names, messages or links.
      */
-    String serverRosterProbe(String method,JSONObject body) throws Exception {
+    String serverRosterProbe(String service,String method,JSONObject body) throws Exception {
         if(!BuildConfig.DEBUG)throw new GrokCore.Failure("Debug only.",true);
         bound();
         // "@bot" stands for the selected Bot's id (or the first Bot's), so a probe needs no ids typed in.
         if("@bot".equals(body.optString("agentId"))){String id=selectedBot().optString("id");if(id.isEmpty()){JSONArray rows=core.cachedRoster(auth.state().getString("account_key"),auth.state().getString("auth_generation")).optJSONArray("bots");if(rows!=null&&rows.length()>0)id=rows.getJSONObject(0).optString("id");}body.put("agentId",id);}
         JSONObject context=auth.core.backendContext();bound();
-        JSONObject reply=execute(backendRequest(method,context),body,false);
+        JSONObject reply=execute(backendRequest("AppPublishService".equals(service)||"BackgroundComposerService".equals(service)?service:"GrokBotService",method,context),body,false);
         // Transcript pages: show each entry's decoded shape rather than its base64 body.
         JSONArray entries=reply.optJSONArray("entries");if(entries!=null)for(int i=0;i<entries.length();i++){JSONObject row=entries.optJSONObject(i);JSONObject entry=row==null?null:ServerTranscripts.entryOf(row);if(entry!=null)row.put("body",entry);}
         return shapeOf(reply,"");
     }
-    private static final java.util.Set<String> SHOWN=new java.util.HashSet<>(java.util.Arrays.asList("harness","visibility","isGroup","viewerIsOwner","hiddenFromSidebar","removedFromSidebar","notifyOnUpdatesEnabled","kind","state","status","entryId","entryKind","seq","updatedSeq","role","id","nextBeforeSeq","awaitingUserResponse","unreadThreadCount","unreadCount","unread","awaitingReason","needsAttention","type","fieldType","mode","resolution","options"));
+    private static final java.util.Set<String> SHOWN=new java.util.HashSet<>(java.util.Arrays.asList("harness","visibility","isGroup","viewerIsOwner","hiddenFromSidebar","removedFromSidebar","notifyOnUpdatesEnabled","kind","state","status","entryId","entryKind","seq","updatedSeq","role","id","nextBeforeSeq","awaitingUserResponse","unreadThreadCount","unreadCount","unread","awaitingReason","needsAttention","type","fieldType","workflowStatus","mode","resolution","options"));
     /** Debug builds: the same shape for one read-only gateway history call (getAgentTranscriptTail). */
     String gatewayProbe(JSONObject body) throws Exception {
         if(!BuildConfig.DEBUG)throw new GrokCore.Failure("Debug only.",true);
@@ -168,14 +168,14 @@ final class BotAccount {
                 catch(Exception failed){result=SendStatus.UNREACHED;}
                 switch(check.answered(result,System.currentTimeMillis())){
                     case SendStatus.WAITING:return core.job(id);
-                    case SendStatus.SENT:SendStatus.ALL.end(nonce);return core.settle(id,null);
-                    case SendStatus.REJECTED:SendStatus.ALL.end(nonce);return core.settle(id,sendRefused(""));
+                    case SendStatus.SENT:SendStatus.ALL.end(nonce,check);return core.settle(id,null);
+                    case SendStatus.REJECTED:SendStatus.ALL.end(nonce,check);return core.settle(id,job.optInt("attempts"),sendRefused(""));
                     // Never sent again on its own: the user may (GrokCore.retry), with the same nonce.
-                    case SendStatus.NOT_FOUND:SendStatus.ALL.end(nonce);return core.settle(id,new GrokCore.Failure("Grok never got this message. Nothing was sent.",true,GrokCore.NOT_RECEIVED));
+                    case SendStatus.NOT_FOUND:SendStatus.ALL.end(nonce,check);return core.settle(id,job.optInt("attempts"),new GrokCore.Failure("Grok never got this message. Nothing was sent.",true,GrokCore.NOT_RECEIVED));
                     default:break;
                 }
             }
-            SendStatus.ALL.end(nonce);
+            SendStatus.ALL.end(nonce,check);
         }
         return core.poll(id);
     }
@@ -188,17 +188,27 @@ final class BotAccount {
     /** Forgets a watch message that never went out. Local only: nothing is sent. */
     void deleteMessage(String id) throws Exception {bound();core.delete(id);}
     JSONArray messages(String botId) throws Exception {bound();return core.messages(botId);}
+    JSONObject place(String messageId) throws Exception {bound();return core.place(messageId);}
+    JSONArray chatEnd(JSONObject place) throws Exception {bound();JSONArray entries=core.chatEnd(place);bound();return entries;}
+    /** The sign-in in use, as the app names it: what was begun under another isn't this one's. */
+    String identity() throws Exception {
+        JSONObject state=auth.state();if(!state.optBoolean("linked"))throw new GrokCore.Failure("Not signed in.",true,SIGNED_OUT);
+        return state.optString("account_key","")+"/"+state.optString("auth_generation","");
+    }
     JSONObject replyAfter(String messageId) throws Exception {bound();JSONObject reply=core.replyAfter(messageId);bound();return reply;}
     /**
      * Marks a Bot's chat read. Bots run on Grok's server keep that state there (SetGrokBotAgentClientState), as
      * Grok Bot Android 1.25.0 does; others, and a server that doesn't take it, use the gateway.
      */
-    void markRead(String botId) throws Exception {
-        bound();
+    void markRead(String botId) throws Exception {markRead(identity(),botId);}
+    /** Only for that sign-in ("account_key/auth_generation"), whatever happens meanwhile. */
+    void markRead(String identity,String botId) throws Exception {
+        signedInAs(identity);bound();
         if(serverRouted(botId)){
-            try{serverCall("SetGrokBotAgentClientState",new JSONObject().put("agentId",botId).put("markRead",true));
-                core.clearUnread(botId);return;}
+            try{serverCall("SetGrokBotAgentClientState",new JSONObject().put("agentId",botId).put("markRead",true),()->{signedInAs(identity);bound();});
+                signedInAs(identity);core.clearUnread(botId);return;}
             catch(GrokCore.Failure refused){if(!serverPathMissing(refused))throw refused;}
+            signedInAs(identity);
         }
         core.markRead(botId);
     }
@@ -237,9 +247,11 @@ final class BotAccount {
         return r!=null&&(r.status==403||r.status==404||r.status==412||r.status==501||"failed_precondition".equals(r.code)||"unimplemented".equals(r.code));
     }
     /** One GrokBotService request with this sign-in, recovering a 401 the way the sandbox start does. */
-    private JSONObject serverCall(String method,JSONObject body) throws Exception {
-        JSONObject context=auth.core.backendContext();bound();
-        return recovering(Clients.HTTP,method,body,context,this::bound);
+    private JSONObject serverCall(String method,JSONObject body) throws Exception {return serverCall(method,body,this::bound);}
+    /** check runs once the credentials for each try are at hand, right before it goes out. */
+    private JSONObject serverCall(String method,JSONObject body,Check check) throws Exception {
+        JSONObject context=auth.core.backendContext();check.run();
+        return recovering(Clients.HTTP,method,body,context,check);
     }
     /** One GetGrokBotSendStatus ask: what became of a message ({agentId, messageId, sessionId?, taskId?}). Read-only. */
     private JSONObject sendStatus(JSONObject request) throws Exception {
@@ -320,6 +332,7 @@ final class BotAccount {
         return recovering(client,"GrokBotService",method,body,context,check);
     }
     private JSONObject recovering(OkHttpClient client,String service,String method,JSONObject body,JSONObject context,Check check)throws Exception {
+        String asked=signIn(auth.state());
         try{return execute(client,backendRequest(service,method,context),body,false);}
         catch(GrokCore.Failure refused){
             if(refused.refusal==null)throw refused;
@@ -330,6 +343,8 @@ final class BotAccount {
             }
             if(recovered==GrokAuthCore.RENEWED||recovered==GrokAuthCore.VERSION_UPDATED){
                 JSONObject fresh=auth.core.backendContext();check.run();
+                // Never again for whoever signed in meanwhile.
+                if(!asked.equals(signIn(auth.state())))throw new GrokCore.Failure("Grok sign-in changed.",true);
                 try{return execute(client,backendRequest(service,method,fresh),body,false);}
                 catch(GrokCore.Failure again){throw explained(again);}
             }
@@ -465,6 +480,98 @@ final class BotAccount {
             auth.forgetConfig(GrokCore.configKey(config));config=GrokCore.validateConfig(auth.currentConfig());bound();
             try{gateway(config,"resolveAutoReviewApproval",body);}catch(GrokCore.Failure again){throw Approvals.problem(again,false);}
         }
+    }
+    /**
+     * Where a Bot's publish card stands ({proposal?, progress?}, see Publishing): Grok's own record of the proposal and,
+     * once it's answered, of the publish; open: about to be opened, so whether Grok has turned the app off as well.
+     * Read-only. Only for your own Bots, from their open chat.
+     */
+    JSONObject publishState(String chatBot,JSONObject card,boolean open) throws Exception {
+        ownChat(chatBot);JSONObject proposal,out=new JSONObject();
+        try{proposal=Publishing.find(publishCall("ListPublishProposals",Publishing.listBody(card)),card);}
+        catch(GrokCore.Failure refused){if(!refused.rejected)throw refused;throw Publishing.problem(refused);}
+        if(proposal==null)return out;
+        if(Publishing.needsReach(proposal))try{Publishing.reaching(proposal,publishCall("ListApps",new JSONObject()));}
+            catch(GrokCore.Failure refused){if(!refused.rejected||refused.status==401)throw refused;Publishing.reaching(proposal,null);}
+        out.put("proposal",proposal);
+        if(proposal.has("publishId")){String publish=proposal.getString("publishId");
+            // A look that doesn't get through leaves the rest standing; the card is read again anyway.
+            try{out.put("progress",Publishing.own(proposal,Publishing.progress(publishCall("GetPublishStatus",Publishing.statusBody(publish)))));}
+            catch(GrokCore.Failure unread){bound();if(unread.status==404&&"published".equals(proposal.optString("status")))out.put("progress",Publishing.forgotten(publish));}}
+        JSONObject progress=out.optJSONObject("progress");
+        if(open&&progress!=null&&"ready".equals(progress.optString("step")))try{if(Publishing.turnedOff(proposal,publishCall("ListApps",new JSONObject())))progress.put("step","off");}catch(GrokCore.Failure unread){bound();}
+        return out;
+    }
+    /**
+     * Publishes the app a Bot proposed, or turns it down, as the official apps do for every kind of Bot. The proposal is
+     * the one the card showed; it's read once more first, and if anything about it changed (answered on the phone, a new
+     * audience, newer files) nothing is sent and the card asks again. Sent once, never again on its own, not
+     * even when Grok refuses the sign-in's old key: that's renewed, and you answer again. identity: who tapped.
+     */
+    JSONObject answerPublish(String identity,String chatBot,JSONObject card,JSONObject proposal,boolean publish,boolean agreedToTerms) throws Exception {
+        Check still=()->{signedInAs(identity);ownChat(chatBot);};
+        still.run();JSONObject body=publish?Publishing.confirmBody(proposal,agreedToTerms):Publishing.dismissBody(proposal),reply;
+        if(!Publishing.unchanged(proposal,publishState(chatBot,card,false).optJSONObject("proposal")))throw new GrokCore.Failure(Publishing.CHANGED,true,Publishing.STALE);
+        boolean[] asked={false};
+        try{reply=publishCall(publish?"ConfirmPublishProposal":"DismissPublishProposal",body,()->{if(asked[0])throw new GrokCore.Failure(Publishing.AGAIN,true,Publishing.STALE);still.run();asked[0]=true;});}
+        catch(GrokCore.Failure refused){throw Publishing.problem(refused);}
+        JSONObject decided=reply.optJSONObject("proposal");
+        if(decided==null||!proposal.optString("proposalId").equals(GrokCore.text(decided,"proposalId")))throw new GrokCore.Failure(Publishing.UNSURE,false,Publishing.STALE);
+        JSONObject out=new JSONObject().put("proposal",Publishing.proposal(decided)),progress=Publishing.own(out.getJSONObject("proposal"),Publishing.progress(reply.optJSONObject("publish")));
+        if(progress!=null)out.put("progress",progress);
+        return out;
+    }
+    private void ownChat(String chatBot) throws Exception {
+        bound();JSONObject bot=selectedBot();
+        if(chatBot.isEmpty()||!chatBot.equals(bot.optString("id")))throw new GrokCore.Failure("Grok Bot changed. Nothing was sent.",true);
+        if(!bot.optBoolean("viewerIsOwner",true))throw new GrokCore.Failure("Answer this on your phone.",true,Publishing.ELSEWHERE);
+    }
+    /** How a cloud agent a Bot handed work to is doing, as Grok's own record says: busy, done or unknown. Read-only. */
+    String agentState(String agent) throws Exception {
+        JSONObject context=auth.core.backendContext();bound();
+        try{return agentState(recovering(Clients.HTTP,"BackgroundComposerService","GetBackgroundComposerInfo",new JSONObject().put("bcId",agent).put("doNotThrowIfSetupNotFinished",true),context,this::bound));}
+        // Gone, or not yours to see: nothing more will come of it. Anything else may be passing.
+        catch(GrokCore.Failure refused){if(refused.status==401||SIGNED_OUT.equals(refused.code))throw refused;return refused.status==403||refused.status==404?"done":"unknown";}
+    }
+    /** Its workflow status tells one waiting on something it started, which its plain status calls finished. */
+    static String agentState(JSONObject info){
+        JSONObject outer=info==null?null:info.optJSONObject("composer"),composer=outer==null?null:outer.optJSONObject("composer");if(composer==null)return "unknown";
+        String flow=GrokCore.text(composer,"workflowStatus").replace("CLOUD_AGENT_WORKFLOW_STATUS_",""),status=GrokCore.text(composer,"status").replace("BACKGROUND_COMPOSER_STATUS_","");
+        switch(flow.isEmpty()||flow.equals("UNSPECIFIED")?status:flow){
+            case "RUNNING":case "CREATING":case "NOT_YET_STARTED":case "WAITING_FOR_BACKGROUND_WORK":return "busy";
+            case "IDLE":case "FINISHED":case "ERROR":case "EXPIRED":case "ARCHIVED":return "done";
+            default:return "unknown";
+        }
+    }
+    /**
+     * A Bot's row with its working, read and muted state as Grok has it now, for when no live stream is open; null when it
+     * can't be read. The server's stream begins with that state for all its Bots, so one is opened just for that; the
+     * gateway's Bots come with its list, unless heard is what its open stream last said. Saves nothing.
+     */
+    JSONObject freshRow(String botId,JSONObject heard) throws Exception {
+        if(!serverRouted(botId)){if(heard!=null)return heard;bound();JSONObject row=core.rowNow(botId);bound();return row;}
+        if(ServerEvents.isOpen()&&SERVER_STATES.knows(botId))return savedBot(botId);
+        ServerTranscripts.States now=new ServerTranscripts.States();
+        try{watchServer(new JSONArray(),new ServerSink(){
+            public void opened(okhttp3.Call call){call.timeout().timeout(15,TimeUnit.SECONDS);}
+            public void connected(String identity){}
+            public boolean frame(JSONObject frame){JSONObject state=frame.optJSONObject("agentState");if(state==null)return true;now.apply(state);return !now.knows(botId);}
+        });}catch(GrokCore.Failure refused){if(SIGNED_OUT.equals(refused.code))throw refused;return null;}
+        catch(java.io.IOException unread){return null;}
+        GrokCore.RosterIndex index=rosterIndex();JSONObject base=index==null||!index.present?null:index.byId.get(botId);
+        return base==null||!now.knows(botId)?null:now.over(base,System.currentTimeMillis());
+    }
+    /** Its row as far as the watch knows without asking. Whether it's muted is left out when that may be old. */
+    JSONObject knownRow(String botId,JSONObject heard) throws Exception {
+        if(heard!=null&&!serverRouted(botId))return heard;
+        JSONObject row=savedBot(botId);if(row==null||ServerEvents.isOpen()&&SERVER_STATES.knows(botId))return row;
+        row=SameJson.copy(row);for(String key:new String[]{"notifyOnUpdatesEnabled","notifyOnlyMe","viewerIsOwner"})row.remove(key);return row;
+    }
+    private JSONObject publishCall(String method,JSONObject body) throws Exception {return publishCall(method,body,this::bound);}
+    /** still says, right before each sending, that the answer is still for this sign-in and Bot. */
+    private JSONObject publishCall(String method,JSONObject body,Check still) throws Exception {
+        JSONObject context=auth.core.backendContext();still.run();
+        return recovering(Clients.HTTP,Publishing.SERVICE,method,body,context,still);
     }
     /**
      * End call (HangUpGrokBotOutboundCall) or Take over (TransferGrokBotOutboundCall) for a phone call the open chat's
@@ -710,6 +817,7 @@ final class BotAccount {
         if(trays==null)throw new GrokCore.Failure("Grok returned unsupported trays.",true);
         return trays;
     }
+    private static String signIn(JSONObject state){return state.optString("account_key")+"/"+state.optString("auth_generation");}
     private void signedInAs(String identity) throws Exception {
         JSONObject state=auth.state();
         if(!state.optBoolean("linked")||!identity.equals(state.optString("account_key")+"/"+state.optString("auth_generation")))throw new GrokCore.Failure("Grok sign-in changed.",true);

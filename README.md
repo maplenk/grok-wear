@@ -48,6 +48,7 @@ Prefer adb? Follow the [manual install guide](docs/INSTALL.md).
 - **Call a favorite.** Pin a Bot, add a Tile or start a call from your watch face. Turn the crown to adjust the volume.
 - **Follow a task.** See which Bots are working, read recent messages and get a buzz when a Bot replies.
 - **Answer a question.** Choose a quick reply or review a request and tap **Allow** or **Deny**. Standing permissions stay on your phone.
+- **Publish an app.** Ask a Bot to build one, check who will be able to open it (and read any first-time publishing terms on the watch), then tap **Publish**. Scan the code or open it on your phone.
 
 [Explore all features and settings](docs/GUIDE.md)
 
@@ -58,7 +59,7 @@ This is an experimental client. It talks to Grok Bot's **private, undocumented c
 - Calls have no time limit. One where nobody has spoken for ten minutes ends by itself, to spare the battery. A dropped connection is redialled automatically for up to about two minutes.
 - The watch needs its own internet connection (Wi-Fi or LTE).
 - While Grok Wear is the watch's assistant, "Hey Google" and the watch's own assistant don't answer; choose another assistant in watch settings to switch back.
-- Reply alerts cover messages sent from the watch, for up to ten minutes after sending. Grok Bot's own push notifications go to its phone app only; Wear OS can mirror those to the watch, but tapping them opens the phone.
+- Reply alerts cover messages sent from the watch, for up to about two hours while the Bot is still working. After the first ten minutes the watch only checks now and then, so that alert can come some minutes late, or later still if the watch is asleep or offline. Restarting the watch ends it. Grok Bot's own push notifications go to its phone app only; Wear OS can mirror those to the watch, but tapping them opens the phone.
 
 ## Privacy and security
 

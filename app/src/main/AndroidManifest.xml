@@ -59,6 +59,9 @@
         </activity>
         <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" />
         <service android:name=".ReplyAlertService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- Looks in on a Bot whose work outlasts the reply alert. Only Android's job scheduler can start it. -->
+        <service android:name=".LongWork" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".LongWork$Due" android:exported="false" />
         <receiver android:name=".ReplyAlertService$MarkReadReceiver" android:exported="false" />
         <!-- Bound by Android only while Grok Wear is the digital assistant. -->
         <service android:name=".GrokAssistantService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">

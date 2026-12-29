@@ -539,4 +539,16 @@
     <string name="chat_new_messages">New messages</string>
     <string name="recent_title">Chats</string>
     <string name="recent_not_synced">Chat history isn’t synced to this watch.</string>
+
+    <!-- An app a Bot built and published: its card in the chat, its terms, and the screen with its link -->
+    <string name="publish_read_terms">Read the terms</string>
+    <string name="publish_terms_title">Publishing terms</string>
+    <string name="publish_opening">Opening…</string>
+    <string name="publish_still">Still publishing. Check back later.</string>
+    <string name="publish_no_link">Its link isn\'t ready yet. Try again in a minute.</string>
+    <!-- %1$s: the app's name -->
+    <string name="publish_qr_description">QR code that opens %1$s on your phone</string>
+    <string name="publish_on_my_phone">Open on phone</string>
+    <string name="publish_sent_to_phone">Check your phone</string>
+    <string name="publish_no_phone">Couldn\'t reach your phone. Scan the code instead.</string>
 </resources>
