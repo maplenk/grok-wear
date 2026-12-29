@@ -66,7 +66,7 @@
     <string name="settings_watch_colors_off">黑白</string>
     <string name="settings_screenshots">截屏</string>
     <string name="settings_screenshots_on">已允许，可显示你的对话</string>
-    <string name="settings_screenshots_off">已阻止，并在最近任务中隐藏s</string>
+    <string name="settings_screenshots_off">已阻止，并在最近任务中隐藏</string>
     <string name="settings_home_shows">主页面显示</string>
     <string name="settings_home_shows_one">单个 Bot</string>
     <string name="settings_home_shows_list">Bot 列表</string>
