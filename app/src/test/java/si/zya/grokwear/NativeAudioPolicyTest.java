@@ -19,6 +19,15 @@ public class NativeAudioPolicyTest {
         NativeAudio.CaptureGate gate=new NativeAudio.CaptureGate();gate.mute(false);
         long read=gate.begin();gate.mute(false);assertTrue(gate.accepts(read));
     }
+    @Test(timeout=5000) public void aMutedCaptureSleepsUntilUnmutedOrClosed() throws Exception {
+        NativeAudio.CaptureGate gate=new NativeAudio.CaptureGate();
+        java.util.concurrent.atomic.AtomicLong ticket=new java.util.concurrent.atomic.AtomicLong(-1);
+        Thread capture=new Thread(()->{try{ticket.set(gate.await());}catch(InterruptedException closed){ticket.set(-2);}});capture.start();
+        while(capture.getState()!=Thread.State.WAITING)Thread.sleep(1);
+        gate.mute(false);capture.join();assertTrue(gate.accepts(ticket.get()));
+        gate.mute(true);Thread closing=new Thread(()->{try{gate.await();}catch(InterruptedException closed){ticket.set(-2);}});closing.start();
+        closing.interrupt();closing.join();assertEquals(-2,ticket.get());
+    }
     @Test public void voicePlaysAsMediaOnTheWatchSpeaker() {
         assertTrue(NativeAudio.voiceAsMedia(new int[]{android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER},7));
         assertTrue(NativeAudio.voiceAsMedia(new int[0],1));
