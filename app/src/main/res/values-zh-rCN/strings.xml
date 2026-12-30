@@ -1,0 +1,539 @@
+<resources>
+    <!-- Shared buttons -->
+    <string name="action_back">返回</string>
+    <!-- The main call button, beside the voice glyph -->
+    <string name="action_talk">开始说话</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_try_again">重试</string>
+    <string name="action_report_problem">报告问题</string>
+    <!-- Read by TalkBack for a switch row -->
+    <string name="state_on">开</string>
+    <string name="state_off">关</string>
+    <!-- TalkBack: one option of several, picked or not -->
+    <string name="state_selected">已选择</string>
+    <string name="state_not_selected">未选择</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_reply_alerts">回复通知</string>
+    <string name="settings_reply_alerts_on">在 Bot 回复时发出提示音</string>
+    <string name="settings_reply_alerts_blocked">在手表设置中允许通知</string>
+    <string name="settings_newest_first">最新在前</string>
+    <string name="settings_newest_first_on">置顶最新消息</string>
+    <string name="settings_newest_first_off">置底最新消息</string>
+    <string name="settings_silent_replies">静默回复</string>
+    <string name="settings_silent_replies_on">将通话回复显示为文本</string>
+    <string name="settings_silent_replies_vibrate">手表震动：仅限文本</string>
+    <string name="settings_silent_replies_off">Bot 会读出它的回复</string>
+    <string name="settings_match_sound">同步手表声音</string>
+    <string name="settings_match_sound_on">震动模式下只显示文本</string>
+    <string name="settings_match_sound_off">忽略手表声音设置</string>
+    <!-- Settings row that opens the Microphone screen; the line under it is the microphone chosen -->
+    <string name="settings_microphone">麦克风</string>
+
+    <!-- Microphone: which microphone calls use -->
+    <string name="settings_app_icon">应用图标</string>
+    <string name="icon_title">应用图标</string>
+    <string name="icon_intro">手表可能需要一段时间来显示新图标。如果你将某个手表按键设置为打开 Grok Wear，请在更改完成后将其设置回去。</string>
+    <string name="icon_face">头像</string>
+    <string name="icon_face_detail">黑白</string>
+    <string name="icon_bubble_white">白色气泡</string>
+    <string name="icon_bubble_white_detail">黑白</string>
+    <string name="icon_bubble">橙色气泡</string>
+    <string name="icon_bubble_detail">初始图标</string>
+    <string name="mic_title">麦克风</string>
+    <string name="mic_intro">如果 Grok 无法通过手表听到你，尝试其他麦克风。将在下次通话时生效。</string>
+    <string name="mic_call">通话麦克风</string>
+    <string name="mic_recognition">语音识别麦克风</string>
+    <string name="mic_plain">主麦克风</string>
+    <string name="mic_call_detail">降低噪音，方便你和 Bot 交谈。在大多数手表上表现最佳。</string>
+    <string name="mic_raw_detail">在某些手表上更响。在 Bot 说话时关闭。点击它的头像来打断。</string>
+    <string name="settings_update_check">检查更新</string>
+    <string name="settings_update_check_off">不会检查新版本</string>
+    <string name="settings_update_check_on">每天检查一次 GitHub。不会发送任何与你相关的信息。</string>
+    <!-- %1$s: the newer version, such as 0.7.9 -->
+    <string name="settings_update_available">Grok Wear %1$s 已发布</string>
+    <string name="settings_update_get">更新至 %1$s</string>
+    <string name="settings_captions">通话字幕</string>
+<string name="settings_captions_on">在 Bot 说话时显示的文本</string>
+<string name="settings_captions_off">仅显示形象。静音回复仍会显示字幕。</string>
+    <string name="settings_assistant_button">助手按键</string>
+    <!-- %1$s: the Bot the button calls, such as a Bot's name or "your main Bot" -->
+    <string name="settings_assistant_button_on">长按手表的助手按键来呼叫 %1$s</string>
+    <string name="settings_assistant_button_off">已关闭。打开以通过长按助手按键（Pixel Watch 上的表冠）来呼叫 %1$s</string>
+    <string name="settings_watch_colors">手表颜色</string>
+    <string name="settings_watch_colors_on">匹配你的表盘</string>
+    <string name="settings_watch_colors_off">黑白</string>
+    <string name="settings_home_shows">主页面显示</string>
+    <string name="settings_home_shows_one">单个 Bot</string>
+    <string name="settings_home_shows_list">Bot 列表</string>
+
+    <!-- Choosing the Bot a watch-face complication calls, in the watch face editor -->
+    <string name="complication_setup_title">呼叫哪个 Bot？</string>
+    <string name="complication_main">主 Bot</string>
+    <string name="complication_main_detail">你的主要 Bot</string>
+    <string name="complication_recent">最近</string>
+    <string name="complication_recent_detail">你上次呼叫的 Bot</string>
+    <string name="complication_any">或总是呼叫的</string>
+    <string name="complication_signed_out">登录 Grok Wear 来选择你的任意 Bots。</string>
+    <string name="settings_help">帮助</string>
+    <string name="settings_account">账号</string>
+    <string name="settings_signed_in">已登录</string>
+    <string name="settings_demo_mode">演示模式</string>
+    <string name="settings_sign_out">退出登录</string>
+    <string name="settings_about">关于</string>
+    <!-- %1$s: this app’s version, e.g. 0.8.0 -->
+    <string name="settings_version">版本 %1$s</string>
+    <string name="settings_about_text">非官方 Grok 客户端。不隶属于也不受 xAI 或 Cursor 认可。\n任务发送到你的 Bot · 通话共享这个 Bot 的主会话。</string>
+    <!-- %1$s: GitHub usernames of everyone who has helped, as a list ("a, b and c"). -->
+    <string name="settings_thanks">感谢 %1$s 贡献的代码、测试、bug 报告和想法。</string>
+
+    <!-- Words used on several cards and buttons -->
+    <string name="action_send">发送</string>
+    <string name="state_sending">发送中…</string>
+    <string name="state_sent">已发送</string>
+
+    <!-- The answers to a request for your OK, with approval_deny -->
+    <string name="action_call">呼叫</string>
+    <string name="approval_needed">需要批准</string>
+
+    <!-- Review before sending a message -->
+    <!-- %1$s: Bot name -->
+    <string name="compose_hint">给 %1$s 发送消息</string>
+    <string name="compose_edit">编辑消息</string>
+    <!-- One tap answers offered above the keyboard; sent to the Bot as they are here -->
+    <string-array name="quick_replies">
+        <item>是</item>
+        <item>否</item>
+        <item>谢谢！</item>
+        <item>告诉我更多</item>
+        <item>稍后提醒我</item>
+        <item>有什么新情况？</item>
+    </string-array>
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_to">发送至 %1$s？</string>
+    <!-- %1$s: who asked, e.g. a caller's name -->
+    <string name="compose_answer">回复 %1$s？</string>
+    <string name="compose_answer_call">接听通话？</string>
+    <!-- %1$s: the message -->
+    <string name="compose_message_description">消息：%1$s。编辑</string>
+    <!-- %1$s: Bot name -->
+    <string name="compose_send_description">发送至 %1$s</string>
+    <string name="compose_send_answer_description">发送你的回答</string>
+    <string name="outgoing_resend">未发送 · 点击重试</string>
+    <string name="outgoing_not_sent">未发送</string>
+    <string name="outgoing_unconfirmed">未确认 · 点击重试</string>
+    <!-- %1$s: your message; %2$s: its state, e.g. Sending… -->
+    <string name="outgoing_description">你：%1$s。%2$s</string>
+    <!-- %1$s: "This Bot is out of usage…"; %2$s: when it resets, e.g. "Resets today at 9:00 AM" -->
+    <string name="usage_with_reset">%1$s %2$s。</string>
+    <string name="usage_owner_out">这个 Bot 所有者的额度已耗尽。</string>
+
+    <!-- A phone call the Bot is on -->
+    <string name="phone_call_take_over">接管</string>
+    <!-- %1$s: who the call is with -->
+    <string name="phone_call_take_over_description">接管与 %1$s 的通话</string>
+    <string name="phone_call_end">结束通话</string>
+    <string name="phone_call_end_confirm">再次点击以结束</string>
+
+    <!-- Questions from a Bot or from a call -->
+    <string name="question_title">问题</string>
+    <string name="question_phone_call">手机通话</string>
+    <string name="question_your_answer">你的回答</string>
+    <string name="question_answer_needed">需要回答</string>
+    <string name="question_answer_on_phone">在手机上回答</string>
+    <!-- %1$s: the question -->
+    <string name="question_answer_description">回答：%1$s</string>
+    <string name="question_skip">跳过</string>
+    <!-- %1$s: the question -->
+    <string name="question_skip_description">跳过：%1$s</string>
+    <string name="question_dismissed">已忽略</string>
+    <string name="question_dismiss_description">忽略问询</string>
+    <string name="question_choose_all">选择所有适用的选项</string>
+    <string name="question_answer_in_chat">或在下方聊天中回答</string>
+
+    <!-- %1$s: Bot name. The Bot asks to run something on your phone -->
+    <string name="phone_tool_title">%1$s 想要使用你的手机</string>
+
+    <!-- Approvals and tasks, not yet supported on the watch -->
+    <string name="approval_title">需要你的批准</string>
+    <string name="approval_unavailable">审批功能在此手表上不可用。请在手机或桌面端进行批准。</string>
+    <string name="approval_approve">批准</string>
+    <string name="approval_deny">拒绝</string>
+    <string name="task_title">需要关注</string>
+    <string name="task_unavailable">任务在此手表上暂不可用。</string>
+
+    <!-- Sign-out confirmation -->
+    <string name="signout_title">登出？</string>
+    <string name="signout_text">移除此手表的 Grok 登录和本地 Grok 数据？你的 Bots 和对话保留在你的 Grok 账号中。</string>
+    <string name="signout_action">登出</string>
+    <string name="signout_busy_title">登出中…</string>
+    <string name="signout_busy_text">移除此手表的 Grok 登录和本地 Grok 数据。</string>
+    <string name="signout_failed">无法完成登出。请检查账号状态后重试。</string>
+
+    <!-- Offline and error screens -->
+    <string name="offline_title">你已离线</string>
+    <string name="offline_text">检查 Wi-Fi 或你的手表的移动连接。</string>
+    <string name="error_title">语音聊天失败</string>
+    <string name="error_text">通话意外结束。</string>
+    <!-- Welcome and sign-in -->
+    <string name="welcome_tagline">和你的 Bots 聊天。</string>
+    <string name="welcome_own_account">用你自己的 Grok 账号登录</string>
+    <string name="welcome_preview">模拟环境 · 无麦克风</string>
+    <string name="welcome_unofficial">非官方 Grok 客户端</string>
+    <string name="action_sign_in">登录</string>
+    <string name="qr_title">连接 Grok</string>
+    <string name="qr_description">Grok 登录二维码</string>
+    <string name="qr_scan">用你的手机扫描</string>
+    <string name="qr_demo_title">演示二维码</string>
+    <string name="qr_demo_description">演示二维码</string>
+    <string name="qr_demo_note">仅演示 · 未登录</string>
+    <string name="qr_unavailable">二维码不可用</string>
+    <string name="action_new_code">获取新代码</string>
+    <string name="expired_title">登录已过期</string>
+    <string name="expired_text">获取新代码以连接你的账号。</string>
+
+    <!-- Call dropped -->
+    <string name="dropped_title">通话掉线</string>
+    <string name="action_talk_again">再次呼叫</string>
+
+    <!-- Account problems -->
+    <string name="account_offline_title">无法连接至 Grok</string>
+    <string name="account_offline_retrying">自动重试中。</string>
+    <string name="account_attention_title">需要注意</string>
+    <string name="action_open_on_phone">在手机上打开</string>
+    <string name="action_sign_in_again">再次登录</string>
+    <!-- Reply alerts and assistant button setup; the titles are Settings' row names -->
+    <string name="action_turn_on">打开</string>
+    <string name="action_not_now">暂不</string>
+    <string name="alerts_setup_text">在 Bot 回复时发出提示音，即使你已经离开了应用。</string>
+    <string name="setup_change_later">随时可在设置中更改。</string>
+    <!-- %1$s: the Bot the button calls, as in settings_assistant_button_on -->
+    <string name="button_setup_text">长按手表的助手按键来呼叫 %1$s：Galaxy Watch 上的主屏幕按钮，Pixel Watch 上的表冠。</string>
+    <string name="button_setup_note">Grok Wear 会代替手表原有的数字助手。随时可在设置中更改。</string>
+
+    <!-- A newer version; %1$s is the version, such as 0.8.1 -->
+    <string name="update_current">Grok Wear 已更新至最新版本</string>
+    <string name="update_title">Grok Wear %1$s</string>
+    <string name="update_qr_description">Grok Wear%1$s的 GitHub 二维码</string>
+    <string name="update_text">使用你的手机扫描来下载和查看新变化。按照你安装此版本的方式来安装它。你的登录和设置会保留。</string>
+
+    <!-- Fixing account access on the phone -->
+    <string name="access_title">在你的手机上打开</string>
+    <string name="access_qr_description">手机端 Grok Bot 的二维码</string>
+    <!-- "Try again" is the button action_try_again on the screen this returns to -->
+    <string name="access_text">你的手机会打开 Grok 的页面。完成后返回并点击重试。</string>
+
+    <!-- On a call -->
+    <string name="action_start_voice_chat">开始语音聊天</string>
+    <string name="call_calling">呼叫中…</string>
+    <string name="call_loading_chat">加载聊天中…</string>
+    <string name="call_paused_short">已暂停</string>
+<string name="call_interrupt">打断 %1$s</string>
+<string name="captions_latest">最新字幕</string>
+<string name="call_reconnecting">重连中…</string>
+<string name="call_ending">结束中…</string>
+    <!-- The dimmed call screen while the wrist is down -->
+    <string name="ambient_in_call">通话中</string>
+    <string name="ambient_muted">已静音</string>
+    <string name="ambient_dropped">通话已掉线</string>
+    <string name="call_mute">静音</string>
+    <string name="call_unmute">取消静音</string>
+    <string name="call_resume">继续</string>
+    <string name="call_hang_up">挂断</string>
+    <string name="audio_output">音频输出</string>
+    <string name="call_mic_muted">麦克风静音</string>
+    <!-- TalkBack: the mute button's state -->
+    <string name="call_paused_state">通话已暂停。点击继续</string>
+    <string name="call_muted_state">麦克风静音。Bot 音频保持开启</string>
+    <string name="call_mic_on_state">麦克风开启</string>
+    <!-- TalkBack; %1$s: the call's status, such as Connecting… -->
+    <string name="call_status_description">语音聊天状态：%1$s</string>
+    <!-- TalkBack; %1$d of %2$d steps -->
+    <string name="call_volume_description">语音音量 %1$d/%2$d</string>
+    <!-- Title of the full-screen caption when the speaker isn't known -->
+    <!-- Who said a line, before what they said -->
+    <string name="speaker_you">你</string>
+    <string name="talk_unlock_first">在你的手表解锁时点击来呼叫。</string>
+    <string name="talk_mic_needed">需要麦克风权限。请在手表设置中启用，然后点击呼叫。</string>
+
+    <!-- Notifications, and their channels in the watch's settings -->
+    <string name="channel_voice">语音聊天</string>
+    <string name="channel_replies">Bot 消息</string>
+    <string name="channel_attention">需要你的输入</string>
+    <string name="channel_system_alerts">账户与系统警报</string>
+    <string name="channel_waiting">等待回复</string>
+    <string name="notice_voice_return">语音聊天 · 点击返回</string>
+    <string name="notice_voice_muted">语音聊天 · 已静音</string>
+    <string name="notice_voice_connecting">正在连接到你的 Bot</string>
+    <string name="notice_waiting">等待回复</string>
+    <string name="notice_reply">回复</string>
+    <string name="notice_mark_read">标记为已读</string>
+    <!-- %1$s: Bot name, or bot_your_bot_inline -->
+    <string name="notice_reply_to">回复 %1$s</string>
+    <!-- What the lock screen shows in place of the text -->
+    <string name="notice_new_reply">新回复</string>
+    <string name="notice_new">新通知</string>
+    <!-- A reply whose text the watch doesn't have -->
+    <string name="notice_new_message">新消息</string>
+    <string name="notice_needs_ok">等你确认</string>
+    <string name="notice_answer_in_chat">在聊天中回复</string>
+
+    <!-- The Tile and the watch-face complication -->
+    <string name="tile_signed_out">在手表应用中登录</string>
+    <string name="tile_empty">选择一个主要 Bot 或在应用中固定 Bots</string>
+    <string name="tile_all_bots">所有 Bots</string>
+    <string name="tile_open">打开</string>
+    <string name="complication_open">打开 Grok Wear</string>
+    <!-- The "Needs you" complication. The short ones fit about seven characters. -->
+    <plurals name="needs_face_count">
+        <item quantity="one">%d 需要你</item>
+        <item quantity="other">%d 需要你</item>
+    </plurals>
+    <plurals name="needs_face_short_count">
+        <item quantity="one">%d 等待</item>
+        <item quantity="other">%d 等待</item>
+    </plurals>
+    <string name="needs_face_short_one">等待中</string>
+    <string name="needs_face_none">没有等待</string>
+    <string name="needs_face_short_none">一切就绪</string>
+    <string name="needs_face_one_description">%1$s 需要你。打开聊天</string>
+    <plurals name="needs_face_many_description">
+        <item quantity="one">%1$d Bot 需要你。打开 %2$s</item>
+        <item quantity="other">%1$d Bots 需要你。打开 %2$s</item>
+    </plurals>
+    <string name="needs_face_none_description">没有 Bot 需要你。打开 Grok Wear</string>
+
+    <!-- After a call -->
+    <string name="after_call_ended">通话已结束</string>
+    <!-- %1$s: how long the call ran, such as 1:42 -->
+    <string name="after_call_ended_time">通话已结束 · %1$s</string>
+    <string name="after_call_saving">正在保存至对话…</string>
+    <string name="after_call_saved">已保存至对话</string>
+    <string name="after_call_later">将在可用时保存至对话</string>
+    <string name="after_call_not_saved">无法保存至对话</string>
+    <string name="action_call_again">再次呼叫</string>
+    <string name="action_open_chat">打开对话</string>
+    <string name="action_done">完成</string>
+
+    <!-- The last call's transcript -->
+    <string name="transcript_title">上次通话</string>
+    <!-- %1$s: the Bot's name; %2$s: how long the call ran, such as 1:42 -->
+    <string name="transcript_detail">%1$s · %2$s</string>
+    <string name="transcript_empty">本次通话没有内容。</string>
+    <string name="action_transcript">通话记录</string>
+    <string name="action_last_call">上次通话</string>
+
+    <!-- A Bot's chat (Ready) -->
+    <!-- %1$s: Bot name -->
+    <string name="ready_current_bot">当前 Bot：%1$s</string>
+    <!-- Under the Bot's name in the demo preview, before any message -->
+    <string name="ready_preview_excerpt">准备好后即可开始</string>
+    <string name="ready_chat">对话</string>
+    <string name="ready_no_messages">未加载消息</string>
+    <string name="ready_load_older">加载更早的消息</string>
+    <!-- %1$s: call length, e.g. 1:42 -->
+    <string name="ready_voice_chat">语音聊天 · %1$s</string>
+    <string name="sync_saving">正在保存共享历史…</string>
+    <string name="sync_saved">共享历史已保存</string>
+    <string name="sync_pending">语音同步待处理</string>
+    <string name="sync_failed">无法保存历史</string>
+    <!-- Below a call, for the transcript and the call's own settings -->
+    <string name="call_extras_settings">语音通话设置</string>
+    <string name="voice_setting_voice">语音</string>
+    <string name="voice_setting_speed">速度</string>
+    <string name="voice_setting_language">语言</string>
+    <string name="voice_default">默认</string>
+    <string name="voice_language_auto">自动</string>
+    <string name="voice_saving">%1$s · 保存中…</string>
+    <string name="voice_failed">无法保存。请重试。</string>
+    <string name="voice_owner_only">只有 Bot 的所有者才能更改其声音。</string>
+    <string-array name="voice_languages">
+        <item>英语</item>
+        <item>阿拉伯语（埃及）</item>
+        <item>阿拉伯语（沙特阿拉伯）</item>
+        <item>阿拉伯语（阿联酋）</item>
+        <item>孟加拉语</item>
+        <item>加泰罗尼亚语</item>
+        <item>中文（简体）</item>
+        <item>丹麦语</item>
+        <item>荷兰语</item>
+        <item>芬兰语</item>
+        <item>法语</item>
+        <item>德语</item>
+        <item>印地语</item>
+        <item>匈牙利语</item>
+        <item>印度尼西亚语</item>
+        <item>意大利语</item>
+        <item>日语</item>
+        <item>韩语</item>
+        <item>波兰语</item>
+        <item>葡萄牙语（巴西）</item>
+        <item>葡萄牙语（葡萄牙）</item>
+        <item>俄语</item>
+        <item>西班牙语（墨西哥）</item>
+        <item>西班牙语（西班牙）</item>
+        <item>瑞典语</item>
+        <item>泰语</item>
+        <item>土耳其语</item>
+        <item>越南语</item>
+    </string-array>
+
+    <!-- The Bot page's chat while it loads -->
+    <string name="history_loading">加载历史中…</string>
+    <string name="history_stale">正在显示上次加载的消息</string>
+
+    <string name="history_refresh_failed">无法刷新历史。</string>
+    <string name="history_partial">无法加载部分语音消息。</string>
+    <string name="history_failed">无法加载消息。返回时会自动刷新。</string>
+    <!-- TalkBack: a chat message. %1$s: who wrote it; %2$s: what it says -->
+    <string name="message_read_description">%1$s：%2$s。点击阅读</string>
+    <string name="message_unavailable">消息不可用</string>
+
+    <!-- Report a problem -->
+    <string name="report_qr_description">GitHub 新 issue 的二维码</string>
+    <string name="report_text_email">你的手机将打开一封已填充详情的发送给 Grok Wear 开发者的电子邮件。说明发生了什么，然后发送它。</string>
+    <string name="report_text_issue">你的手机将打开一封已填充详情的 GitHub issue。说明发生了什么，然后提交它。GitHub issues 是公开的。</string>
+    <string name="report_contents">它包含你的手表型号、应用的版本、你的登录状态和一份最近加载和调用的简短日志：时间、网络和错误。没有来自你聊天的内容，且没有名称、ID 或令牌。</string>
+    <!-- %1$s: the log ID, as sent in the report -->
+    <string name="report_log_id">日志 ID %1$s 已包含在消息中，所以开发者可以找到你已发送的日志。</string>
+    <string name="report_send_logs_title">发送日志给开发者（Sentry）</string>
+    <string name="report_send_logs_text">默认关闭。开启时，发送日志上传这些详细信息和完整的最近日志（最多 60 行时间、网络和错误）给开发者的故障服务 Sentry，并且添加一个日志 ID 到消息中。绝无你的聊天、Bot 名称、账号 ID 或 令牌。最多保留 30 天。</string>
+    <!-- %1$s: On or Off -->
+    <string name="report_send_logs_toggle">发送日志：%1$s</string>
+    <string name="report_send_logs_on_description">通过 Sentry 向开发者发送日志，已开启。默认关闭。双击关闭</string>
+    <string name="report_send_logs_off_description">通过 Sentry 向开发者发送日志，未开启。默认关闭。双击打开</string>
+    <string name="report_send_logs_now">发送日志</string>
+    <string name="report_sending_logs">日志发送中…</string>
+    <!-- %1$s: why, as a full sentence. The code is the QR code above -->
+    <string name="report_logs_refused">%1$s 上方的代码仍然有效。</string>
+    <string name="report_logs_failed">无法发送日志。上方的代码仍然有效。</string>
+    <string name="report_use_issue">换用 GitHub issue</string>
+    <string name="report_use_email">换用电子邮件</string>
+    <!-- Bot list details (diagnostics); times in the log are UTC -->
+    <string name="bot_details_title">Bot 列表详情</string>
+    <string name="bot_details_loading">加载中…</string>
+    <string name="bot_details_loaded">已加载</string>
+    <!-- %1$s: the connection, such as "Wi-Fi 20 Mbps" -->
+    <string name="bot_details_network">网络：%1$s</string>
+    <!-- %1$s: how long ago, such as "5 min ago" -->
+    <string name="bot_details_loaded_at">上次加载：%1$s</string>
+    <string name="bot_details_never">上次加载：此手表尚未加载过</string>
+    <string name="bot_details_last_error">上次报错（UTC）</string>
+    <string name="bot_details_recent">最近（UTC）</string>
+    <string name="bot_details_nothing">暂无记录</string>
+
+    <!-- A Bot's actions, from a long press in the Bot list; %1$s is the Bot's name -->
+    <string name="bot_unnamed">未命名 Bot</string>
+    <!-- In place of a name: on its own, then inside a sentence such as "Reply to %1$s" -->
+    <string name="bot_your_bot">你的 Bot</string>
+    <string name="bot_your_bot_inline">你的 Bot</string>
+    <!-- Stand in for the Bot name in settings_assistant_button_on -->
+    <string name="bot_your_main">你的主 Bot</string>
+    <string name="bot_last_opened">你上次打开的 Bot，因为你没有主 Bot</string>
+    <string name="bot_talk_description">和 %1$s 对话</string>
+    <!-- %1$s: Bot name -->
+    <string name="bot_call_description">呼叫 %1$s</string>
+    <string name="home_chat_description">和 %1$s 聊天</string>
+    <string name="home_open_chat">打开对话</string>
+    <string name="home_settings_update_description">%1$s，%2$s</string>
+    <string name="home_list_needs_you_description">Bots，另外一个 Bot 需要你</string>
+    <!-- TalkBack: page position in vertical Home pager, e.g. "1 of 5" -->
+    <string name="home_page_position">%1$d/%2$d</string>
+    <string name="bot_show">在列表显示</string>
+    <string name="bot_hide">从列表隐藏</string>
+    <string name="bot_show_description">在 Bot 列表显示 %1$s</string>
+    <string name="bot_hide_description">在此手表的 Bot 列表中隐藏 %1$s</string>
+
+    <!-- Bot list (Home) -->
+    <string name="bot_primary">主 Bot</string>
+    <string name="bot_ready_to_talk">已准备好说话</string>
+    <string name="bots_title">Bots</string>
+    <string name="bots_pin_hint">长按一个 Bot 来固定它</string>
+    <string name="bots_choose_to_call">选择一个 Bot 来呼叫</string>
+    <string name="bots_no_main">没有主 Bot。在你手机上的 Grok Bot 应用中选择一个。</string>
+    <string name="bots_switching">正在切换 Bot…</string>
+    <!-- Heading of the folded section of Bots hidden on this watch -->
+    <string name="bots_hidden">已隐藏</string>
+    <!-- Heading for Bots in none of the desktop app's sections -->
+    <string name="bots_other">其它 Bots</string>
+    <plurals name="bots_count">
+        <item quantity="one">%d Bot</item>
+        <item quantity="other">%d Bots</item>
+    </plurals>
+    <!-- TalkBack: a section of the list, folded or not -->
+    <string name="section_collapsed">已折叠</string>
+    <string name="section_expanded">已展开</string>
+    <!-- Under a Bot's name -->
+    <string name="bot_needs_you">需要你</string>
+    <string name="bot_working">工作中…</string>
+    <!-- TalkBack, after a Bot's or an option's name, with commas between -->
+    <string name="bot_spoken_needs_you">需要你</string>
+    <string name="bot_spoken_working">工作中</string>
+    <plurals name="bot_spoken_unread_count">
+        <item quantity="one">%d 未读</item>
+        <item quantity="other">%d 未读</item>
+    </plurals>
+    <string name="bot_spoken_unread">未读</string>
+    <string name="bot_spoken_pinned">已固定</string>
+    <string name="bot_spoken_selected">已选择</string>
+    <string name="bot_spoken_not_selected">未选择</string>
+    <string name="bots_none">还没有 Bots</string>
+    <string name="bots_loading">加载 Bots 中…</string>
+    <!-- %1$d: seconds so far; %2$s: network type, e.g. Wi-Fi -->
+    <string name="bots_loading_time">加载 Bots 中… %1$d s · %2$s</string>
+    <string name="bots_loading_slow">连接较慢时，可能需要长达一分钟。</string>
+    <!-- %1$s: how long ago, e.g. "5 min ago" -->
+    <string name="bots_updated">已更新 %1$s</string>
+    <string name="action_refresh">刷新</string>
+    <string name="action_refreshing">刷新中…</string>
+    <string name="action_details">详情</string>
+    <string name="time_just_now">刚刚</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%d 分钟前</item>
+        <item quantity="other">%d 分钟前</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%d 小时前</item>
+        <item quantity="other">%d 小时前</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="one">%d 天前</item>
+        <item quantity="other">%d 天前</item>
+    </plurals>
+
+    <!-- Pinned Bots -->
+    <!-- Under the "+N" tile that opens the rest of the pinned Bots -->
+    <string name="pins_more">更多</string>
+    <plurals name="pins_more_description">
+        <item quantity="one">多显示 %d 个已固定的 Bot</item>
+        <item quantity="other">多显示 %d 个已固定的 Bots</item>
+    </plurals>
+    <string name="pin_save_failed">无法保存。请重试</string>
+    <!-- Shown together as one line, the first part in amber -->
+    <string name="pins_full">固定已满。</string>
+    <string name="pins_full_hint">请先取消固定一个。</string>
+    <string name="pin_offline">连接以固定</string>
+    <string name="pin_pinned">已固定</string>
+    <string name="pin_pin">固定</string>
+    <string name="pin_unpin">取消固定</string>
+    <string name="pin_pinning">固定中…</string>
+    <string name="pin_unpinning">取消固定中…</string>
+    <!-- %1$s: Bot name -->
+    <string name="pin_pin_description">固定 %1$s</string>
+    <string name="pin_unpin_description">取消固定 %1$s</string>
+    <string name="pin_pinning_description">正在固定 %1$s</string>
+    <string name="pin_unpinning_description">正在取消固定 %1$s</string>
+
+    <!-- A Bot's chat -->
+    <string name="action_message">消息</string>
+    <!-- %1$s: Bot name -->
+    <string name="message_description">发送一条文本消息给 %1$s</string>
+    <!-- %1$s: Bot name -->
+    <string name="chat_call_description">呼叫 %1$s</string>
+    <string name="chat_time_today">今天</string>
+    <string name="chat_time_yesterday">昨天</string>
+    <string name="chat_new_messages">新消息</string>
+    <string name="recent_title">对话</string>
+    <string name="recent_not_synced">对话记录未同步到此手表。</string>
+</resources>

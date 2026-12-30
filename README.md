@@ -48,6 +48,7 @@ Prefer adb? Follow the [manual install guide](docs/INSTALL.md).
 - **Call a favorite.** Pin a Bot, add a Tile or start a call from your watch face. Turn the crown to adjust the volume.
 - **Follow a task.** See which Bots are working, read recent messages and get a buzz when a Bot replies.
 - **Answer a question.** Choose a quick reply or review a request and tap **Allow** or **Deny**. Standing permissions stay on your phone.
+- **Publish an app.** Ask a Bot to build one, check who will be able to open it (and read any first-time publishing terms on the watch), then tap **Publish**. Scan the code or open it on your phone.
 
 [Explore all features and settings](docs/GUIDE.md)
 
@@ -58,14 +59,14 @@ This is an experimental client. It talks to Grok Bot's **private, undocumented c
 - Calls have no time limit. One where nobody has spoken for ten minutes ends by itself, to spare the battery. A dropped connection is redialled automatically for up to about two minutes.
 - The watch needs its own internet connection (Wi-Fi or LTE).
 - While Grok Wear is the watch's assistant, "Hey Google" and the watch's own assistant don't answer; choose another assistant in watch settings to switch back.
-- Reply alerts cover messages sent from the watch, for up to ten minutes after sending. Grok Bot's own push notifications go to its phone app only; Wear OS can mirror those to the watch, but tapping them opens the phone.
+- Reply alerts cover messages sent from the watch, for up to about two hours while the Bot is still working. After the first ten minutes the watch only checks now and then, so that alert can come some minutes late, or later still if the watch is asleep or offline. Restarting the watch ends it. Grok Bot's own push notifications go to its phone app only; Wear OS can mirror those to the watch, but tapping them opens the phone.
 
 ## Privacy and security
 
 - Your sign-in stays on the watch, encrypted with a key held in the Android Keystore. It is sent only to Grok Bot's own servers.
 - Audio streams directly between the watch and xAI's realtime voice service. No other server is involved, and no audio is stored.
 - The final text of each call is saved to your Bot's history in your Grok account, as the official apps do.
-- No analytics, ads or tracking. Screenshots of account screens are blocked.
+- No analytics, ads or tracking. Screenshots of account screens are blocked unless you allow them in Settings; the sign-in screen is always blocked.
 
 See [privacy and optional diagnostics](PRIVACY.md) or [report a vulnerability](SECURITY.md).
 
@@ -115,6 +116,9 @@ Grok Wear is better for everyone who wrote code, tested it on their watch, repor
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/dotgva"><img src="https://avatars.githubusercontent.com/u/113857591?v=4?s=64" width="64px;" alt="DG⚡️𝕏"/><br /><sub><b>DG⚡️𝕏</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/issues?q=author%3Adotgva" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/hyung73-cloud"><img src="https://avatars.githubusercontent.com/u/272755926?v=4?s=64" width="64px;" alt="hyung73-cloud"/><br /><sub><b>hyung73-cloud</b></sub></a><br /><a href="#ideas-hyung73-cloud" title="Ideas, Planning, & Feedback">🤔</a></td>
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/BBollhalder"><img src="https://avatars.githubusercontent.com/u/368594513?v=4?s=64" width="64px;" alt="BBollhalder"/><br /><sub><b>BBollhalder</b></sub></a><br /><a href="https://github.com/maplenk/grok-wear/issues?q=author%3ABBollhalder" title="Bug reports">🐛</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/NanQing233"><img src="https://avatars.githubusercontent.com/u/259215807?v=4?s=64" width="64px;" alt="南清"/><br /><sub><b>南清</b></sub></a><br /><a href="#translation-NanQing233" title="Translation">🌍</a></td>
     </tr>
   </tbody>
 </table>

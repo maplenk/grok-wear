@@ -35,8 +35,8 @@ android {
         applicationId = 'si.zya.grokwear'
         minSdk = 30
         targetSdk = 36
-        versionCode = 53
-        versionName = '0.9.0'
+        versionCode = 54
+        versionName = '0.9.1'
         buildConfigField 'String', 'SENTRY_DSN', "\"${sentryDsn}\""
         buildConfigField 'String[]', 'CONTRIBUTORS', "new String[]{" + contributors.collect { "\"${it}\"" }.join(',') + "}"
         // On-device tests run on an emulator only (ANDROID_SERIAL), never a personal watch.
@@ -262,6 +262,8 @@ dependencies {
         exclude group: 'androidx.swiperefreshlayout'
         exclude group: 'androidx.dynamicanimation'
     }
+    // Opens a published app's link on the watch's phone.
+    implementation 'androidx.wear:wear-remote-interactions:1.2.0'
     // The Tile beside the watch face.
     implementation 'androidx.wear.tiles:tiles:1.6.2'
     implementation 'androidx.wear.protolayout:protolayout:1.4.2'

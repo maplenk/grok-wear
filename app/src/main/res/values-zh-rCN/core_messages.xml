@@ -1,0 +1,237 @@
+<resources>
+    <!-- What the app's core says: refusals, failed calls, and the words on request, call and question cards. The core
+         writes these in English, because problem reports and saved state keep them that way; CoreText finds each one
+         here by its default (English) text and shows the translation. So the English must match the Java exactly,
+         which CoreTextTest checks. The list CoreText looks them up in is in values/ only. -->
+    <!-- Requests for your OK, on a card in the chat. %1$s is a Bot's name unless noted. -->
+    <!-- %1$s: who the call is to -->
+    <string name="core_place_a_phone_call">要打电话吗？</string>
+    <string name="core_call">呼叫 %1$s？</string>
+    <string name="core_send_this_to_your_call">把这个发送到你的通话吗？</string>
+    <string name="core_wants_to_make_phone_calls_for">%1$s 想代你打电话</string>
+    <string name="core_claim_an_email_address_for_your">为你的 Bots 申请一个电子邮件地址吗？</string>
+    <string name="core_allow_to_run_a_command_on">要允许 %1$s 在你的计算机上运行命令吗？</string>
+    <string name="core_allow_to_run_a_command">允许 %1$s 运行命令吗？</string>
+    <string name="core_allow_to_use_a_connected_app">允许 %1$s 使用已连接的应用吗？</string>
+    <string name="core_allow_once">允许一次</string>
+    <string name="core_allow">允许</string>
+    <string name="core_answer_on_your_computer">在你的电脑上回答</string>
+    <string name="core_approved_to_send">已批准发送</string>
+    <string name="core_allowed_once">已允许一次</string>
+    <string name="core_always_allowed">总是允许</string>
+    <string name="core_denied">已拒绝</string>
+    <string name="core_request_expired">请求已过期</string>
+    <string name="core_expired">已过期</string>
+    <string name="core_closed">已关闭</string>
+    <!-- What a command does (%1$s) and the folder it runs in (%2$s); "local" is your own computer -->
+    <string name="core_on_your_local_computer_from">从 %2$s 在你的本地电脑上运行 %1$s</string>
+    <string name="core_on_grok_bots_computer_from">从 %2$s 在 Grok Bot 的电脑上运行 %1$s</string>
+    <string name="core_on_your_local_computer">%1$s 在你的本地电脑上</string>
+    <string name="core_on_grok_bots_computer">%1$s 在 Grok Bot 的电脑上</string>
+    <!-- %1$s: the connected app; %2$s: its tool; %3$s: what it acts on -->
+    <string name="core_use_tool_for">用 %1$s 工具 %2$s 执行 %3$s</string>
+    <string name="core_use_tool">用 %1$s 工具 %2$s</string>
+
+    <!-- A phone call the Bot places. %1$s is who is called, unless noted. -->
+    <string name="core_phone_call_to">致电 %1$s</string>
+    <!-- %1$s: Bot name; %2$s: who it calls -->
+    <string name="core_is_calling">%1$s 正在呼叫 %2$s</string>
+    <string name="core_no_answer">无应答</string>
+    <string name="core_didnt_go_through">未接通</string>
+    <!-- %1$s: how long the call ran, such as 1:42 -->
+    <string name="core_ended">%1$s · 已结束</string>
+    <string name="core_ended_plain">已结束</string>
+    <string name="core_ending_call">正在结束通话…</string>
+    <string name="core_connecting_you">正在连接你…</string>
+    <string name="core_transferred_to_you">已转接给你</string>
+    <string name="core_transferred_to">已转接至 %1$s</string>
+    <string name="core_couldnt_take_over_the_call">无法接管通话</string>
+    <string name="core_couldnt_end_the_call">无法结束通话</string>
+    <string name="core_this_call_cant_be_changed_from">无法从手表更改此通话。</string>
+
+    <!-- Questions from a call, or from a Bot -->
+    <string name="core_the_person_on_the_call_is">通话中的人正在询问</string>
+    <!-- %1$s: who asks -->
+    <string name="core_is_asking">%1$s 正在询问</string>
+    <!-- %1$s: time left, such as 0:42 -->
+    <string name="core_respond_in">在 %1$s 内回复</string>
+    <!-- %1$s: Bot name. The hint in an empty answer -->
+    <string name="core_type_what_should_say">输入 %1$s 应该说的话</string>
+    <string name="core_submitted">已提交</string>
+    <string name="core_skipped">已跳过</string>
+    <string name="core_no_reply_in_time">未在规定时间内回复</string>
+    <string name="core_couldnt_send_your_answer">无法发送你的回答</string>
+    <string name="core_couldnt_send_open_on_phone">无法发送。请在手机上打开。</string>
+    <string name="core_use_an_answer_between_1_and">使用 1 到 4,096 个字符的答案。</string>
+
+    <!-- Out of usage -->
+    <string name="core_out_of_usage">额度已耗尽</string>
+    <string name="core_this_bot_is_out_of_usage">此 Bot 在重置前已耗尽额度。</string>
+    <!-- %1$s: a time, such as 9:00 AM -->
+    <string name="core_resets_today_at">今天 %1$s 重置</string>
+    <!-- %1$s: a day, such as Tue or Nov 20; %2$s: a time -->
+    <string name="core_resets_at">%1$s 的 %2$s 重置</string>
+
+    <!-- The Bot list's own problems. %1$s: an error code or type, such as HTTP 503 -->
+    <string name="core_showing_saved_bots">正在显示已保存的 Bots</string>
+    <string name="core_showing_saved_bots_detail">正在显示已保存的 Bots (%1$s)</string>
+    <string name="core_bots_arent_available_yet_trying_again">Bots 暂不可用。请稍后重试。</string>
+    <string name="core_bots_arent_available_yet_trying_again_shortly">Bots 暂不可用 (%1$s)。请稍后重试。</string>
+    <string name="core_bots_arent_available_yet_try_again">Bots 暂不可用。请稍后重试。</string>
+    <string name="core_bots_arent_available_yet_try_again_later">Bots 暂不可用 (%1$s)。请稍后重试。</string>
+    <string name="core_couldnt_switch_bots_try_again">无法切换 Bots。请重试。</string>
+
+    <!-- Answers Grok didn't take -->
+    <string name="core_this_request_cant_be_answered_from">该请求无法从手表上回复。</string>
+    <string name="core_couldnt_confirm_your_answer_check_the">无法确认你的回答。再次回答前请检查对话。</string>
+    <string name="core_already_answered_or_expired">已答复或已过期。</string>
+    <string name="core_this_bot_cant_take_answers_from">此 Bot 无法接收来自手表的回答。请在手机上回答。</string>
+    <string name="core_couldnt_answer_open_on_phone">无法回答。请在手机上打开。</string>
+    <string name="core_answer_this_on_your_phone">请在你的手机上回答这个。</string>
+    <string name="core_only_this_bots_owner_can_change">只有该 Bot 的所有者可以更改其通话设置。</string>
+
+    <!-- Messages that weren't sent -->
+    <string name="core_grok_never_got_this_message_nothing">Grok 从未收到此消息。未发送任何内容。</string>
+    <string name="core_grok_bot_changed_nothing_was_sent">Grok Bot 已变更。未发送任何内容。</string>
+    <string name="core_this_message_is_too_long_for">这条消息对 Grok 来说太长了。未发送任何内容。</string>
+    <string name="core_this_bot_cant_take_messages_right">这个 Bot 目前无法接收消息。未发送任何内容。</string>
+    <string name="core_you_cant_message_this_bot_nothing">你无法向这个 Bot 发送消息。未发送任何内容。</string>
+    <string name="core_grok_already_has_a_different_message">Grok 已经有一条不同的消息与此 ID 相关。未发送新的内容。</string>
+    <string name="core_grok_refused_the_message_nothing_was">Grok 拒绝了这条消息。未发送任何内容。</string>
+    <string name="core_cancelled_before_sending_nothing_was_sent">已在发送前取消。未发送任何内容给 Grok。</string>
+    <string name="core_use_a_message_between_1_and">发送 1 到 4,096 个字符之间的消息。</string>
+    <string name="core_keep_the_draft_within_4096_characters">将草稿控制在 4,096 个字符以内。</string>
+    <string name="core_wait_until_your_last_message_is">请等待你的上一条消息已被确认后再发送另一条。</string>
+    <string name="core_wait_until_your_last_message_to">请等待你发送给该 Bot 的上一条消息已被确认后再发送另一条。</string>
+    <string name="core_couldnt_confirm_it_was_sent_check">无法确认发送情况。再次发送前请检查对话。</string>
+    <string name="core_not_sent_nothing_was_sent_to">未发送。未发送任何内容给 Grok。</string>
+    <string name="core_grok_connection_or_bot_changed_review">Grok 连接或 Bot 已更改。请再次检查该消息。没有发送任何内容。</string>
+    <string name="core_could_not_prepare_the_grok_connection">无法准备 Grok 连接。请检查登录状态；未发送任何内容。</string>
+    <string name="core_couldnt_send_check_your_connection">无法发送。请检查你的连接。</string>
+    <string name="core_this_request_is_no_longer_in">该请求不再出现在 Grok 收件箱中。</string>
+
+    <!-- Why Grok refused this account -->
+    <string name="core_grok_needs_a_newer_grok_wear">Grok 需要更新版本的 Grok Wear。请更新应用，然后重试。</string>
+    <string name="core_grok_has_blocked_this_account_from">Grok 已禁止此账号使用 Grok Bot。请在你的手机上检查账号。</string>
+    <string name="core_this_account_has_reached_its_grok">此账号已经达到了它的 Grok Bot 限额。请稍后再试。</string>
+    <string name="core_grok_is_busy_right_now_try">Grok 当前繁忙。请等几分钟再试。</string>
+    <string name="core_your_grok_team_isnt_active_ask">你的 Grok 团队并未激活。请联系团队管理员，或重新登录时不选择团队。</string>
+    <string name="core_privacy_mode_on_this_account_blocks">该账号的隐私模式已阻挡 Grok Bot。请在你的手机上修改，然后重试。</string>
+    <string name="core_your_team_hasnt_set_its_privacy">你的团队尚未为 Grok Bot 设置隐私模式。请联系团队管理员。</string>
+    <string name="core_your_team_doesnt_allow_grok_bot">你的团队不允许你使用 Grok Bot。请联系团队管理员。</string>
+    <string name="core_grok_bot_is_turned_off_for">此账号或团队的 Grok Bot 已被关闭。</string>
+    <string name="core_grok_bot_needs_a_plan_on">此账号上的 Grok Bot 需要一份订阅。请在你的手机上订阅，然后重试。</string>
+    <string name="core_grok_didnt_accept_the_team_chosen">Grok 不接受登录时选择的团队。请重新登录。</string>
+    <string name="core_grok_has_paused_bots_for_this">Grok 已经暂时暂停了这个账号的 Bots。请稍候重试。</string>
+    <string name="core_grok_bot_has_a_free_trial">此账号有 Grok Bot 的免费试用。请在你手机上的 Grok Bot 应用开始试用，然后重试。</string>
+    <string name="core_your_teams_plan_doesnt_include_grok">你团队的计划暂不包含 Grok Bot。请联系团队管理员添加。</string>
+    <string name="core_your_team_needs_a_grok_bot">你的团队需要一份 Grok Bot 订阅。作为管理员，请在你的手机或网页上添加。</string>
+    <string name="core_your_teams_privacy_mode_blocks_grok">你团队的隐私模式阻挡了 Grok Bot。团队管理员可以修改它。</string>
+    <string name="core_your_team_hasnt_set_up_grok">你的团队尚未设置 Grok Bot。请联系团队管理员。</string>
+    <string name="core_ask_your_team_admin_for_access">请联系你的团队管理员以获取 Grok Bot 的访问权限。</string>
+    <string name="core_grok_bot_isnt_offered_for_this">Grok Bot 尚未提供给此账号使用。</string>
+    <string name="core_finish_grok_bot_setup_on_your">请在你的手机上完成 Grok Bot 的设置，包括数据共享步骤，然后重试。</string>
+    <string name="core_grok_bot_isnt_available_for_this">Grok Bot 在此账号上暂不可用。</string>
+    <string name="core_grok_refused_this_account_check_that">Grok 拒绝了此账号。请检查手机上的 Grok Bot 应用能否使用同一账号打开。</string>
+
+    <!-- Sign-in and connection. %1$s: an HTTP status, such as 503 -->
+    <string name="core_couldnt_reach_grok_check_the_watchs">无法连接 Grok。请检查手表的网络连接，然后重试。</string>
+    <string name="core_grok_is_unavailable_check_the_connection">Grok 不可用。请重新检查网络连接或链接。</string>
+    <string name="core_grok_connection_failed_check_sign_in">Grok 连接失败。请在重试前检查登录状态。</string>
+    <string name="core_grok_connection_was_interrupted_check_sign">Grok 连接已中断。请在重试前检查登录状态。</string>
+    <string name="core_could_not_connect_to_grok_http">无法连接到 Grok (HTTP %1$s)。未发送消息。</string>
+    <string name="core_grok_request_failed_http">Grok 请求失败 (HTTP %1$s)。</string>
+    <string name="core_grok_is_still_connecting_or_could">Grok 仍在连接中或无法完成连接。请稍后再试。未发送消息。</string>
+    <string name="core_grok_is_still_renewing_this_sign">Grok 正在更新登录状态。请稍后再试。未发送消息。</string>
+    <string name="core_not_signed_in">未登录。</string>
+    <string name="core_sign_in_to_grok_first">请先登录 Grok。</string>
+    <string name="core_sign_in_to_grok_on_the">请先在手表上登录 Grok。</string>
+    <string name="core_grok_refused_this_sign_in_check">Grok 拒绝了本次登录。请检查账号或联系你的组织管理员。</string>
+    <string name="core_grok_refused_this_sign_in_sign">Grok 拒绝了本次登录。请重新登录。</string>
+    <string name="core_grok_refused_this_sign_in_no">Grok 拒绝了本次登录。未发送消息。</string>
+    <string name="core_grok_sign_in_failed_http_start">Grok 登录失败 (HTTP %1$s)。请重新登录。</string>
+    <string name="core_grok_sign_in_expired_start_a">Grok 登录已过期。请重新登录。</string>
+    <string name="core_grok_sign_in_was_cancelled_start">Grok 登录已被取消。请重新登录。</string>
+    <string name="core_grok_sign_in_was_cancelled_or">Grok 登录已被取消或发生更改。未进行连接。</string>
+    <string name="core_grok_sign_in_could_not_be">无法验证 Grok 登录。未进行连接。</string>
+    <string name="core_grok_sign_in_changed">Grok 登录已更改。</string>
+    <string name="core_grok_sign_in_changed_refresh_bots">Grok 登录已更改。请刷新 Bots。</string>
+    <string name="core_grok_sign_in_changed_sign_in">Grok 登录已更改。请在继续前重新登录。</string>
+    <string name="core_grok_could_not_renew_this_sign">Grok 无法刷新此登录。请重新连接 Grok；不会尝试刷新。</string>
+    <string name="core_grok_returned_a_different_account_relink">Grok 返回了一个不同的账号。请在继续前重新连接。</string>
+    <string name="core_grok_sign_in_has_an_unfinished">有一个尚未完成的 Grok 登录请求。请在继续前重新连接；不会自动重试。</string>
+    <string name="core_grok_dropped_an_old_team_from">Grok 已从此登录中移除一个旧团队。正在重新加载。</string>
+    <string name="core_grok_dropped_an_old_team_from_this">Grok 已从此登录中移除一个旧团队。请重新开始。</string>
+    <string name="core_unlink_the_existing_grok_browser_sign">请在重新登录前断开已存在的 Grok 浏览器登录。</string>
+    <string name="core_unlink_the_existing_grok_connection_first">请先断开已存在的 Grok 连接。</string>
+    <string name="core_grok_storage_is_unreadable_unlink_grok">无法读取 Grok 存储。请在重试前断开 Grok 的连接。</string>
+    <string name="core_could_not_save_grok_state_check">无法保存 Grok 状态。请在重新发送前检查 Grok。</string>
+
+    <!-- Choosing and pinning Bots -->
+    <string name="core_choose_a_bot_first">请先选择一个 Bot。</string>
+    <string name="core_choose_your_grok_bot_first">请先选择你的 Grok Bot。</string>
+    <string name="core_refresh_the_bot_list_before_selecting">请在选择前刷新 Bot 列表。</string>
+    <string name="core_pins_are_full_unpin_one_first">固定位已满。请先取消固定一个。</string>
+    <string name="core_couldnt_save_try_again">无法保存。请重试。</string>
+
+    <!-- Voice calls. %1$s: an HTTP status, such as 503 -->
+    <string name="core_youre_offline_check_wi_fi_or">你当前离线。请先检查 Wi-Fi 或你手表的连接，然后重试。</string>
+    <string name="core_your_watch_lost_its_connection">你的手表丢失了连接。</string>
+    <string name="core_voice_could_not_start_check_your">无法开始语音。请检查你的连接，然后重试。</string>
+    <string name="core_voice_could_not_start_safely_try">无法安全开始语音。请重试。</string>
+    <string name="core_voice_took_too_long_to_connect">语音在此连接上连接耗时过长。请用更强的信号重试。</string>
+    <string name="core_couldnt_load_this_chat_on_the">无法使用当前连接加载此聊天。请换用更强的信号重试。</string>
+    <string name="core_tap_voice_chat_again_to_start">请重新点击语音聊天开始语音。</string>
+    <string name="core_tap_voice_chat_again_while_the">请在手表解锁时再次点击语音聊天。</string>
+    <string name="core_watch_could_not_start_a_foreground">手表无法启动前台语音通话。</string>
+    <string name="core_watch_could_not_keep_this_voice">手表无法将这段语音通话保持在前台。</string>
+    <string name="core_voice_audio_arrived_before_watch_playback">语音音频在手表播放准备就绪之前就已送达。</string>
+    <string name="core_choose_a_grok_bot_before_starting">请在开始语音前选择一个 Grok Bot。</string>
+    <string name="core_grok_bot_changed_start_the_call">Grok Bot 已更改。请重新开始通话。</string>
+    <string name="core_could_not_open_this_grok_bot">无法打开此 Grok Bot 的语音预览。请重新登录或尝试新的通话。</string>
+    <string name="core_grok_voice_connection_failed_http_start">Grok 语音连接失败 (HTTP %1$s)。请开始新的通话以重试。</string>
+    <string name="core_grok_voice_connection_failed_start_a">Grok 语音连接失败。请开始新的通话以重试。</string>
+    <string name="core_grok_voice_did_not_become_ready">Grok 语音未能在时限内准备就绪。</string>
+    <string name="core_grok_voice_closed_before_the_session">Grok 语音在会话准备完成前被关闭。请开始新的语音聊天以重试。</string>
+    <string name="core_the_voice_connection_was_interrupted_start">语音连接被中断。请开始新的语音聊天以重试。</string>
+    <string name="core_the_voice_connection_closed_unexpectedly_start">语音连接意外关闭。请开始新的语音聊天以重试。</string>
+    <string name="core_grok_refused_the_voice_session_or">Grok 拒绝了语音会话或它的某个请求。</string>
+    <string name="core_grok_voice_did_not_accept_the">Grok 未接受通话设置。请开始新的通话。</string>
+    <string name="core_grok_voice_could_not_process_this">Grok 语音无法安全处理此通话。</string>
+    <string name="core_grok_voice_could_not_keep_up">Grok 语音无法在连接下及时响应。</string>
+    <string name="core_grok_voice_returned_events_faster_than">Grok 语音返回事件的速度超过了此手表的处理能力。</string>
+    <string name="core_grok_voice_returned_an_unexpected_audio">Grok 语音返回了预期外的音频格式。</string>
+    <string name="core_grok_returned_an_unsupported_audio_format">Grok 返回了不支持的音频格式。通话已结束。</string>
+    <string name="core_voice_returned_an_oversized_event">语音返回了一个过大的内容。</string>
+    <string name="core_voice_reply_exceeded_the_watchs_playback">语音回复超出了手表的播放缓冲。通话已结束。</string>
+    <string name="core_call_preview_reached_its_pending_lookup">通话预览达到了待处理查找上限。</string>
+    <string name="core_microphone_access_is_required_to_start">需要麦克风权限才能开始语音。</string>
+    <string name="core_microphone_access_was_revoked_allow_microphone">麦克风权限已被移除。请在重新开始语音前允许麦克风权限。</string>
+    <string name="core_microphone_capture_stopped_start_a_new">麦克风录制已停止。请开始新的通话。</string>
+    <string name="core_microphone_capture_failed">麦克风录制失败。</string>
+    <string name="core_microphone_could_not_change_mute_state">麦克风无法切换静音状态。</string>
+    <string name="core_microphone_could_not_keep_up_with">麦克风无法跟上此语音连接。</string>
+    <string name="core_audio_focus_was_lost_start_a">音频焦点已丢失。请开始新的通话来继续。</string>
+    <string name="core_watch_audio_could_not_start_check">无法启动手表音频。请检查麦克风权限和音频路径。</string>
+    <string name="core_watch_audio_could_not_resume">无法恢复手表音频。</string>
+    <string name="core_watch_speaker_playback_failed">手表扬声器播放失败。</string>
+    <string name="core_watch_speaker_playback_stopped">手表扬声器播放已停止。</string>
+
+    <!-- The chat a call loads and saves -->
+    <string name="core_shared_history_took_too_long_to">共享历史花费了过长时间来加载。</string>
+    <string name="core_could_not_load_shared_history_check">无法加载共享历史。请检查连接并重试。</string>
+    <string name="core_could_not_save_shared_history_safely">无法安全保存共享历史。请在开始语音前重试。</string>
+    <string name="core_recent_shared_history_needs_more_pages">最近的共享历史需要更多页数。请在开始语音前打开共享历史。</string>
+    <string name="core_recent_shared_history_is_too_large">最近的共享历史过大导致无法安全加载。</string>
+    <string name="core_this_bots_conversation_is_not_available">此 Bot 的对话在手表上不可用。</string>
+    <string name="core_choose_an_available_bot_before_opening">请在打开历史前选择一个可用的 Bot。</string>
+    <string name="core_grok_account_changed_reopen_history">Grok 账号已更改。请重新打开历史记录。</string>
+    <string name="core_grok_conversation_changed_reopen_history">Grok 对话已更改。请重新打开历史记录。</string>
+    <string name="core_grok_returned_unsupported_conversation_ownership_refresh">Grok 返回了不支持的对话所有权。请刷新 Bot。</string>
+
+    <!-- Send logs. %1$s: an HTTP status, such as 503 -->
+    <string name="core_sending_logs_isnt_set_up_in">此版本中未配置发送日志。</string>
+    <string name="core_sentry_is_busy_try_again_later">Sentry 正忙。请稍后重试。</string>
+    <string name="core_sentry_didnt_take_the_logs_http">Sentry 并未接收日志 (HTTP %1$s)。</string>
+    <string name="core_couldnt_reach_sentry_check_the_connection">无法连接到 Sentry。请检查连接。</string>
+</resources>

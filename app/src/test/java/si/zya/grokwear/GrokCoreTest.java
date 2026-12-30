@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class GrokCoreTest {
-    static final class Memory implements GrokCore.Store {
+    static class Memory implements GrokCore.Store {
         JSONObject data=new JSONObject();boolean fail;
         /** The Bot list's own store (GrokCore.roster), shared by every core over this account state. */
         final Memory roster;
@@ -50,6 +50,65 @@ public class GrokCoreTest {
         for(Object bad:new Object[]{"","a\r\nb",JSONObject.NULL,42}) {
             try{GrokCore.validateConfig(config().put("gatewayCredential",bad));fail(String.valueOf(bad));}catch(Exception expected){}
         }
+    }
+    @Test public void aBotListReadMeanwhileNeverLosesAMessage()throws Exception {
+        // One core merges a changed Bot list while another prepares a message: whichever saves last keeps both.
+        Thread merging=Thread.currentThread();java.util.concurrent.CountDownLatch read=new java.util.concurrent.CountDownLatch(1);boolean[] on={false};
+        Memory mem=new Memory(){
+            @Override public void write(JSONObject v)throws Exception{
+                // Held here, between the merge's read and its write, long enough for the other to get in if it can.
+                if(on[0]&&Thread.currentThread()==merging){read.countDown();Thread.sleep(300);}
+                synchronized(this){super.write(v);}}};
+        String[] name={"Main"};GrokCore.Transport grok=(cfg,method,body)->new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name",name[0])));
+        GrokCore app=GrokCoreTest.core(mem,grok),service=GrokCoreTest.core(mem,grok);app.link(config());app.bots();app.select("main");
+        String[] id={""};Thread sending=new Thread(()->{try{read.await();id[0]=app.prepare("Hello");}catch(Exception failed){throw new AssertionError(failed);}});
+        name[0]="Renamed";on[0]=true;sending.start();service.bots();sending.join(5000);on[0]=false;
+        assertEquals("Hello",app.job(id[0]).getString("text"));
+    }
+    @Test public void whatHappensDuringASendIsKept()throws Exception {
+        for(String change:new String[]{"another message","sign out","another account"}){Memory mem=new Memory();GrokCore[] other={null};String[] second={""};
+            GrokCore.Transport grok=(cfg,method,body)->{
+                if(method.equals("sendPrompt")&&body.getString("prompt").equals("First")){
+                    if(change.equals("another message")){other[0].select("two");second[0]=other[0].prepare("Second");}
+                    else if(change.equals("sign out"))other[0].unlink();else mem.data.put("profile","someone else").put("jobs",new JSONArray());}
+                return method.equals("sendPrompt")?new JSONObject():new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","one").put("name","One")).put(new JSONObject().put("id","two").put("name","Two")));};
+            GrokCore app=GrokCoreTest.core(mem,grok);other[0]=GrokCoreTest.core(mem,grok);app.link(config());app.bots();app.select("one");
+            String first=app.prepare("First");assertEquals(change,"sent",app.submit(first).getString("state"));
+            if(change.equals("another message")){assertEquals("sent",app.job(first).getString("state"));assertEquals("Second",app.job(second[0]).getString("text"));assertEquals("two",mem.data.getJSONObject("bot").getString("id"));assertEquals("sent",other[0].submit(second[0]).getString("state"));}
+            else if(change.equals("sign out"))assertFalse("not signed in again",mem.data.has("config"));
+            else{assertEquals("someone else",mem.data.getString("profile"));assertEquals(0,mem.data.getJSONArray("jobs").length());}}
+    }
+    @Test public void anOlderCheckNeverUndoesALaterTry()throws Exception {
+        // While one core reads the chat for an unconfirmed message, another sends it again: what that came to stays.
+        for(boolean lostAgain:new boolean[]{false,true}){Memory mem=new Memory();GrokCore[] other={null};String[] id={""};boolean[] lost={true};int[] sends={0};
+            GrokCore.Transport grok=(cfg,method,body)->{
+                if(method.equals("sendPrompt")){sends[0]++;
+                    // Its own check, by either core, leaves one on its way alone.
+                    if(sends[0]>1)assertEquals("submitting",GrokCoreTest.core(mem,null).poll(id[0]).getString("state"));
+                    if(lost[0])throw new java.io.IOException("network");return new JSONObject();}
+                if(method.equals("getAgentTranscriptTail")){if(sends[0]==1){lost[0]=lostAgain;other[0].retry(id[0]);}
+                    return new JSONObject().put("entries",new JSONArray());}
+                return new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name","Main")));};
+            GrokCore app=GrokCoreTest.core(mem,grok);other[0]=GrokCoreTest.core(mem,grok);app.link(config());app.bots();app.select("main");
+            id[0]=app.prepare("Hello");assertEquals("unknown",app.submit(id[0]).getString("state"));
+            long old=System.currentTimeMillis()-GrokCore.GIVE_UP_MS-1000;mem.data.getJSONArray("jobs").getJSONObject(0).put("created",old).put("attempted",old);
+            JSONObject seen=app.poll(id[0]);assertEquals(lostAgain?"unknown":"sent",seen.getString("state"));assertEquals(2,seen.getInt("attempts"));
+            assertEquals(seen.toString(),other[0].job(id[0]).toString());
+            // Grok not having had the first try says nothing about the second.
+            assertEquals(seen.getString("state"),app.settle(id[0],1,new GrokCore.Failure("No",true)).getString("state"));}
+    }
+    @Test public void twoRetriesAtOnceAreOneTry()throws Exception {
+        Memory mem=new Memory();GrokCore[] other={null};String[] id={""};int[] sends={0};
+        GrokCore.Transport grok=(cfg,method,body)->{if(method.equals("sendPrompt")){sends[0]++;if(sends[0]==2)assertEquals("one on its way isn't sent again","submitting",other[0].retry(id[0]).getString("state"));throw new java.io.IOException("network");}
+            return new JSONObject().put("agents",new JSONArray().put(new JSONObject().put("id","main").put("name","Main")));};
+        GrokCore app=GrokCoreTest.core(mem,grok);other[0]=GrokCoreTest.core(mem,grok);app.link(config());app.bots();app.select("main");
+        id[0]=app.prepare("Hello");app.submit(id[0]);app.retry(id[0]);other[0].retry(id[0]);app.retry(id[0]);other[0].retry(id[0]);
+        assertEquals("three in all",3,sends[0]);
+    }
+    @Test public void lookingAtOneBotSavesNothing()throws Exception {
+        Fixture f=new Fixture();String account=f.mem.data.toString(),roster=f.mem.roster.data.toString();f.mem.fail=f.mem.roster.fail=true;
+        assertEquals("Main Bot",f.c.rowNow("main").getString("name"));assertNull(f.c.rowNow("other"));
+        assertEquals(account,f.mem.data.toString());assertEquals(roster,f.mem.roster.data.toString());
     }
     @Test public void movedGatewayGetsAFreshConfigAndOneRetryLikeTheOfficialClient()throws Exception {
         List<String> calls=new ArrayList<>();int[] stale={0};int[] refusals={1};int[] status={417};List<String> nonces=new ArrayList<>();

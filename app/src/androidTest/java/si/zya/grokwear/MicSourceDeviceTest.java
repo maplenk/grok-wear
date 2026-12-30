@@ -93,6 +93,42 @@ public class MicSourceDeviceTest {
             if(hears)assertTrue("The mic stayed silent after the Bot finished",heardAfter);
         }finally{audio.close();}
     }
+    /** While muted nothing is recorded and the microphone thread sleeps; unmuting records again, and closing muted ends it. */
+    @Test public void aMutedMicRecordsNothingAndSleeps()throws Exception{
+        AtomicInteger frames=new AtomicInteger();AtomicReference<String> failure=new AtomicReference<>();
+        NativeAudio audio=new NativeAudio(app(),new NativeAudio.Listener(){
+            public void input(byte[] pcm,float level){frames.incrementAndGet();}
+            public void output(float level){}
+            public void drained(){}
+            public void failure(String safe){failure.compareAndSet(null,safe);}
+        });
+        long most=0;
+        try{audio.start(false);Thread.sleep(1500);assertTrue("No microphone frames arrived",frames.get()>10);
+            for(int round=0;round<3;round++){
+                audio.mute(true);Thread.sleep(300);int muted=frames.get();long before=wakes("grok-microphone");
+                Thread.sleep(2000);long woke=wakes("grok-microphone")-before;most=Math.max(most,woke);
+                assertEquals("Recorded while muted",muted,frames.get());
+                long unmuted=android.os.SystemClock.elapsedRealtime();audio.mute(false);
+                while(frames.get()==muted&&android.os.SystemClock.elapsedRealtime()-unmuted<2000)Thread.sleep(5);
+                android.util.Log.i("GrokWearMicTest","muted_wakes_in_2s="+woke+" first_frame_after_unmute_ms="+(android.os.SystemClock.elapsedRealtime()-unmuted));
+                assertTrue("Silent after unmuting",frames.get()>muted);
+            }
+            audio.mute(true);Thread.sleep(100);
+        }finally{audio.close();}
+        for(int i=0;i<20&&wakes("grok-microphone")>=0;i++)Thread.sleep(50);
+        assertEquals("The microphone thread outlived the call",-1,wakes("grok-microphone"));assertNull(failure.get());
+        assertTrue("Woke "+most+" times in 2 s while muted",most<=5);
+    }
+    /** How often a thread of this app has gone to sleep, or -1 when there's none by that name. */
+    private static long wakes(String name)throws Exception{
+        java.io.File[] threads=new java.io.File("/proc/self/task").listFiles();if(threads==null)return -1;
+        for(java.io.File thread:threads)try{
+            boolean found=false;for(String line:java.nio.file.Files.readAllLines(new java.io.File(thread,"status").toPath())){
+                if(line.startsWith("Name:"))found=name.startsWith(line.substring(5).trim());
+                else if(found&&line.startsWith("voluntary_ctxt_switches:"))return Long.parseLong(line.substring(24).trim());}
+        }catch(java.io.IOException ended){}
+        return -1;
+    }
     /** An emulator's microphone may hear only digital silence; then the call carries on with call audio. */
     private static void assertRawOrFellBack(Run run,String name){
         if(run.note.equals(" · "+name+" mic"))return;
