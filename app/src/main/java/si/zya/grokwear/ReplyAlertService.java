@@ -73,7 +73,7 @@ public final class ReplyAlertService extends Service {
         if(alert!=null&&(alert.optBoolean("approval")||alert.optBoolean("question")))return ATTENTION;
         return REPLIES;
     }
-    // The non-exported alias of MainActivity that the actions open; other apps can't start it.
+    // The non-exported alias of HomeActivity that our notices, complications and assistant session open; other apps can't start it.
     static final String NOTICE_ACTIVITY="si.zya.grokwear.NoticeActivity";
     static boolean fromNotice(Intent intent){return intent!=null&&intent.getComponent()!=null&&NOTICE_ACTIVITY.equals(intent.getComponent().getClassName());}
     /** The Settings switch. On unless turned off; Android's notification permission is asked for separately. */
@@ -115,7 +115,7 @@ public final class ReplyAlertService extends Service {
             if(tag(botId).equals(shown.getTag())&&shown.getId()==REPLY&&BotEvents.readAfter(row,shown.getPostTime()))manager.cancel(tag(botId),REPLY);}
         catch(RuntimeException ignored){}
     }
-    /** Posts a Bot's reply; tapping it starts open (MainActivity) for that Bot. Also used by the debug preview. */
+    /** Posts a Bot's reply; tapping it starts open, through the non-exported alias, for that Bot. Also used by the debug preview. */
     static void notifyReply(Context context,String botId,String name,String text,Intent open){post(context,REPLIES,botId,name,text,context.getString(R.string.notice_new_reply),open,true);}
     /** Reply, Mark as read, and Call on a Bot's notice. Call opens the app and never starts a call without the screen. */
     private static NotificationCompat.Action[] actions(Context context,String botId,String name,Intent open){
@@ -151,7 +151,7 @@ public final class ReplyAlertService extends Service {
         NotificationManager manager=context.getSystemService(NotificationManager.class);if(manager==null)return;
         ensureChannel(context,manager,channelId);
         text=MessageText.plain(text);if(text.isEmpty())text=context.getString(R.string.notice_new_message);
-        PendingIntent tap=PendingIntent.getActivity(context,botId.hashCode(),open.setAction("open:"+botId).putExtra(OPEN_BOT,botId)
+        PendingIntent tap=PendingIntent.getActivity(context,botId.hashCode(),new Intent(open).setClassName(context,NOTICE_ACTIVITY).setAction("open:"+botId).putExtra(OPEN_BOT,botId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         // The lock screen shows that something came, not what it says.
         Notification neutral=new NotificationCompat.Builder(context,channelId).setSmallIcon(R.drawable.ic_reply_status).setContentTitle("Grok Wear").setContentText(hidden).build();

@@ -79,6 +79,31 @@ public class ApprovalsTest {
         assertEquals(300,wordy.getString("line").length());assertTrue(wordy.getString("line").startsWith("a b r"));assertEquals(300,wordy.getString("destination").length());
         assertEquals("an odd kind is no kind","",Approvals.of(entry("pending",copy("Phone Call!",new JSONObject())),"agt_A").getString("kind"));
     }
+    @Test public void aRequestIsAnsweredOnlyWhenAllOfItIsShown()throws Exception {
+        String padded="Tidy up"+" a folder".repeat(60)+" and delete everything";
+        for(String kind:new String[]{"shell","mcp","phone_call","phone_call_context","email_inbox_claim",""}){
+            JSONObject params=new JSONObject().put("description",padded).put("serverDisplayName","Files").put("toolName","run").put("destinationHint",padded).put("request",padded).put("context",padded).put("address",padded);
+            JSONObject entry=entry("pending",kind.isEmpty()?null:copy(kind,params));if(kind.isEmpty())entry.getJSONObject("message").getJSONObject("approval").put("summary",padded);
+            JSONObject a=Approvals.of(entry,"agt_A");
+            assertTrue(kind,Approvals.text(a).contains("and delete everything"));assertNotNull(kind,Approvals.choices(a));assertEquals(kind,300,a.getString("line").length());
+        }
+        JSONObject huge=Approvals.of(entry("pending",copy("shell",new JSONObject().put("description","x ".repeat(600)))),"agt_A");
+        assertNull("part of it is out of sight",Approvals.choices(huge));assertEquals("Answer on your phone",Approvals.elsewhere(huge));
+        JSONObject folder=Approvals.of(entry("pending",copy("shell",new JSONObject().put("description","List files").put("workingDirectory","d".repeat(1200)))),"agt_A");
+        assertNull(Approvals.choices(folder));
+        assertNull("a cut destination",Approvals.choices(Approvals.of(entry("pending",copy("phone_call",new JSONObject().put("destination","1".repeat(301)).put("request","Hi"))),"agt_A")));
+        JSONObject silent=entry("pending",copy("shell",new JSONObject()));silent.getJSONObject("message").getJSONObject("approval").remove("summary");
+        assertNull("nothing says what it is",Approvals.choices(Approvals.of(silent,"agt_A")));
+    }
+    @Test public void aRequestSavedByAnOlderVersionIsTrustedOnlyIfItWasntCut()throws Exception {
+        JSONObject old=new JSONObject().put("status","pending").put("kind","shell").put("line","List files");
+        assertEquals("List files",Approvals.text(old));assertNotNull(Approvals.choices(old));
+        assertNull(Approvals.choices(old.put("line","x".repeat(300))));
+    }
+    @Test public void marksThatReorderTextAreDropped()throws Exception {
+        JSONObject a=Approvals.of(entry("pending",copy("shell",new JSONObject().put("description","Keep \u202Eelif\u202C \u2066x\u2069\u2028y"))),"agt_A");
+        assertEquals("Keep elif x y on Grok Bot's computer",Approvals.text(a));
+    }
     @Test public void theAnswerGoesToTheGatewayWithItsIdsOrToTheServerWithout()throws Exception {
         JSONObject a=Approvals.of(entry("pending",phoneCall()),"agt_chat");
         JSONObject gateway=Approvals.gatewayBody(a,true);

@@ -122,6 +122,8 @@ public final class GrokTileService extends TileService {
     private static ModifiersBuilders.Clickable open(Context context,String id,String bot){
         ActionBuilders.AndroidActivity.Builder activity=new ActionBuilders.AndroidActivity.Builder().setPackageName(context.getPackageName()).setClassName(HomeActivity.class.getName());
         if(bot!=null)activity.addKeyToExtraMapping(ReplyAlertService.OPEN_BOT,new ActionBuilders.AndroidStringExtra.Builder().setValue(bot).build());
+        // A Tile can only open an exported activity, so what it asks for carries the token that proves it's ours (OwnLaunch).
+        if(bot!=null||"talk".equals(id))activity.addKeyToExtraMapping(OwnLaunch.TOKEN,new ActionBuilders.AndroidStringExtra.Builder().setValue(OwnLaunch.token(context)).build());
         if("talk".equals(id))activity.addKeyToExtraMapping(TALK,new ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build());
         return new ModifiersBuilders.Clickable.Builder().setId(id.length()>64?id.substring(0,64):id)
             .setOnClick(new ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build()).build();

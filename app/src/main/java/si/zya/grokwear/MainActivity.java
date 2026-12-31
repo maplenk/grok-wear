@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
         // Real launches show a blank frame until the saved sign-in is read, never a flash of "Sign in".
         if(!preview){LongWork.tidy(this);botName=getString(R.string.bot_your_bot);screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
             // A notification tap opens its Bot once; reopening from recents or after a restart doesn't replay it.
-            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteReply(getIntent());noteAssist(getIntent());}
+            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0)noteLaunch(getIntent());
             // Debug builds: emulator tests open Settings without touching Home, whose Talk button starts a real call.
             if(BuildConfig.DEBUG&&"settings".equals(getIntent().getStringExtra("debug_screen"))){screen="settings";settingsReturnScreen="bots";}
             // Debug builds: open on the Bot list (no chat opened, so nothing is marked read).
@@ -260,7 +260,15 @@ public class MainActivity extends Activity {
         // An existing real-account activity cannot be switched into screenshot mode.
         if(preview&&!openBotExtra(intent).isEmpty())openPreviewReply(intent.getStringExtra("preview_bot"));
         else if(preview){previewMedia=intent.getBooleanExtra("preview_media",false);setPreviewScreen(intent.getStringExtra("preview_screen"));}
-        else{pendingOpenBot=openBotExtra(intent);noteReply(intent);noteAssist(intent);} // onResume's account load opens it.
+        else noteLaunch(intent); // onResume's account load opens it.
+    }
+    /** What a launch asks for: a Bot to open, a typed reply to review, or a call. Only our own launches may ask (OwnLaunch). */
+    private void noteLaunch(Intent intent){
+        boolean ours=OwnLaunch.trusted(this,intent);
+        // Debug builds: emulator tests open a Bot over adb, and noteReply lets them stand in for a notice.
+        pendingOpenBot=ours||BuildConfig.DEBUG?openBotExtra(intent):"";noteReply(intent);if(ours)noteAssist(intent);
+        // Perhaps a Tile or complication the version before drew: redrawn, its next tap works.
+        else if(OwnLaunch.asks(intent))GrokTileService.refresh(this);
     }
     /**
      * A reply notice's Reply (the typed text, to review before it's sent) or Talk (a call with that Bot). Only our own
@@ -278,7 +286,7 @@ public class MainActivity extends Activity {
         if(!pendingDraftBot.isEmpty()||!pendingTalkBot.isEmpty())ReplyAlertService.dismiss(this,pendingOpenBot);
     }
     private void reviewPendingDraft(){draftMessage=pendingDraft;editDraft="";pendingDraft="";pendingDraftBot="";answering=null;screen="compose_review";render();}
-    /** The assistant button, through GrokAssistantSessionService: a call with the main Bot after the account loads. */
+    /** The assistant button, through GrokAssistantSessionService, or Talk on the Tile or complication: a call with the main Bot after the account loads. */
     private void noteAssist(Intent intent){
         String action=intent==null?null:intent.getAction();
         // The Tile's Talk chip can't set an action, so it says so in an extra.
@@ -426,6 +434,13 @@ public class MainActivity extends Activity {
                 if(which.equals("publish_going"))state.put("progress",new JSONObject().put("step","building"));if(which.equals("publish_live"))state.put("progress",new JSONObject().put("step","ready").put("url","https://orbit-clock.example.com"));
                 publishStates.put("p-3",state);}catch(Exception ignored){}
             appLink="https://orbit-clock.example.com";appLinkName="Orbit clock";appLinkNote="";scrollToEnd=true;if(!which.equals("app_link")&&!which.equals("publish_terms"))screen="ready";}
+        // A Bot's request for your OK: one with a lot to read before its buttons, and one too long for the watch.
+        if(screen.startsWith("ready_approval")){clearHistory();long now=System.currentTimeMillis();StringBuilder what=new StringBuilder("Find the photos from last week, copy them to the shared folder");
+            for(int i=1;i<=(screen.equals("ready_approval_long")?60:8);i++)what.append(", then check album ").append(i);what.append(", then delete the originals");
+            try{JSONObject approval=Approvals.of(new JSONObject().put("id","a-1").put("kind","send-message").put("message",new JSONObject().put("type","auto-review-approval").put("approval",new JSONObject().put("requestId","r-1").put("status","pending")
+                    .put("summaryCopy",new JSONObject().put("kind","shell").put("params",new JSONObject().put("description",what.toString()).put("surface","host_shell").put("workingDirectory","~/Pictures"))))),"demo");
+                historyEntries.put(new JSONObject().put("id","a-1").put("role","approval").put("text",approval.getString("line")).put("atMs",now).put("approval",approval));}catch(Exception ignored){}
+            scrollToEnd=true;screen="ready";}
         // A question from the Bot's phone call, open with its countdown, and one already answered.
         if(screen.equals("ready_question")){clearHistory();long now=System.currentTimeMillis();
             try{historyEntries.put(new JSONObject().put("id","q-done").put("role","question").put("text","Party of two?").put("atMs",now-60000).put("question",new JSONObject().put("entryId","q-done")
@@ -1645,10 +1660,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{
-            String question=say(Approvals.headline(approval,botName)),line=say(approval.optString("line"));
-            TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
-            if(!line.isEmpty()){gap(3);TextView detail=label(line,12,SECONDARY);detail.setGravity(Gravity.START);detail.setMaxLines(4);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);}
             String[] choices=Approvals.choices(approval);boolean pending="pending".equals(approval.optString("status"));
+            if(pending&&choices!=null){card.setTag("publish_ask");card.setTag(R.id.tag_entry_id,entryId);} // Read from its top, like a Publish card.
+            String question=say(Approvals.headline(approval,botName)),line=say(Approvals.text(approval));
+            TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
+            if(!line.isEmpty()){gap(3);TextView detail=label(line,12,SECONDARY);detail.setGravity(Gravity.START);
+                // A request you can answer is shown whole, so nothing is allowed unseen; one that's answered is only a reminder.
+                if(!pending||choices==null){detail.setMaxLines(4);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
             // The watch answers only for your own Bots (FEATURES-SPEC §2.4); a teammate's goes through the phone.
             boolean teammate=selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true);
             String error=approvalErrors.containsKey(entryId)?approvalErrors.get(entryId):"",status;

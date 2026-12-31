@@ -25,9 +25,9 @@
         <activity-alias android:name=".IconBubbleWhite" android:targetActivity=".HomeActivity" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_bubble_white" android:roundIcon="@mipmap/ic_launcher_bubble_white">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
-        <!-- The watch's assistant button or gesture: a call with the main Bot. -->
-        <!-- Reply and Talk on a reply notice open this. Not exported, so only Grok Wear's own notices can start a call through it. -->
+        <!-- Our notices, complications and assistant session open this. Not exported, so only Grok Wear can start a call or open a chat through it (OwnLaunch). -->
         <activity-alias android:name=".NoticeActivity" android:targetActivity=".HomeActivity" android:exported="false" />
+        <!-- Lets Grok Wear be the digital assistant. Any app can send this, so it only opens the app; the button itself goes through GrokAssistantService. -->
         <activity-alias android:name=".AssistActivity" android:targetActivity=".HomeActivity" android:exported="true" android:label="Grok Wear">
             <intent-filter><action android:name="android.intent.action.ASSIST"/><action android:name="android.intent.action.VOICE_ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity-alias>
@@ -62,6 +62,10 @@
         <!-- Looks in on a Bot whose work outlasts the reply alert. Only Android's job scheduler can start it. -->
         <service android:name=".LongWork" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".LongWork$Due" android:exported="false" />
+        <!-- After an update, the Tile and complications are drawn again (OwnLaunch). Only Android sends this. -->
+        <receiver android:name=".OwnLaunch$Updated" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <receiver android:name=".ReplyAlertService$MarkReadReceiver" android:exported="false" />
         <!-- Bound by Android only while Grok Wear is the digital assistant. -->
         <service android:name=".GrokAssistantService" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">

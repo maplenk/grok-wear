@@ -53,9 +53,10 @@ public final class GrokComplicationService extends ComplicationDataSourceService
     private ComplicationData data(ComplicationType type,String name,String bot,int instance){
         Icon mic=Icon.createWithResource(this,R.drawable.ic_tile_mic);
         ComplicationText says=new PlainComplicationText.Builder(name.isEmpty()?getString(R.string.complication_open):getString(R.string.chat_call_description,name)).build();
-        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent(this,HomeActivity.class).setAction("complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Both open the non-exported alias, like a reply alert's Talk, so no other app can start a call with these extras.
+        // Without a Bot (the picker's preview, or signed out) it only opens the app, under its own action: it must not replace a live one's Talk.
+        PendingIntent tap=bot==null?PendingIntent.getActivity(this,7,new Intent().setClassName(this,ReplyAlertService.NOTICE_ACTIVITY).setAction(name.isEmpty()?"complication:open":"complication:talk").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(GrokTileService.TALK,!name.isEmpty()),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)
-            // The non-exported alias, like a reply alert's Talk, so no other app can start a call with these extras.
             :PendingIntent.getActivity(this,("complication:"+instance).hashCode(),new Intent().setClassName(this,ReplyAlertService.NOTICE_ACTIVITY).setAction("complication:talk:"+instance)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(ReplyAlertService.OPEN_BOT,bot).putExtra(ReplyAlertService.TALK_BOT,true),
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
