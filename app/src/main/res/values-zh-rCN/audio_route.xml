@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The call's audio output picker (AudioRouteSheet). -->
+<resources>
+    <!-- Full screen, and the system's swipe closes it as Back does. -->
+    <style name="AudioRouteSheet" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">google-sans-text</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowSwipeToDismiss">true</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+    <!-- %1$s is "Audio output", %2$s the device playing the call. Read by TalkBack on the call's audio button. -->
+    <string name="audio_output_now">%1$s, %2$s</string>
+    <string name="audio_automatic">自动</string>
+    <!-- The watch itself, as the Apple Watch app names its own output -->
+    <string name="audio_speaker">手表</string>
+    <string name="audio_wired">有线耳机</string>
+    <string name="audio_bluetooth">蓝牙</string>
+    <string name="audio_switching">切换中…</string>
+    <string name="audio_playing_on">正在 %1$s 上播放</string>
+    <string name="audio_microphone_on">麦克风：%1$s</string>
+    <string name="audio_switch_failed">无法切换至 %1$s。已切回自动。</string>
+    <string name="audio_that_output">该输出</string>
+    <string name="audio_next_call">用于下一次通话</string>
+    <string name="audio_waiting">请在通话开始后选择。</string>
+    <string name="audio_bluetooth_settings">蓝牙设置</string>
+    <string name="audio_no_bluetooth_settings">从手表设置中打开蓝牙</string>
+</resources>

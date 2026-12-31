@@ -2,7 +2,8 @@
     <!-- What the app's core says: refusals, failed calls, and the words on request, call and question cards. The core
          writes these in English, because problem reports and saved state keep them that way; CoreText finds each one
          here by its default (English) text and shows the translation. So the English must match the Java exactly,
-         which CoreTextTest checks. The list CoreText looks them up in is in values/ only. -->
+         which CoreTextTest checks. Translate the strings only, and leave
+         the array at the end out of the translation: the app pairs it with this one by position. -->
     <!-- Requests for your OK, on a card in the chat. %1$s is a Bot's name unless noted. -->
     <!-- %1$s: who the call is to -->
     <string name="core_place_a_phone_call">要打电话吗？</string>
@@ -24,8 +25,8 @@
     <string name="core_expired">已过期</string>
     <string name="core_closed">已关闭</string>
     <!-- What a command does (%1$s) and the folder it runs in (%2$s); "local" is your own computer -->
-    <string name="core_on_your_local_computer_from">从 %2$s 在你的本地电脑上运行 %1$s</string>
-    <string name="core_on_grok_bots_computer_from">从 %2$s 在 Grok Bot 的电脑上运行 %1$s</string>
+    <string name="core_on_your_local_computer_from">在你的本地电脑上的 %2$s 中运行 %1$s</string>
+    <string name="core_on_grok_bots_computer_from">在 Grok Bot 的电脑上的 %2$s 中运行 %1$s</string>
     <string name="core_on_your_local_computer">%1$s 在你的本地电脑上</string>
     <string name="core_on_grok_bots_computer">%1$s 在 Grok Bot 的电脑上</string>
     <!-- %1$s: the connected app; %2$s: its tool; %3$s: what it acts on -->
@@ -75,8 +76,8 @@
     <!-- The Bot list's own problems. %1$s: an error code or type, such as HTTP 503 -->
     <string name="core_showing_saved_bots">正在显示已保存的 Bots</string>
     <string name="core_showing_saved_bots_detail">正在显示已保存的 Bots (%1$s)</string>
-    <string name="core_bots_arent_available_yet_trying_again">Bots 暂不可用。请稍后重试。</string>
-    <string name="core_bots_arent_available_yet_trying_again_shortly">Bots 暂不可用 (%1$s)。请稍后重试。</string>
+    <string name="core_bots_arent_available_yet_trying_again">Bot 暂不可用，稍后会自动重试。</string>
+    <string name="core_bots_arent_available_yet_trying_again_shortly">Bots 暂不可用 (%1$s)，稍后会自动重试。</string>
     <string name="core_bots_arent_available_yet_try_again">Bots 暂不可用。请稍后重试。</string>
     <string name="core_bots_arent_available_yet_try_again_later">Bots 暂不可用 (%1$s)。请稍后重试。</string>
     <string name="core_couldnt_switch_bots_try_again">无法切换 Bots。请重试。</string>
@@ -234,4 +235,52 @@
     <string name="core_sentry_is_busy_try_again_later">Sentry 正忙。请稍后重试。</string>
     <string name="core_sentry_didnt_take_the_logs_http">Sentry 并未接收日志 (HTTP %1$s)。</string>
     <string name="core_couldnt_reach_sentry_check_the_connection">无法连接到 Sentry。请检查连接。</string>
+
+    <!-- An app a Bot built and wants to publish. %1$s is the app's name. -->
+    <string name="core_publish_update_to">将更新发布到 %1$s？</string>
+    <string name="core_publish_question">发布 %1$s?</string>
+    <string name="core_publish_privately">私密发布</string>
+    <string name="core_publish_to_team">发布到团队</string>
+    <string name="core_publish_publicly">公开发布</string>
+    <string name="core_publish_agree_privately">同意并私密发布</string>
+    <string name="core_publish_agree_to_team">同意并发布到团队</string>
+    <string name="core_publish_agree_to_organization">同意并发布到组织</string>
+    <string name="core_publish_agree_publicly">同意并公开发布</string>
+    <!-- %1$s is a team's name -->
+    <string name="core_publish_terms_team">你将代表 %1$s 同意，因此你的队友无需再同意。</string>
+    <string name="core_publish_terms_your_team">你将代表你的团队同意，因此你的队友无需再同意。</string>
+    <string name="core_publish_read_terms_first">请先阅读并同意条款</string>
+    <string name="core_publish_only_you">仅限你能打开</string>
+    <string name="core_publish_you_and_added">仅限你和你添加的人员能打开</string>
+    <string name="core_publish_everyone_at">所有在 %1$s 的人员可以打开它</string>
+    <string name="core_publish_whole_organization">你的整个组织都可以打开它</string>
+    <string name="core_publish_to_organization">发布到组织</string>
+    <string name="core_publish_changed">此项已更改。请检查后再次回答。</string>
+    <string name="core_publish_again">你的回答未被发送，请再试一次。</string>
+    <string name="core_publish_your_team">你的团队可以打开它</string>
+    <string name="core_publish_anyone">任何人都可以打开它</string>
+    <string name="core_publish_checking">检查中…</string>
+    <string name="core_publish_publishing">发布中…</string>
+    <string name="core_publish_is_live">%1$s 已上线</string>
+    <!-- You or someone else said yes to publishing it; whether it's up isn't known yet -->
+    <string name="core_publish_approved">已批准</string>
+    <!-- %1$s is a team's name -->
+    <string name="core_publish_network">仅从 %1$s 已批准的网络打开</string>
+    <string name="core_publish_database">此应用会获得一个 Postgres 数据库，可能会产生额外费用。</string>
+    <string name="core_publish_review_unfinished">安全审查无法完成。请在手机上回答</string>
+    <string name="core_publish_off">此应用程序已被关闭</string>
+    <string name="core_publish_turned_off">此应用程序已被关闭。请在手机上回答</string>
+    <string name="core_publish_failed">发布失败。请让你的 Bot 修复它。</string>
+    <string name="core_publish_not_published">未发布</string>
+    <string name="core_publish_this_app">此应用程序</string>
+    <string name="core_publish_terms">请同意手机上的条款以发布</string>
+    <string name="core_publish_review">安全审查阻止了此次发布</string>
+    <string name="core_publish_couldnt">无法发布。在手机上打开。</string>
+    <string name="core_publish_unsure">无法确认。请在重试前检查聊天记录。</string>
+    <string name="core_publish_answered">已回答。</string>
+    <string name="core_publish_newer">有新版本可供发布。请检查聊天记录。</string>
+    <string name="core_publish_name">无法使用该名称。请在你的手机上更换一个。</string>
+    <string name="core_publish_credentials">其文件包含凭据，因此无法被发布。</string>
+    <string name="core_publish_not_ready">尚未准备完成，请等待一分钟后重试。</string>
+    <string name="core_publish_unavailable">发布功能在此账号上不可用。</string>
 </resources>

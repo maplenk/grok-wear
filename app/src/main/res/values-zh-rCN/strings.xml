@@ -16,7 +16,7 @@
     <!-- Settings -->
     <string name="settings_title">设置</string>
     <string name="settings_reply_alerts">回复通知</string>
-    <string name="settings_reply_alerts_on">在 Bot 回复时发出提示音</string>
+    <string name="settings_reply_alerts_on">回复时震动</string>
     <string name="settings_reply_alerts_blocked">在手表设置中允许通知</string>
     <string name="settings_newest_first">最新在前</string>
     <string name="settings_newest_first_on">置顶最新消息</string>
@@ -46,7 +46,7 @@
     <string name="mic_call">通话麦克风</string>
     <string name="mic_recognition">语音识别麦克风</string>
     <string name="mic_plain">主麦克风</string>
-    <string name="mic_call_detail">降低噪音，方便你和 Bot 交谈。在大多数手表上表现最佳。</string>
+    <string name="mic_call_detail">消除回声，方便你在 Bot 说话时交谈。在大多数手表上表现最佳。</string>
     <string name="mic_raw_detail">在某些手表上更响。在 Bot 说话时关闭。点击它的头像来打断。</string>
     <string name="settings_update_check">检查更新</string>
     <string name="settings_update_check_off">不会检查新版本</string>
@@ -64,6 +64,9 @@
     <string name="settings_watch_colors">手表颜色</string>
     <string name="settings_watch_colors_on">匹配你的表盘</string>
     <string name="settings_watch_colors_off">黑白</string>
+    <string name="settings_screenshots">截屏</string>
+    <string name="settings_screenshots_on">已允许，可显示你的对话</string>
+    <string name="settings_screenshots_off">已阻止，并在最近任务中隐藏</string>
     <string name="settings_home_shows">主页面显示</string>
     <string name="settings_home_shows_one">单个 Bot</string>
     <string name="settings_home_shows_list">Bot 列表</string>
@@ -84,7 +87,7 @@
     <string name="settings_about">关于</string>
     <!-- %1$s: this app’s version, e.g. 0.8.0 -->
     <string name="settings_version">版本 %1$s</string>
-    <string name="settings_about_text">非官方 Grok 客户端。不隶属于也不受 xAI 或 Cursor 认可。\n任务发送到你的 Bot · 通话共享这个 Bot 的主会话。</string>
+    <string name="settings_about_text">非官方 Grok 客户端。不隶属于也不受 xAI 或 Cursor 认可。\n任务发送到你的 Bot · 通话共享这个 Bot 的主对话。</string>
     <!-- %1$s: GitHub usernames of everyone who has helped, as a list ("a, b and c"). -->
     <string name="settings_thanks">感谢 %1$s 贡献的代码、测试、bug 报告和想法。</string>
 
@@ -164,7 +167,7 @@
     <string name="task_unavailable">任务在此手表上暂不可用。</string>
 
     <!-- Sign-out confirmation -->
-    <string name="signout_title">登出？</string>
+    <string name="signout_title">退出登录？</string>
     <string name="signout_text">移除此手表的 Grok 登录和本地 Grok 数据？你的 Bots 和对话保留在你的 Grok 账号中。</string>
     <string name="signout_action">登出</string>
     <string name="signout_busy_title">登出中…</string>
@@ -173,7 +176,7 @@
 
     <!-- Offline and error screens -->
     <string name="offline_title">你已离线</string>
-    <string name="offline_text">检查 Wi-Fi 或你的手表的移动连接。</string>
+    <string name="offline_text">请检查 Wi-Fi 或你的手表的移动连接。</string>
     <string name="error_title">语音聊天失败</string>
     <string name="error_text">通话意外结束。</string>
     <!-- Welcome and sign-in -->
@@ -199,14 +202,14 @@
 
     <!-- Account problems -->
     <string name="account_offline_title">无法连接至 Grok</string>
-    <string name="account_offline_retrying">自动重试中。</string>
+    <string name="account_offline_retrying">正在自动重试…</string>
     <string name="account_attention_title">需要注意</string>
     <string name="action_open_on_phone">在手机上打开</string>
     <string name="action_sign_in_again">再次登录</string>
     <!-- Reply alerts and assistant button setup; the titles are Settings' row names -->
     <string name="action_turn_on">打开</string>
     <string name="action_not_now">暂不</string>
-    <string name="alerts_setup_text">在 Bot 回复时发出提示音，即使你已经离开了应用。</string>
+    <string name="alerts_setup_text">在 Bot 回复时发出震动，即使你已经离开了应用。</string>
     <string name="setup_change_later">随时可在设置中更改。</string>
     <!-- %1$s: the Bot the button calls, as in settings_assistant_button_on -->
     <string name="button_setup_text">长按手表的助手按键来呼叫 %1$s：Galaxy Watch 上的主屏幕按钮，Pixel Watch 上的表冠。</string>
@@ -215,7 +218,7 @@
     <!-- A newer version; %1$s is the version, such as 0.8.1 -->
     <string name="update_current">Grok Wear 已更新至最新版本</string>
     <string name="update_title">Grok Wear %1$s</string>
-    <string name="update_qr_description">Grok Wear%1$s的 GitHub 二维码</string>
+    <string name="update_qr_description">Grok Wear %1$s的 GitHub 二维码</string>
     <string name="update_text">使用你的手机扫描来下载和查看新变化。按照你安装此版本的方式来安装它。你的登录和设置会保留。</string>
 
     <!-- Fixing account access on the phone -->
@@ -244,8 +247,8 @@
     <string name="audio_output">音频输出</string>
     <string name="call_mic_muted">麦克风静音</string>
     <!-- TalkBack: the mute button's state -->
-    <string name="call_paused_state">通话已暂停。点击继续</string>
-    <string name="call_muted_state">麦克风静音。Bot 音频保持开启</string>
+    <string name="call_paused_state">通话已暂停，点击继续</string>
+    <string name="call_muted_state">麦克风静音，Bot 音频保持开启</string>
     <string name="call_mic_on_state">麦克风开启</string>
     <!-- TalkBack; %1$s: the call's status, such as Connecting… -->
     <string name="call_status_description">语音聊天状态：%1$s</string>
@@ -398,7 +401,7 @@
     <!-- %1$s: the log ID, as sent in the report -->
     <string name="report_log_id">日志 ID %1$s 已包含在消息中，所以开发者可以找到你已发送的日志。</string>
     <string name="report_send_logs_title">发送日志给开发者（Sentry）</string>
-    <string name="report_send_logs_text">默认关闭。开启时，发送日志上传这些详细信息和完整的最近日志（最多 60 行时间、网络和错误）给开发者的故障服务 Sentry，并且添加一个日志 ID 到消息中。绝无你的聊天、Bot 名称、账号 ID 或 令牌。最多保留 30 天。</string>
+    <string name="report_send_logs_text">默认关闭。开启时，发送日志上传这些详细信息和完整的最近日志（最多 60 行时间、网络和错误）给开发者的故障服务 Sentry，并且添加一个日志 ID 到消息中。绝无你的聊天、Bot 名称、账号 ID 或令牌。最多保留 30 天。</string>
     <!-- %1$s: On or Off -->
     <string name="report_send_logs_toggle">发送日志：%1$s</string>
     <string name="report_send_logs_on_description">通过 Sentry 向开发者发送日志，已开启。默认关闭。双击关闭</string>
@@ -437,7 +440,7 @@
     <string name="home_chat_description">和 %1$s 聊天</string>
     <string name="home_open_chat">打开对话</string>
     <string name="home_settings_update_description">%1$s，%2$s</string>
-    <string name="home_list_needs_you_description">Bots，另外一个 Bot 需要你</string>
+    <string name="home_list_needs_you_description">Bot 列表，另外一个 Bot 需要你</string>
     <!-- TalkBack: page position in vertical Home pager, e.g. "1 of 5" -->
     <string name="home_page_position">%1$d/%2$d</string>
     <string name="bot_show">在列表显示</string>
@@ -536,4 +539,16 @@
     <string name="chat_new_messages">新消息</string>
     <string name="recent_title">对话</string>
     <string name="recent_not_synced">对话记录未同步到此手表。</string>
+
+    <!-- An app a Bot built and published: its card in the chat, its terms, and the screen with its link -->
+    <string name="publish_read_terms">阅读条款</string>
+    <string name="publish_terms_title">发布条款</string>
+    <string name="publish_opening">打开中…</string>
+    <string name="publish_still">仍在发布，请稍候查看。</string>
+    <string name="publish_no_link">链接尚未准备就绪。请过一分钟后再试。</string>
+    <!-- %1$s: the app's name -->
+    <string name="publish_qr_description">在你手机上打开的 %1$s 二维码</string>
+    <string name="publish_on_my_phone">在手机上打开</string>
+    <string name="publish_sent_to_phone">检查你的手机</string>
+    <string name="publish_no_phone">无法连接到你的手机。请尝试扫描代码。</string>
 </resources>
