@@ -12,10 +12,13 @@ final class Approvals {
     private Approvals(){}
     /** Failure codes: the answer belongs on the phone (the buttons go), or the request is no longer pending. */
     static final String ELSEWHERE="answer_elsewhere",STALE="auto-review/stale";
+    // About forty lines on the card; a longer request is answered on the phone.
+    static final int FULL_MAX=1000,TO_MAX=300;
+    private static final java.util.regex.Pattern SPACES=java.util.regex.Pattern.compile("[\\s\\p{Cntrl}\\u0085\\u2028\\u2029]+"),REORDER=java.util.regex.Pattern.compile("[\\u202A-\\u202E\\u2066-\\u2069]");
 
     /**
      * The approval in a transcript entry, reduced to what the watch shows and answers with: {entryId, agentId,
-     * requestId, status, kind, line, destination?, local?}. agentId is the entry's author, else chatBot (it may be
+     * requestId, status, kind, line, full, partial?, destination?, local?}. agentId is the entry's author, else chatBot (it may be
      * empty). status is pending, approved, always, denied or expired; anything else reads "closed". Null for any
      * other entry, or one without the ids an answer needs.
      */
@@ -36,22 +39,31 @@ final class Approvals {
             JSONObject out=new JSONObject().put("entryId",entryId).put("agentId",agentId).put("requestId",requestId).put("status",status).put("kind",kind);
             String line="";
             switch(kind){
-                case "phone_call":{String to=BotEvents.prose(GrokCore.text(params,"destination"));if(!to.isEmpty())out.put("destination",to);line=GrokCore.text(params,"request");break;}
+                case "phone_call":{String to=whole(GrokCore.text(params,"destination"));if(to.length()>TO_MAX)out.put("partial",true);if(!to.isEmpty())out.put("destination",MessageText.cut(to,TO_MAX));line=GrokCore.text(params,"request");break;}
                 case "phone_call_context":line=GrokCore.text(params,"context");break;
                 case "email_inbox_claim":line=GrokCore.text(params,"address");break;
                 case "shell":{
                     boolean local=surface.equals("host_shell");if(local)out.put("local",true);
-                    String what=BotEvents.prose(GrokCore.text(params,"description")),from=BotEvents.prose(GrokCore.text(params,"workingDirectory"));
+                    String what=whole(GrokCore.text(params,"description")),from=whole(GrokCore.text(params,"workingDirectory"));
                     if(!what.isEmpty())line=what+(local?" on your local computer":" on Grok Bot's computer")+(from.isEmpty()?"":" from "+from);break;}
                 case "mcp":{
-                    String server=BotEvents.prose(GrokCore.text(params,"serverDisplayName")),tool=BotEvents.prose(GrokCore.text(params,"toolName")),hint=BotEvents.prose(GrokCore.text(params,"destinationHint"));
+                    String server=whole(GrokCore.text(params,"serverDisplayName")),tool=whole(GrokCore.text(params,"toolName")),hint=whole(GrokCore.text(params,"destinationHint"));
                     if(!server.isEmpty()&&!tool.isEmpty())line="Use "+server+" tool "+tool+(hint.isEmpty()?"":" for "+hint);break;}
                 default:break;
             }
-            line=BotEvents.prose(line);if(line.isEmpty())line=BotEvents.prose(GrokCore.text(approval,"summary"));
+            line=whole(line);if(line.isEmpty())line=whole(GrokCore.text(approval,"summary"));
+            // The card shows all of it, or the watch can't answer. A notice takes the start.
+            if(line.length()>FULL_MAX||line.isEmpty()&&!out.has("destination"))out.put("partial",true);
+            out.put("full",MessageText.cut(line,FULL_MAX));line=BotEvents.prose(line);
             return out.put("line",line);
         }catch(Exception unreadable){return null;}
     }
+    /** A request's text on one line, uncut. Marks that reorder what's drawn are dropped: they could show it as something else. */
+    private static String whole(String text){return SPACES.matcher(REORDER.matcher(text==null?"":text).replaceAll("")).replaceAll(" ").trim();}
+    /** The card's text: all of what the Bot asks for, unless partial says otherwise. */
+    static String text(JSONObject approval){return approval.has("full")?approval.optString("full"):approval.optString("line");}
+    /** Too long to show in full, without a word about what it is, or saved by a version that cut it: never answered here, since part of it is unseen. */
+    static boolean partial(JSONObject approval){return approval.optBoolean("partial")||!approval.has("full")&&(approval.optString("line").length()>=299||approval.optString("destination").length()>=299);}
     /** The card's question, in the official words where the app has them. */
     static String headline(JSONObject approval,String botName){
         String bot=botName==null||botName.isEmpty()?"your Bot":botName;
@@ -70,7 +82,7 @@ final class Approvals {
      * phone calls has its terms and policy links, and an app's questions need the computer: those stay off the watch.
      */
     static String[] choices(JSONObject approval){
-        if(!"pending".equals(approval.optString("status")))return null;
+        if(!"pending".equals(approval.optString("status"))||partial(approval))return null;
         switch(approval.optString("kind")){
             case "phone_call_terms":case "mcp_elicitation":return null;
             case "phone_call":return new String[]{"Call","Cancel"};

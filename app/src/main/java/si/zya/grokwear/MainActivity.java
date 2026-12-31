@@ -434,6 +434,13 @@ public class MainActivity extends Activity {
                 if(which.equals("publish_going"))state.put("progress",new JSONObject().put("step","building"));if(which.equals("publish_live"))state.put("progress",new JSONObject().put("step","ready").put("url","https://orbit-clock.example.com"));
                 publishStates.put("p-3",state);}catch(Exception ignored){}
             appLink="https://orbit-clock.example.com";appLinkName="Orbit clock";appLinkNote="";scrollToEnd=true;if(!which.equals("app_link")&&!which.equals("publish_terms"))screen="ready";}
+        // A Bot's request for your OK: one with a lot to read before its buttons, and one too long for the watch.
+        if(screen.startsWith("ready_approval")){clearHistory();long now=System.currentTimeMillis();StringBuilder what=new StringBuilder("Find the photos from last week, copy them to the shared folder");
+            for(int i=1;i<=(screen.equals("ready_approval_long")?60:8);i++)what.append(", then check album ").append(i);what.append(", then delete the originals");
+            try{JSONObject approval=Approvals.of(new JSONObject().put("id","a-1").put("kind","send-message").put("message",new JSONObject().put("type","auto-review-approval").put("approval",new JSONObject().put("requestId","r-1").put("status","pending")
+                    .put("summaryCopy",new JSONObject().put("kind","shell").put("params",new JSONObject().put("description",what.toString()).put("surface","host_shell").put("workingDirectory","~/Pictures"))))),"demo");
+                historyEntries.put(new JSONObject().put("id","a-1").put("role","approval").put("text",approval.getString("line")).put("atMs",now).put("approval",approval));}catch(Exception ignored){}
+            scrollToEnd=true;screen="ready";}
         // A question from the Bot's phone call, open with its countdown, and one already answered.
         if(screen.equals("ready_question")){clearHistory();long now=System.currentTimeMillis();
             try{historyEntries.put(new JSONObject().put("id","q-done").put("role","question").put("text","Party of two?").put("atMs",now-60000).put("question",new JSONObject().put("entryId","q-done")
@@ -1653,10 +1660,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(6);body.addView(card,cp);
         LinearLayout outer=body;body=card;
         try{
-            String question=say(Approvals.headline(approval,botName)),line=say(approval.optString("line"));
-            TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
-            if(!line.isEmpty()){gap(3);TextView detail=label(line,12,SECONDARY);detail.setGravity(Gravity.START);detail.setMaxLines(4);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);}
             String[] choices=Approvals.choices(approval);boolean pending="pending".equals(approval.optString("status"));
+            if(pending&&choices!=null){card.setTag("publish_ask");card.setTag(R.id.tag_entry_id,entryId);} // Read from its top, like a Publish card.
+            String question=say(Approvals.headline(approval,botName)),line=say(Approvals.text(approval));
+            TextView head=label(question,13,WHITE);head.setTypeface(font(600));head.setGravity(Gravity.START);
+            if(!line.isEmpty()){gap(3);TextView detail=label(line,12,SECONDARY);detail.setGravity(Gravity.START);
+                // A request you can answer is shown whole, so nothing is allowed unseen; one that's answered is only a reminder.
+                if(!pending||choices==null){detail.setMaxLines(4);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
             // The watch answers only for your own Bots (FEATURES-SPEC §2.4); a teammate's goes through the phone.
             boolean teammate=selectedMetadata.has("viewerIsOwner")&&!selectedMetadata.optBoolean("viewerIsOwner",true);
             String error=approvalErrors.containsKey(entryId)?approvalErrors.get(entryId):"",status;
