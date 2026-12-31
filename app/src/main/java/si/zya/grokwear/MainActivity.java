@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
         // Real launches show a blank frame until the saved sign-in is read, never a flash of "Sign in".
         if(!preview){LongWork.tidy(this);botName=getString(R.string.bot_your_bot);screen="launch";getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);account=new BotAccount(this);
             // A notification tap opens its Bot once; reopening from recents or after a restart doesn't replay it.
-            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){pendingOpenBot=openBotExtra(getIntent());noteReply(getIntent());noteAssist(getIntent());}
+            if(state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0)noteLaunch(getIntent());
             // Debug builds: emulator tests open Settings without touching Home, whose Talk button starts a real call.
             if(BuildConfig.DEBUG&&"settings".equals(getIntent().getStringExtra("debug_screen"))){screen="settings";settingsReturnScreen="bots";}
             // Debug builds: open on the Bot list (no chat opened, so nothing is marked read).
@@ -260,7 +260,15 @@ public class MainActivity extends Activity {
         // An existing real-account activity cannot be switched into screenshot mode.
         if(preview&&!openBotExtra(intent).isEmpty())openPreviewReply(intent.getStringExtra("preview_bot"));
         else if(preview){previewMedia=intent.getBooleanExtra("preview_media",false);setPreviewScreen(intent.getStringExtra("preview_screen"));}
-        else{pendingOpenBot=openBotExtra(intent);noteReply(intent);noteAssist(intent);} // onResume's account load opens it.
+        else noteLaunch(intent); // onResume's account load opens it.
+    }
+    /** What a launch asks for: a Bot to open, a typed reply to review, or a call. Only our own launches may ask (OwnLaunch). */
+    private void noteLaunch(Intent intent){
+        boolean ours=OwnLaunch.trusted(this,intent);
+        // Debug builds: emulator tests open a Bot over adb, and noteReply lets them stand in for a notice.
+        pendingOpenBot=ours||BuildConfig.DEBUG?openBotExtra(intent):"";noteReply(intent);if(ours)noteAssist(intent);
+        // Perhaps a Tile or complication the version before drew: redrawn, its next tap works.
+        else if(OwnLaunch.asks(intent))GrokTileService.refresh(this);
     }
     /**
      * A reply notice's Reply (the typed text, to review before it's sent) or Talk (a call with that Bot). Only our own
@@ -278,7 +286,7 @@ public class MainActivity extends Activity {
         if(!pendingDraftBot.isEmpty()||!pendingTalkBot.isEmpty())ReplyAlertService.dismiss(this,pendingOpenBot);
     }
     private void reviewPendingDraft(){draftMessage=pendingDraft;editDraft="";pendingDraft="";pendingDraftBot="";answering=null;screen="compose_review";render();}
-    /** The assistant button, through GrokAssistantSessionService: a call with the main Bot after the account loads. */
+    /** The assistant button, through GrokAssistantSessionService, or Talk on the Tile or complication: a call with the main Bot after the account loads. */
     private void noteAssist(Intent intent){
         String action=intent==null?null:intent.getAction();
         // The Tile's Talk chip can't set an action, so it says so in an extra.

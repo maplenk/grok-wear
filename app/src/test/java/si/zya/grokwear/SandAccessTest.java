@@ -30,6 +30,10 @@ public class SandAccessTest {
         assertEquals("https://cursor.com/bot/subscribe",SandAccess.parse(body).link());
         body.getJSONObject("unifiedAccessPaywall").put("href","http://insecure.example/pay");
         assertEquals(SandAccess.ONBOARDING,SandAccess.parse(body).link());
+        for(String own:new String[]{"https://www.cursor.com/a","https://grok.com/plans?x=1","https://accounts.x.ai/","https://CURSOR.com/bot"}){
+            body.getJSONObject("unifiedAccessPaywall").put("href",own);assertEquals(own,SandAccess.parse(body).link());}
+        for(String other:new String[]{"https://example.com/pay","https://notcursor.com/","https://cursor.com.example.com/","https://cursor.com@example.com/","https://cursor.com:8443/","https://example.com/#cursor.com"}){
+            body.getJSONObject("unifiedAccessPaywall").put("href",other);assertEquals(other,SandAccess.ONBOARDING,SandAccess.parse(body).link());}
         body.getJSONObject("unifiedAccessPaywall").put("href","javascript:alert(1)");
         assertEquals(SandAccess.ONBOARDING,SandAccess.parse(body).link());
         SandAccess privacy=SandAccess.parse(new JSONObject().put("state","SAND_ACCESS_STATE_PAYMENT_REQUIRED").put("blockReason","SAND_ACCESS_BLOCK_REASON_NONE").put("privacyDisclaimerRequired",true));

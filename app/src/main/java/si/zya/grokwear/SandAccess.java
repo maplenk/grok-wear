@@ -16,7 +16,8 @@ final class SandAccess {
     /** none, team_privacy_mode, team_setup_required, team_access_required, not_offered, free_trial_available, paywall_individual, paywall_team_member, paywall_team_admin or unspecified. */
     final String reason;
     final boolean privacyDisclaimerRequired;
-    /** The server's paywall link (https only), or "". */
+    private static final String[] SITES={"cursor.com","grok.com","x.ai"};
+    /** The server's paywall link (https, on Grok's own sites), or "". */
     final String paywallHref;
 
     SandAccess(String state,String reason,boolean privacyDisclaimerRequired,String paywallHref){
@@ -28,7 +29,7 @@ final class SandAccess {
         String reason=enumValue(body.opt("blockReason"),"SAND_ACCESS_BLOCK_REASON_");
         if(state.isEmpty())state="unknown";if(reason.isEmpty())reason="unspecified";
         String href="";JSONObject paywall=body.optJSONObject("unifiedAccessPaywall");
-        if(paywall!=null){String link=paywall.optString("href","");if(httpsLink(link))href=link;}
+        if(paywall!=null){String link=paywall.optString("href","");if(groksLink(link))href=link;}
         return new SandAccess(state,reason,body.optBoolean("privacyDisclaimerRequired",false),href);
     }
     /** "SAND_ACCESS_STATE_PAYMENT_REQUIRED" → "payment_required"; numbers and unknown names → "". */
@@ -38,9 +39,12 @@ final class SandAccess {
         String value=name.substring(prefix.length()).toLowerCase(Locale.ROOT);
         return value.matches("[a-z_]{1,40}")?value:"";
     }
-    static boolean httpsLink(String link){
+    /** An https link on one of Grok's own sites: the watch shows it as a QR code to open on the phone. */
+    static boolean groksLink(String link){
         if(link==null||link.length()>600)return false;
-        try{java.net.URI uri=new java.net.URI(link);return "https".equals(uri.getScheme())&&uri.getHost()!=null&&uri.getRawUserInfo()==null;}
+        try{java.net.URI uri=new java.net.URI(link);
+            if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getRawUserInfo()!=null||(uri.getPort()!=-1&&uri.getPort()!=443))return false;
+            String host=uri.getHost().toLowerCase(Locale.ROOT);for(String site:SITES)if(host.equals(site)||host.endsWith("."+site))return true;return false;}
         catch(Exception bad){return false;}
     }
 
